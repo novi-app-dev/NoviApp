@@ -3,7 +3,19 @@
 ASP.NET Core Web API (.NET 10) + EF Core Code First (PostgreSQL) for the taxi call center:
 phone number directory, clients, companies, tariffs, payment types, driver/vehicle categories and the call log.
 
-## First run
+## Run in Docker (PostgreSQL + API)
+```bash
+docker compose up -d --build
+```
+API on http://localhost:8080, PostgreSQL on host port 5433 (user `postgres`, dev password `taxi_dev`,
+override with `POSTGRES_PASSWORD`). The API applies migrations on startup (`Database__MigrateOnStartup`).
+
+End-to-end test (needs an empty database, so start fresh):
+```bash
+docker compose down -v && docker compose up -d --build && bash tests/e2e.sh
+```
+
+## First run (without Docker)
 
 1. Set the connection string with your PostgreSQL password (kept out of source control):
    ```bash

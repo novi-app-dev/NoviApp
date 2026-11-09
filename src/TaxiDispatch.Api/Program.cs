@@ -27,6 +27,14 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+// Docker / local dev: create or upgrade the database on startup.
+// Production should apply migrations as a separate deployment step instead.
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    using var scope = app.Services.CreateScope();
+    scope.ServiceProvider.GetRequiredService<TaxiDbContext>().Database.Migrate();
+}
+
 app.UseExceptionHandler();
 
 // Configure the HTTP request pipeline.

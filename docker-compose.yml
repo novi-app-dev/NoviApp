@@ -1,0 +1,35 @@
+# Local development: PostgreSQL + the API.
+#   docker compose up -d --build      → API on http://localhost:8080
+#   docker compose down -v            → stop and delete the database volume
+# The password is a dev-only default; override with POSTGRES_PASSWORD in your shell or a .env file.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: taxi_dispatch
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-taxi_dev}
+    ports:
+      - "5433:5432"   # 5433 on the host so it doesn't clash with a locally installed PostgreSQL
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d taxi_dispatch"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: .
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__TaxiDb: "Host=db;Port=5432;Database=taxi_dispatch;Username=postgres;Password=${POSTGRES_PASSWORD:-taxi_dev}"
+      Database__MigrateOnStartup: "true"
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
