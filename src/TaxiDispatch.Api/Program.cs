@@ -41,6 +41,9 @@ app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+    // interactive API page at /swagger; the root URL opens it
+    app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "TaxiDispatch API"));
+    app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 }
 
 app.UseHttpsRedirection();
