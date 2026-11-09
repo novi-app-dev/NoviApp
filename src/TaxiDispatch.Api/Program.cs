@@ -1,0 +1,44 @@
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using TaxiDispatch.Api.Data;
+using TaxiDispatch.Api.Entities;
+using TaxiDispatch.Api.Infrastructure;
+using TaxiDispatch.Api.Services;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddDbContext<TaxiDbContext>(o => o
+    .UseNpgsql(builder.Configuration.GetConnectionString("TaxiDb"))
+    .UseSnakeCaseNamingConvention());
+
+builder.Services.AddSingleton<PhoneNormalizer>();
+builder.Services.AddScoped<CallerInfoService>();
+builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
+builder.Services.AddHostedService<CallRetentionService>();
+
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<DbConflictExceptionHandler>();
+builder.Services.AddRouting(o => o.LowercaseUrls = true);
+builder.Services.AddControllers()
+    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+builder.Services.AddOpenApi();
+
+var app = builder.Build();
+
+app.UseExceptionHandler();
+
+// Configure the HTTP request pipeline.
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
+
+app.UseHttpsRedirection();
+
+app.UseAuthorization();
+
+app.MapControllers();
+
+app.Run();

@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TaxiDispatch.Api/TaxiDispatch.Api.csproj" />
+  </Folder>
+</Solution>

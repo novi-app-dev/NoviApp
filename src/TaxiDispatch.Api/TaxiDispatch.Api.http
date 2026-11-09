@@ -1,0 +1,30 @@
+@TaxiDispatch.Api_HostAddress = http://localhost:5294
+@userId = 1
+
+### Create the first administrator (no header needed while there are no users)
+POST {{TaxiDispatch.Api_HostAddress}}/api/users
+Content-Type: application/json
+
+{ "username": "admin", "fullName": "Admin", "password": "change-me-123", "roleId": 1 }
+
+### Incoming call from the phone system
+POST {{TaxiDispatch.Api_HostAddress}}/api/calls/incoming
+Content-Type: application/json
+
+{ "phone": "041 123 456" }
+
+### Dispatcher answers call 1
+POST {{TaxiDispatch.Api_HostAddress}}/api/calls/1/answer
+X-User-Id: {{userId}}
+
+### Call 1 ends successfully
+POST {{TaxiDispatch.Api_HostAddress}}/api/calls/1/end
+Content-Type: application/json
+
+{ "isSuccessful": true }
+
+### Who is this number?
+GET {{TaxiDispatch.Api_HostAddress}}/api/phone-numbers/lookup/041123456
+Accept: application/json
+
+###

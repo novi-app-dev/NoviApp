@@ -1,0 +1,128 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using TaxiDispatch.Api.Data;
+using TaxiDispatch.Api.Entities;
+using TaxiDispatch.Api.Infrastructure;
+using TaxiDispatch.Api.Services;
+
+namespace TaxiDispatch.Api.Controllers;
+
+/// <summary>
+/// Call flow: POST incoming (from the phone system) → POST {id}/answer (dispatcher) → POST {id}/end.
+/// Only the last month of calls is kept.
+/// </summary>
+public class CallsController(TaxiDbContext db, PhoneNormalizer phones, CallerInfoService callers)
+    : ApiControllerBase(db)
+{
+    [HttpGet]
+    public async Task<PagedResult<CallDto>> GetAll(DateTime? from, DateTime? to, int? phoneNumberId,
+        bool? answered, int page = 1, int pageSize = 50)
+    {
+        pageSize = Math.Clamp(pageSize, 1, 500);
+        page = Math.Max(page, 1);
+        var q = Db.Calls.AsQueryable();
+        if (from is not null) q = q.Where(c => c.CallAt >= from.Value.ToUniversalTime());
+        if (to is not null) q = q.Where(c => c.CallAt < to.Value.ToUniversalTime());
+        if (phoneNumberId is not null) q = q.Where(c => c.PhoneNumberId == phoneNumberId);
+        if (answered is not null) q = q.Where(c => (c.AnsweredAt != null) == answered);
+        var total = await q.CountAsync();
+        var items = await q.OrderByDescending(c => c.CallAt).Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(CallDto.Projection).ToListAsync();
+        return new(items, total, page, pageSize);
+    }
+
+    [HttpGet("{id:long}")]
+    public async Task<ActionResult<CallDto>> Get(long id) =>
+        await Db.Calls.Where(c => c.Id == id).Select(CallDto.Projection).FirstOrDefaultAsync()
+            is { } dto ? dto : NotFound();
+
+    /// <summary>
+    /// A call comes in. Adds the number if it is new, increments its call counter,
+    /// logs the call and returns who is calling, all in one round trip for the dispatcher screen.
+    /// </summary>
+    [HttpPost("incoming")]
+    public async Task<ActionResult<IncomingCallResponse>> Incoming(IncomingCallRequest req)
+    {
+        var phone = phones.Normalize(req.Phone) ?? PhoneNormalizer.Anonymous;
+        var now = DateTime.UtcNow;
+
+        await using var tx = await Db.Database.BeginTransactionAsync();
+        // atomic insert-or-increment on the unique phone index
+        var phoneNumberId = (await Db.Database.SqlQuery<int>($"""
+            INSERT INTO phone_numbers (phone, call_count, success_count, first_call_at, last_call_at, created_at)
+            VALUES ({phone}, 1, 0, {now}, {now}, {now})
+            ON CONFLICT (phone) DO UPDATE
+               SET call_count    = phone_numbers.call_count + 1,
+                   first_call_at = COALESCE(phone_numbers.first_call_at, EXCLUDED.first_call_at),
+                   last_call_at  = EXCLUDED.last_call_at
+            RETURNING id AS "Value"
+            """).ToListAsync()).Single();
+
+        var call = new Call { PhoneNumberId = phoneNumberId, CallAt = now };
+        Db.Calls.Add(call);
+        await Db.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        var caller = (await callers.GetAsync(phoneNumberId))!;
+        return CreatedAtAction(nameof(Get), new { id = call.Id }, new IncomingCallResponse(call.Id, caller));
+    }
+
+    /// <summary>The dispatcher in X-User-Id picks up. A second answer of the same call is ignored.</summary>
+    [HttpPost("{id:long}/answer")]
+    public async Task<IActionResult> Answer(long id)
+    {
+        if (await ActingUserIdAsync() is not int userId) return NoActingUser();
+        if (!await Db.Calls.AnyAsync(c => c.Id == id)) return NotFound();
+        await Db.Calls.Where(c => c.Id == id && c.AnsweredAt == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(c => c.AnsweredAt, DateTime.UtcNow)
+                .SetProperty(c => c.AnsweredById, userId));
+        return NoContent();
+    }
+
+    /// <summary>
+    /// The call ends. When successful, the number's success counter goes up by one.
+    /// Ending the same call twice is ignored, so it is never counted twice.
+    /// </summary>
+    [HttpPost("{id:long}/end")]
+    public async Task<IActionResult> End(long id, EndCallRequest req)
+    {
+        var phoneNumberId = await Db.Calls.Where(c => c.Id == id).Select(c => (int?)c.PhoneNumberId).FirstOrDefaultAsync();
+        if (phoneNumberId is null) return NotFound();
+
+        await using var tx = await Db.Database.BeginTransactionAsync();
+        var ended = await Db.Calls.Where(c => c.Id == id && c.EndedAt == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(c => c.EndedAt, DateTime.UtcNow)
+                .SetProperty(c => c.IsSuccessful, req.IsSuccessful));
+        // counter only, so updated_by / updated_at (manual edits) stay untouched
+        if (ended == 1 && req.IsSuccessful)
+            await Db.PhoneNumbers.Where(p => p.Id == phoneNumberId)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.SuccessCount, p => p.SuccessCount + 1));
+        await tx.CommitAsync();
+        return NoContent();
+    }
+
+    /// <summary>Removes the call from the log. The number's counters are not changed.</summary>
+    [HttpDelete("{id:long}")]
+    public async Task<IActionResult> Delete(long id)
+    {
+        if (await ActingUserIdAsync() is null) return NoActingUser();
+        return await Db.Calls.Where(c => c.Id == id).ExecuteDeleteAsync() == 0 ? NotFound() : NoContent();
+    }
+}
+
+public record CallDto(long Id, int PhoneNumberId, string Phone, DateTime CallAt, DateTime? AnsweredAt,
+    DateTime? EndedAt, int? AnsweredById, bool IsSuccessful)
+{
+    public static readonly System.Linq.Expressions.Expression<Func<Call, CallDto>> Projection =
+        c => new CallDto(c.Id, c.PhoneNumberId, c.PhoneNumber.Phone, c.CallAt, c.AnsweredAt,
+            c.EndedAt, c.AnsweredById, c.IsSuccessful);
+}
+
+/// <summary>Phone = caller ID in any format; empty for a hidden number.</summary>
+public record IncomingCallRequest(string? Phone);
+
+public record IncomingCallResponse(long CallId, CallerInfo Caller);
+
+public record EndCallRequest(bool IsSuccessful);

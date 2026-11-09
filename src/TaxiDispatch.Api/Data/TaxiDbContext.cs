@@ -1,0 +1,161 @@
+using Microsoft.EntityFrameworkCore;
+using TaxiDispatch.Api.Entities;
+
+namespace TaxiDispatch.Api.Data;
+
+/// <summary>
+/// Table and column names are snake_case (UseSnakeCaseNamingConvention in Program.cs),
+/// so raw SQL and check constraints below use names like phone_numbers.call_count.
+/// </summary>
+public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(options)
+{
+    public DbSet<Role> Roles => Set<Role>();
+    public DbSet<User> Users => Set<User>();
+    public DbSet<PaymentType> PaymentTypes => Set<PaymentType>();
+    public DbSet<Tariff> Tariffs => Set<Tariff>();
+    public DbSet<Company> Companies => Set<Company>();
+    public DbSet<CategoryType> CategoryTypes => Set<CategoryType>();
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<CompanyCategory> CompanyCategories => Set<CompanyCategory>();
+    public DbSet<Client> Clients => Set<Client>();
+    public DbSet<PhoneNumber> PhoneNumbers => Set<PhoneNumber>();
+    public DbSet<Call> Calls => Set<Call>();
+
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        b.Entity<Role>(e =>
+        {
+            e.Property(x => x.Name).HasColumnName("role").HasMaxLength(50);
+            e.HasIndex(x => x.Name).IsUnique();
+            e.HasData(
+                new Role { Id = 1, Name = "Administrator", Description = "Full access, manages users, tariffs and payment types" },
+                new Role { Id = 2, Name = "Supervisor", Description = "Manages companies and clients, sees reports" },
+                new Role { Id = 3, Name = "Dispatcher", Description = "Answers calls, adds and edits phone numbers and clients" });
+        });
+
+        b.Entity<User>(e =>
+        {
+            e.Property(x => x.Username).HasMaxLength(50);
+            e.Property(x => x.FullName).HasMaxLength(200);
+            e.Property(x => x.PasswordHash).HasMaxLength(255);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasIndex(x => x.Username).IsUnique();
+            e.HasOne(x => x.Role).WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.DisabledById).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t => t.HasCheckConstraint("chk_users_disabled",
+                "(disabled_by_id IS NULL) = (disabled_at IS NULL)"));
+        });
+
+        b.Entity<PaymentType>(e =>
+        {
+            e.Property(x => x.Code).HasMaxLength(20);
+            e.Property(x => x.Name).HasMaxLength(50);
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasIndex(x => x.Name).IsUnique();
+            e.HasData(
+                new PaymentType { Id = 1, Code = "CASH", Name = "Cash", CallCenter = true, User = true },
+                new PaymentType { Id = 2, Code = "CARD", Name = "Card", CallCenter = true, User = true },
+                new PaymentType { Id = 3, Code = "INV", Name = "Invoice", CallCenter = true, User = false });
+        });
+
+        b.Entity<Tariff>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.StartFee).HasPrecision(10, 2);
+            e.Property(x => x.PriceKm).HasPrecision(10, 2);
+            e.Property(x => x.WaitTimeHour).HasPrecision(10, 2);
+            e.Property(x => x.MinDistance).HasPrecision(8, 2);
+            e.Property(x => x.PriceEstimationPercentageMargin).HasPrecision(5, 2);
+            e.HasIndex(x => x.Name).IsUnique();
+            // at most one default tariff
+            e.HasIndex(x => x.IsDefault).IsUnique().HasFilter("is_default").HasDatabaseName("uq_tariffs_one_default");
+            e.ToTable(t => t.HasCheckConstraint("chk_tariffs_margin",
+                "price_estimation_percentage_margin BETWEEN 0 AND 100"));
+        });
+
+        b.Entity<Company>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.ShortName).HasMaxLength(50);
+            e.Property(x => x.Category).HasMaxLength(50);
+            e.Property(x => x.CompanyType).HasMaxLength(10).HasConversion(
+                v => v.ToString().ToLowerInvariant(),
+                v => Enum.Parse<CompanyType>(v, true));
+            e.Property(x => x.Phone).HasMaxLength(20);
+            e.Property(x => x.Email).HasMaxLength(200);
+            e.Property(x => x.Address).HasMaxLength(300);
+            e.Property(x => x.DiscountPercent).HasPrecision(5, 2);
+            e.Property(x => x.DefaultTaxRate).HasPrecision(5, 2);
+            e.HasIndex(x => x.ShortName);
+            e.HasOne(x => x.DefaultPaymentType).WithMany().HasForeignKey(x => x.DefaultPaymentTypeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.DefaultTariff).WithMany().HasForeignKey(x => x.DefaultTariffId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("chk_companies_type", "company_type IN ('internal', 'external')");
+                t.HasCheckConstraint("chk_companies_discount", "discount_percent BETWEEN 0 AND 100");
+                t.HasCheckConstraint("chk_companies_tax", "taxable_entity = false OR default_tax_rate IS NOT NULL");
+            });
+        });
+
+        b.Entity<CategoryType>(e =>
+        {
+            e.Property(x => x.Type).HasMaxLength(50);
+            e.HasIndex(x => x.Type).IsUnique();
+            e.HasData(
+                new CategoryType { Id = CategoryType.Driver, Type = "Driver" },
+                new CategoryType { Id = CategoryType.Vehicle, Type = "Vehicle" });
+        });
+
+        b.Entity<Category>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.HasIndex(x => new { x.TypeId, x.Name }).IsUnique();
+            e.HasOne(x => x.Type).WithMany().HasForeignKey(x => x.TypeId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<CompanyCategory>(e =>
+        {
+            e.HasKey(x => new { x.CompanyId, x.CategoryId });
+            e.HasIndex(x => x.CategoryId);
+            e.HasOne(x => x.Company).WithMany(x => x.Categories).HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<Client>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Address).HasMaxLength(300);
+            e.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<PhoneNumber>(e =>
+        {
+            e.Property(x => x.Phone).HasMaxLength(20);
+            e.Property(x => x.Label).HasMaxLength(100);
+            e.HasIndex(x => x.Phone).IsUnique().HasDatabaseName("uq_phone"); // the fast-lookup index
+            e.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.SetNull);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t => t.HasCheckConstraint("chk_phone_owner", "client_id IS NULL OR company_id IS NULL"));
+        });
+
+        b.Entity<Call>(e =>
+        {
+            e.HasIndex(x => x.CallAt); // monthly cleanup + reports
+            e.HasIndex(x => new { x.PhoneNumberId, x.CallAt }).IsDescending(false, true); // history of a number
+            e.HasOne(x => x.PhoneNumber).WithMany().HasForeignKey(x => x.PhoneNumberId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.AnsweredById).OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+}
