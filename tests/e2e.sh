@@ -15,8 +15,9 @@ call() { # method path [body] [auth: JWT token, or "key:<pbx api key>"]
     key:*) args+=(-H "X-Api-Key: ${4#key:}") ;;
     *)     args+=(-H "Authorization: Bearer $4") ;;
   esac
-  [ -n "${3:-}" ] && args+=(-d "$3")
-  CODE=$(curl "${args[@]}"); BODY=$(cat /tmp/e2e_body)
+  # body via stdin: on Windows, command-line arguments lose UTF-8 (š, č, ž) on the way to curl.exe
+  [ -n "${3:-}" ] && args+=(--data-binary @-)
+  CODE=$(printf '%s' "${3:-}" | curl "${args[@]}"); BODY=$(cat /tmp/e2e_body)
 }
 
 check() { # description expected-code [text that must be in the body]
@@ -27,10 +28,38 @@ check() { # description expected-code [text that must be in the body]
   fi
 }
 
+check_re() { # description expected-code regex the body must match
+  if [ "$CODE" = "$2" ] && [[ "$BODY" =~ $3 ]]; then
+    PASS=$((PASS + 1)); echo "  ok   $1"
+  else
+    FAIL=$((FAIL + 1)); echo "  FAIL $1 - expected $2 matching /$3/, got $CODE: ${BODY:0:300}"
+  fi
+}
+
+check_absent() { # description text that must NOT be in the body (status already checked)
+  if [[ "$BODY" != *"$2"* ]]; then PASS=$((PASS + 1)); echo "  ok   $1"
+  else FAIL=$((FAIL + 1)); echo "  FAIL $1 - '$2' found in: ${BODY:0:300}"; fi
+}
+
+check_near() { # description actual expected (numbers, within 0.11)
+  if awk -v a="$2" -v e="$3" 'BEGIN { d = a - e; exit !(a != "" && d < 0.11 && d > -0.11) }'; then
+    PASS=$((PASS + 1)); echo "  ok   $1"
+  else FAIL=$((FAIL + 1)); echo "  FAIL $1 - expected about $3, got '$2'"; fi
+}
+
 token() { sed -n 's/.*"token":"\([^"]*\)".*/\1/p' <<<"$BODY"; }
+field() { grep -o "\"$1\":[^,}]*" <<<"$BODY" | head -1 | cut -d: -f2- | tr -d '"'; } # first value of a JSON field
 
 echo "Waiting for $BASE ..."
 curl -s -o /dev/null --retry 60 --retry-all-errors --retry-delay 1 "$BASE/roles" || { echo "API not reachable"; exit 1; }
+# map services (first import can take long; later starts are quick)
+OSRM_URL="${OSRM_URL:-http://127.0.0.1:5000}"; NOMINATIM_URL="${NOMINATIM_URL:-http://127.0.0.1:8081}"
+echo "Waiting for OSRM ($OSRM_URL) and Nominatim ($NOMINATIM_URL) ..."
+for i in $(seq 1 360); do
+  curl -sf -o /dev/null "$OSRM_URL/nearest/v1/driving/14.5060,46.0514" && [ "$(curl -s "$NOMINATIM_URL/status")" = "OK" ] && break
+  [ "$i" = 360 ] && { echo "Map services not ready after 30 min"; exit 1; }
+  sleep 5
+done
 
 echo "Users and login"
 call GET /roles;  check "not logged in -> 401" 401
@@ -164,6 +193,7 @@ call PUT /drivers/1 "${DRIVER%\}},\"defaultVehicleId\":1}" "$ADMIN";  check "dri
 call GET /drivers/1 '' "$MAJA";  check "driver shows default vehicle" 200 '"defaultVehicle":"LJAB123"'
 call POST /drivers '{"name":"Ana","surname":"Kos","phone":"040 777 888","defaultVehicleId":1}' "$ADMIN"
 check "second driver shares the vehicle" 201 '"defaultVehicleId":1'
+ANA=$(field id)
 call POST /drivers '{"name":"Bor","surname":"Zupan","phone":"040 999 000","defaultVehicleId":999}' "$ADMIN"
 check "unknown default vehicle -> 400" 400
 call POST /vehicles/1/deactivate '' "$ADMIN";  check "deactivate vehicle" 204
@@ -171,6 +201,60 @@ call GET /drivers/1 '' "$MAJA";                check "default vehicle cleared on
 call POST /drivers '{"name":"Bor","surname":"Zupan","phone":"040 999 000","defaultVehicleId":1}' "$ADMIN"
 check "inactive default vehicle -> 400" 400
 call POST /vehicles/1/activate '' "$ADMIN";    check "activate vehicle" 204
+
+echo "Geo (Nominatim + OSRM)"
+call GET '/geo/search?q=Pre%C5%A1ernov%20trg%2C%20Ljubljana' '' "$MAJA";  check "address search finds Ljubljana" 200 'Ljubljana'
+call GET '/geo/route?fromLat=46.0514&fromLng=14.5060&toLat=46.2237&toLng=14.4576' '' "$MAJA"
+check_re "route centre -> airport is 20-35 km" 200 '"distanceKm":(2[0-9]|3[0-5])(\.|,|})'
+
+echo "Rides"
+AIRPORT='"destinationAddress":"Letališče Jožeta Pučnika Ljubljana","destinationLat":46.2237,"destinationLng":14.4576'
+call POST /calls/incoming '{"phone":"041 123 456"}' "$PBX";  CALL=$(field callId)
+call POST /rides "{\"callId\":$CALL,\"pickupAddress\":\"Prešernov trg, Ljubljana\",$AIRPORT,\"passengers\":2}" "$MAJA"
+check "ride from hotel call: company copied" 201 '"company":"Hotel Union d.o.o."'
+check "company payment type (invoice)" 201 '"paymentTypeId":3'
+check "company discount and signature" 201 '"discountPercent":10'
+check "company special requests" 201 '"name":"Speaks German"'
+check_re "pickup geocoded" 201 '"pickupLat":46\.05'
+check_re "route distance from OSRM" 201 '"routeDistanceKm":(2[0-9]|3[0-5])\.'
+RIDE_A=$(field id); KM=$(field routeDistanceKm)
+check_near "estimate = (2.5 + km * 1.2) - 10%" "$(field estimatedPriceMin)" "$(awk -v k="$KM" 'BEGIN { print (2.5 + k * 1.2) * 0.9 }')"
+call POST /rides '{"pickupAddress":"Xyzzy neobstojeca ulica 999, Nikjer"}' "$MAJA";  check "unknown address -> 400" 400
+call POST /rides "{\"pickupAddress\":\"Prešernov trg\",\"pickupLat\":46.0514,\"pickupLng\":14.5060,$AIRPORT,\"tariffId\":2}" "$MAJA"
+check "manual ride with Night tariff" 201 '"tariff":"Night"'
+RIDE_B=$(field id)
+check_re "estimate range from 10% margin" 201 '"estimatedPriceMin":[0-9.]+,"estimatedPriceMax"'
+[ "$(awk -v a="$(field estimatedPriceMin)" -v b="$(field estimatedPriceMax)" 'BEGIN { print (a < b) }')" = 1 ] \
+  && { PASS=$((PASS + 1)); echo "  ok   min < max"; } || { FAIL=$((FAIL + 1)); echo "  FAIL min < max"; }
+call POST /rides/$RIDE_A/assign '{"driverId":999}' "$MAJA";  check "unknown driver -> 400" 400
+call POST /rides/$RIDE_A/assign "{\"driverId\":$ANA,\"vehicleId\":1}" "$MAJA"
+check "driver without the category: warning" 200 '"name":"Speaks German"'
+check_absent "vehicle has Station wagon: no warning for it" 'Station wagon'
+call POST /rides/$RIDE_A/assign '{"driverId":1,"vehicleId":1}' "$MAJA";  check "reassign to Janez: no warnings" 200 '"missingSpecialRequests":[]'
+call GET /rides/open '' "$MAJA";  check "open board shows the ride" 200 "\"id\":$RIDE_A,\"status\""
+call POST /rides/$RIDE_A/pickup '' "$MAJA";  check "pickup" 204
+call POST /rides/$RIDE_A/pickup '' "$MAJA";  check "pickup twice -> 409" 409
+call POST /rides/$RIDE_A/complete '{"waitMinutes":6}' "$MAJA";  check "complete" 200 '"status":"Completed"'
+check_near "final = (2.5 + km * 1.2 + 6 min * 15/h) - 10%" "$(field finalPrice)" "$(awk -v k="$KM" 'BEGIN { print (2.5 + k * 1.2 + 1.5) * 0.9 }')"
+call PUT /rides/$RIDE_A "{\"pickupAddress\":\"Prešernov trg\",\"passengers\":1}" "$MAJA";  check "completed ride can't be changed" 409
+call PUT /rides/$RIDE_A/final '{"finalPrice":30}' "$MAJA";   check "dispatcher can't correct final price" 403
+call PUT /rides/$RIDE_A/final '{"finalPrice":30,"finalDistanceKm":28}' "$ADMIN";  check "supervisor corrects final price" 204
+call POST /rides/$RIDE_B/cancel '{"reason":"Client called back"}' "$MAJA";  check "cancel" 204
+call POST /rides/$RIDE_B/cancel '{"reason":"again"}' "$MAJA";               check "cancel twice -> 409" 409
+call GET /rides/open '' "$MAJA";  check_absent "finished rides leave the board" "\"id\":$RIDE_A,\"status\""
+
+echo "Ride history (taxi_history database)"
+call POST '/rides/archive-now?afterDays=0' '' "$MAJA";   check "dispatcher can't run archiving" 403
+call POST '/rides/archive-now?afterDays=0' '' "$ADMIN";  check "finished rides archived" 200 '"archived":2'
+call GET /rides/$RIDE_A '' "$MAJA";                      check "archived ride gone from main database" 404
+FROM=$(date -u -d '-1 day' +%Y-%m-%d); TO=$(date -u -d '+1 day' +%Y-%m-%d)
+call GET "/rides/history?from=$FROM&to=$TO" '' "$MAJA";  check "dispatcher can't read history" 403
+call GET "/rides/history?from=$FROM&to=$TO" '' "$ADMIN"; check "history has both rides" 200 '"total":2'
+check "names kept: driver" 200 '"driverName":"Janez Novak"'
+check "names kept: vehicle, company" 200 '"vehicleRegistration":"LJAB123"'
+check "special requests kept as names" 200 'Speaks German'
+call GET "/rides/history?from=2020-01-01&to=2026-01-01" '' "$ADMIN";  check "history range over a year -> 400" 400
+call POST '/rides/archive-now?afterDays=0' '' "$ADMIN";  check "archiving again moves nothing" 200 '"archived":0'
 
 echo "Passwords and disabling"
 call POST /auth/change-password '{"currentPassword":"wrong-password","newPassword":"new-e2e-pw"}' "$MAJA"

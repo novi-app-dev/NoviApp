@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Entities;
+using TaxiDispatch.Api.Infrastructure;
 
 namespace TaxiDispatch.Api.Data;
 
@@ -27,6 +28,8 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
     public DbSet<VehicleCategory> VehicleCategories => Set<VehicleCategory>();
     public DbSet<VehicleDocument> VehicleDocuments => Set<VehicleDocument>();
+    public DbSet<Ride> Rides => Set<Ride>();
+    public DbSet<RideCategory> RideCategories => Set<RideCategory>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -293,6 +296,71 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
                     "document_type IN ('registration', 'insurance', 'technical_inspection', 'taxi_licence')");
                 t.HasCheckConstraint("chk_vehicle_documents_dates", "issued_on IS NULL OR issued_on <= valid_until");
             });
+        });
+
+        b.Entity<Ride>(e =>
+        {
+            e.Property(x => x.Status).HasMaxLength(20).HasConversion<SnakeCaseEnumConverter<RideStatus>>();
+            e.Property(x => x.Source).HasMaxLength(10).HasConversion<SnakeCaseEnumConverter<RideSource>>();
+            e.Property(x => x.PassengerName).HasMaxLength(200);
+            e.Property(x => x.PassengerPhone).HasMaxLength(20);
+            e.Property(x => x.PickupAddress).HasMaxLength(300);
+            e.Property(x => x.DestinationAddress).HasMaxLength(300);
+            foreach (var p in new[] { nameof(Ride.PickupLat), nameof(Ride.PickupLng), nameof(Ride.DestinationLat), nameof(Ride.DestinationLng) })
+                e.Property(p).HasPrecision(9, 6);
+            e.Property(x => x.RouteDistanceKm).HasPrecision(8, 2);
+            e.Property(x => x.FinalDistanceKm).HasPrecision(8, 2);
+            e.Property(x => x.DiscountPercent).HasPrecision(5, 2);
+            e.Property(x => x.EstimatedPriceMin).HasPrecision(10, 2);
+            e.Property(x => x.EstimatedPriceMax).HasPrecision(10, 2);
+            e.Property(x => x.FinalPrice).HasPrecision(10, 2);
+            e.Property(x => x.CancelReason).HasMaxLength(300);
+            e.Property(x => x.Version).IsRowVersion(); // maps to the xmin system column, no extra column
+
+            // dispatcher board: only open rides, so this index stays small
+            e.HasIndex(x => x.Status).HasFilter("status IN ('ordered', 'assigned', 'picked_up')").HasDatabaseName("ix_rides_open");
+            e.HasIndex(x => x.CreatedAt);
+            e.HasIndex(x => x.PickupAt);
+            e.HasIndex(x => x.CompletedAt);
+
+            e.HasOne(x => x.Call).WithMany().HasForeignKey(x => x.CallId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.PhoneNumber).WithMany().HasForeignKey(x => x.PhoneNumberId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Tariff).WithMany().HasForeignKey(x => x.TariffId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.PaymentType).WithMany().HasForeignKey(x => x.PaymentTypeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Driver).WithMany().HasForeignKey(x => x.DriverId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Vehicle).WithMany().HasForeignKey(x => x.VehicleId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CancelledById).OnDelete(DeleteBehavior.Restrict);
+
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("chk_rides_status", $"status IN ({SnakeCaseEnumConverter<RideStatus>.SqlList})");
+                t.HasCheckConstraint("chk_rides_source", $"source IN ({SnakeCaseEnumConverter<RideSource>.SqlList})");
+                t.HasCheckConstraint("chk_rides_passengers", "passengers BETWEEN 1 AND 20");
+                t.HasCheckConstraint("chk_rides_discount", "discount_percent BETWEEN 0 AND 100");
+                t.HasCheckConstraint("chk_rides_estimate", "estimated_price_min <= estimated_price_max");
+                t.HasCheckConstraint("chk_rides_assigned",
+                    "status NOT IN ('assigned', 'picked_up', 'completed') OR (driver_id IS NOT NULL AND assigned_at IS NOT NULL)");
+                t.HasCheckConstraint("chk_rides_picked_up",
+                    "status NOT IN ('picked_up', 'completed') OR picked_up_at IS NOT NULL");
+                t.HasCheckConstraint("chk_rides_completed", "status <> 'completed' OR completed_at IS NOT NULL");
+                t.HasCheckConstraint("chk_rides_cancelled",
+                    "status NOT IN ('cancelled', 'no_show') OR cancelled_at IS NOT NULL");
+            });
+        });
+
+        b.Entity<RideCategory>(e =>
+        {
+            e.HasKey(x => new { x.RideId, x.CategoryId });
+            e.HasIndex(x => x.CategoryId);
+            e.HasOne(x => x.Ride).WithMany(x => x.Categories).HasForeignKey(x => x.RideId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

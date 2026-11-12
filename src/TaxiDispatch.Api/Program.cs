@@ -10,11 +10,16 @@ using TaxiDispatch.Api.Data;
 using TaxiDispatch.Api.Entities;
 using TaxiDispatch.Api.Infrastructure;
 using TaxiDispatch.Api.Services;
+using TaxiDispatch.Api.Services.Geo;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddDbContext<TaxiDbContext>(o => o
     .UseNpgsql(builder.Configuration.GetConnectionString("TaxiDb"))
+    .UseSnakeCaseNamingConvention());
+// archived rides live in a separate database (taxi_history), see RideArchiver
+builder.Services.AddDbContext<HistoryDbContext>(o => o
+    .UseNpgsql(builder.Configuration.GetConnectionString("TaxiHistoryDb"))
     .UseSnakeCaseNamingConvention());
 
 builder.Services.AddSingleton<PhoneNormalizer>();
@@ -23,6 +28,18 @@ builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<IPasswordHasher<Driver>, PasswordHasher<Driver>>();
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddHostedService<CallRetentionService>();
+builder.Services.AddScoped<RideArchiver>();
+builder.Services.AddHostedService<RideArchiveService>();
+
+// --- Maps: self-hosted Nominatim (addresses) and OSRM (routes). Empty base URL = that service is off. ---
+static void MapClient(HttpClient c, string? baseUrl)
+{
+    if (!string.IsNullOrWhiteSpace(baseUrl)) c.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
+    c.Timeout = TimeSpan.FromSeconds(5);
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("TaxiDispatch/1.0");
+}
+builder.Services.AddHttpClient<NominatimClient>(c => MapClient(c, builder.Configuration["Nominatim:BaseUrl"]));
+builder.Services.AddHttpClient<OsrmClient>(c => MapClient(c, builder.Configuration["Osrm:BaseUrl"]));
 
 // --- Authentication: JWT for people (POST /api/auth/login), X-Api-Key for the phone system ---
 var jwt = builder.Configuration.GetSection(JwtOptions.Section).Get<JwtOptions>() ?? new JwtOptions();
@@ -103,6 +120,7 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 {
     using var scope = app.Services.CreateScope();
     scope.ServiceProvider.GetRequiredService<TaxiDbContext>().Database.Migrate();
+    scope.ServiceProvider.GetRequiredService<HistoryDbContext>().Database.Migrate(); // creates taxi_history if missing
 }
 
 app.UseExceptionHandler();

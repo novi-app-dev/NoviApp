@@ -862,6 +862,306 @@ namespace TaxiDispatch.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.Ride", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime?>("AssignedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("assigned_at");
+
+                    b.Property<long?>("CallId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("call_id");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<int?>("CancelledById")
+                        .HasColumnType("integer")
+                        .HasColumnName("cancelled_by_id");
+
+                    b.Property<int?>("ClientId")
+                        .HasColumnType("integer")
+                        .HasColumnName("client_id");
+
+                    b.Property<int?>("CompanyId")
+                        .HasColumnType("integer")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("CreatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<string>("DestinationAddress")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("destination_address");
+
+                    b.Property<decimal?>("DestinationLat")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("destination_lat");
+
+                    b.Property<decimal?>("DestinationLng")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("destination_lng");
+
+                    b.Property<decimal?>("DiscountPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("discount_percent");
+
+                    b.Property<int?>("DriverId")
+                        .HasColumnType("integer")
+                        .HasColumnName("driver_id");
+
+                    b.Property<decimal?>("EstimatedPriceMax")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("estimated_price_max");
+
+                    b.Property<decimal?>("EstimatedPriceMin")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("estimated_price_min");
+
+                    b.Property<decimal?>("FinalDistanceKm")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)")
+                        .HasColumnName("final_distance_km");
+
+                    b.Property<decimal?>("FinalPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("final_price");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<string>("PassengerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("passenger_name");
+
+                    b.Property<string>("PassengerPhone")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("passenger_phone");
+
+                    b.Property<short>("Passengers")
+                        .HasColumnType("smallint")
+                        .HasColumnName("passengers");
+
+                    b.Property<int?>("PaymentTypeId")
+                        .HasColumnType("integer")
+                        .HasColumnName("payment_type_id");
+
+                    b.Property<int?>("PhoneNumberId")
+                        .HasColumnType("integer")
+                        .HasColumnName("phone_number_id");
+
+                    b.Property<DateTime?>("PickedUpAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("picked_up_at");
+
+                    b.Property<string>("PickupAddress")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("pickup_address");
+
+                    b.Property<DateTime?>("PickupAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pickup_at");
+
+                    b.Property<decimal?>("PickupLat")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("pickup_lat");
+
+                    b.Property<decimal?>("PickupLng")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("pickup_lng");
+
+                    b.Property<decimal?>("RouteDistanceKm")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)")
+                        .HasColumnName("route_distance_km");
+
+                    b.Property<int?>("RouteDurationMin")
+                        .HasColumnType("integer")
+                        .HasColumnName("route_duration_min");
+
+                    b.Property<bool>("SignatureRequired")
+                        .HasColumnType("boolean")
+                        .HasColumnName("signature_required");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<int>("TariffId")
+                        .HasColumnType("integer")
+                        .HasColumnName("tariff_id");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by_id");
+
+                    b.Property<int?>("VehicleId")
+                        .HasColumnType("integer")
+                        .HasColumnName("vehicle_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<int?>("WaitMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("wait_minutes");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rides");
+
+                    b.HasIndex("CallId")
+                        .HasDatabaseName("ix_rides_call_id");
+
+                    b.HasIndex("CancelledById")
+                        .HasDatabaseName("ix_rides_cancelled_by_id");
+
+                    b.HasIndex("ClientId")
+                        .HasDatabaseName("ix_rides_client_id");
+
+                    b.HasIndex("CompanyId")
+                        .HasDatabaseName("ix_rides_company_id");
+
+                    b.HasIndex("CompletedAt")
+                        .HasDatabaseName("ix_rides_completed_at");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_rides_created_at");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_rides_created_by_id");
+
+                    b.HasIndex("DriverId")
+                        .HasDatabaseName("ix_rides_driver_id");
+
+                    b.HasIndex("PaymentTypeId")
+                        .HasDatabaseName("ix_rides_payment_type_id");
+
+                    b.HasIndex("PhoneNumberId")
+                        .HasDatabaseName("ix_rides_phone_number_id");
+
+                    b.HasIndex("PickupAt")
+                        .HasDatabaseName("ix_rides_pickup_at");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_rides_open")
+                        .HasFilter("status IN ('ordered', 'assigned', 'picked_up')");
+
+                    b.HasIndex("TariffId")
+                        .HasDatabaseName("ix_rides_tariff_id");
+
+                    b.HasIndex("UpdatedById")
+                        .HasDatabaseName("ix_rides_updated_by_id");
+
+                    b.HasIndex("VehicleId")
+                        .HasDatabaseName("ix_rides_vehicle_id");
+
+                    b.ToTable("rides", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_rides_assigned", "status NOT IN ('assigned', 'picked_up', 'completed') OR (driver_id IS NOT NULL AND assigned_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("chk_rides_cancelled", "status NOT IN ('cancelled', 'no_show') OR cancelled_at IS NOT NULL");
+
+                            t.HasCheckConstraint("chk_rides_completed", "status <> 'completed' OR completed_at IS NOT NULL");
+
+                            t.HasCheckConstraint("chk_rides_discount", "discount_percent BETWEEN 0 AND 100");
+
+                            t.HasCheckConstraint("chk_rides_estimate", "estimated_price_min <= estimated_price_max");
+
+                            t.HasCheckConstraint("chk_rides_passengers", "passengers BETWEEN 1 AND 20");
+
+                            t.HasCheckConstraint("chk_rides_picked_up", "status NOT IN ('picked_up', 'completed') OR picked_up_at IS NOT NULL");
+
+                            t.HasCheckConstraint("chk_rides_source", "source IN ('phone', 'app', 'web')");
+
+                            t.HasCheckConstraint("chk_rides_status", "status IN ('ordered', 'assigned', 'picked_up', 'completed', 'cancelled', 'no_show')");
+                        });
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.RideCategory", b =>
+                {
+                    b.Property<long>("RideId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ride_id");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("integer")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("CreatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_by_id");
+
+                    b.HasKey("RideId", "CategoryId")
+                        .HasName("pk_ride_categories");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_ride_categories_category_id");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_ride_categories_created_by_id");
+
+                    b.ToTable("ride_categories", (string)null);
+                });
+
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Role", b =>
                 {
                     b.Property<int>("Id")
@@ -1549,6 +1849,121 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.Navigation("Company");
                 });
 
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.Ride", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.Call", "Call")
+                        .WithMany()
+                        .HasForeignKey("CallId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_rides_calls_call_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CancelledById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rides_users_cancelled_by_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.Client", "Client")
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rides_clients_client_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rides_companies_company_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rides_users_created_by_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.Driver", "Driver")
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rides_drivers_driver_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.PaymentType", "PaymentType")
+                        .WithMany()
+                        .HasForeignKey("PaymentTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rides_payment_types_payment_type_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.PhoneNumber", "PhoneNumber")
+                        .WithMany()
+                        .HasForeignKey("PhoneNumberId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_rides_phone_numbers_phone_number_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.Tariff", "Tariff")
+                        .WithMany()
+                        .HasForeignKey("TariffId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rides_tariffs_tariff_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rides_users_updated_by_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.Vehicle", "Vehicle")
+                        .WithMany()
+                        .HasForeignKey("VehicleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rides_vehicles_vehicle_id");
+
+                    b.Navigation("Call");
+
+                    b.Navigation("Client");
+
+                    b.Navigation("Company");
+
+                    b.Navigation("Driver");
+
+                    b.Navigation("PaymentType");
+
+                    b.Navigation("PhoneNumber");
+
+                    b.Navigation("Tariff");
+
+                    b.Navigation("Vehicle");
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.RideCategory", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_ride_categories_categories_category_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_ride_categories_users_created_by_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.Ride", "Ride")
+                        .WithMany("Categories")
+                        .HasForeignKey("RideId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ride_categories_rides_ride_id");
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Ride");
+                });
+
             modelBuilder.Entity("TaxiDispatch.Api.Entities.User", b =>
                 {
                     b.HasOne("TaxiDispatch.Api.Entities.User", null)
@@ -1662,6 +2077,11 @@ namespace TaxiDispatch.Api.Data.Migrations
                 });
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Driver", b =>
+                {
+                    b.Navigation("Categories");
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.Ride", b =>
                 {
                     b.Navigation("Categories");
                 });

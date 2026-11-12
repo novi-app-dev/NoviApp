@@ -13,6 +13,21 @@ public class DbConflictExceptionHandler(IProblemDetailsService problems) : IExce
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext http, Exception ex, CancellationToken ct)
     {
+        if (ex is DbUpdateConcurrencyException)
+        {
+            http.Response.StatusCode = StatusCodes.Status409Conflict;
+            return await problems.TryWriteAsync(new ProblemDetailsContext
+            {
+                HttpContext = http,
+                ProblemDetails = new ProblemDetails
+                {
+                    Status = StatusCodes.Status409Conflict,
+                    Title = "Changed by someone else",
+                    Detail = "The record was changed by another user in the meantime. Reload it and try again."
+                }
+            });
+        }
+
         // SaveChanges wraps it in DbUpdateException; ExecuteUpdate/ExecuteDelete throw it directly
         var pg = ex as PostgresException ?? (ex as DbUpdateException)?.InnerException as PostgresException;
         if (pg is null) return false;

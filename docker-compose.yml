@@ -1,6 +1,8 @@
-# Local development: PostgreSQL + the API.
+# Local development: PostgreSQL + the API + map services (OSRM routing, Nominatim geocoding).
+#   docker volume create taxi-osrm && docker volume create taxi-nominatim   → once, before the first start
 #   docker compose up -d --build      → API on http://localhost:8080
-#   docker compose down -v            → stop and delete the database volume
+#   docker compose down -v            → stop and delete the database volume (map volumes are external and stay)
+# First start downloads the Slovenia map (~315 MB) and imports it: OSRM a few minutes, Nominatim roughly 20-60 min.
 # The password and keys are dev-only defaults; override with POSTGRES_PASSWORD, JWT_KEY and
 # PBX_API_KEY in your shell or a .env file.
 services:
@@ -25,14 +27,79 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__TaxiDb: "Host=db;Port=5432;Database=taxi_dispatch;Username=postgres;Password=${POSTGRES_PASSWORD:-taxi_dev}"
+      ConnectionStrings__TaxiHistoryDb: "Host=db;Port=5432;Database=taxi_history;Username=postgres;Password=${POSTGRES_PASSWORD:-taxi_dev}"
       Database__MigrateOnStartup: "true"
       Jwt__Key: "${JWT_KEY:-dev-only-jwt-signing-key-change-me-0123456789}"
       Pbx__ApiKey: "${PBX_API_KEY:-dev-pbx-key}"
+      Osrm__BaseUrl: "http://osrm:5000"
+      Nominatim__BaseUrl: "http://nominatim:8080"
     ports:
       - "8080:8080"
     depends_on:
       db:
         condition: service_healthy
+      # not on the map services: rides work without them (no distance / estimate)
+
+  # --- maps: Slovenia extract from Geofabrik, downloaded once into the taxi-osrm volume ---
+  map-download:
+    image: curlimages/curl:8.11.1
+    user: root
+    volumes:
+      - taxi-osrm:/data
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        if [ ! -s /data/slovenia-latest.osm.pbf ]; then
+          curl -fL --retry 3 -o /data/slovenia-latest.osm.pbf.part https://download.geofabrik.de/europe/slovenia-latest.osm.pbf &&
+          mv /data/slovenia-latest.osm.pbf.part /data/slovenia-latest.osm.pbf
+        fi
+
+  osrm-prep:
+    image: ghcr.io/project-osrm/osrm-backend:v5.27.1
+    volumes:
+      - taxi-osrm:/data
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        if [ ! -f /data/slovenia-latest.osrm.mldgr ]; then
+          osrm-extract -p /opt/car.lua /data/slovenia-latest.osm.pbf &&
+          osrm-partition /data/slovenia-latest.osrm &&
+          osrm-customize /data/slovenia-latest.osrm
+        fi
+    depends_on:
+      map-download:
+        condition: service_completed_successfully
+
+  osrm:
+    image: ghcr.io/project-osrm/osrm-backend:v5.27.1
+    command: ["osrm-routed", "--algorithm", "mld", "/data/slovenia-latest.osrm"]
+    volumes:
+      - taxi-osrm:/data
+    ports:
+      - "127.0.0.1:5000:5000"
+    depends_on:
+      osrm-prep:
+        condition: service_completed_successfully
+
+  nominatim:
+    image: mediagis/nominatim:4.5
+    environment:
+      PBF_PATH: /maps/slovenia-latest.osm.pbf
+      REPLICATION_URL: ""
+      IMPORT_STYLE: full
+    volumes:
+      - taxi-nominatim:/var/lib/postgresql/16/main
+      - taxi-osrm:/maps:ro
+    shm_size: 1g
+    ports:
+      - "127.0.0.1:8081:8080"
+    depends_on:
+      map-download:
+        condition: service_completed_successfully
 
 volumes:
   pgdata:
+  taxi-osrm:
+    external: true
+  taxi-nominatim:
+    external: true

@@ -7,7 +7,10 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
 ## Run
 - Docker (normal way): `docker compose up -d --build` → http://localhost:8080 (redirects to Swagger UI).
   DB on host port 5433, user `postgres`, dev password `taxi_dev`. Migrations apply on API startup.
-- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 97 passed.
+- Maps: external volumes `taxi-osrm` / `taxi-nominatim` must exist (`docker volume create`, already done on this machine);
+  first start downloads + imports Slovenia (OSRM ~1 min, Nominatim ~5 min here). Host ports: OSRM 127.0.0.1:5000, Nominatim 127.0.0.1:8081.
+- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 135 passed.
+  `down -v` keeps the map volumes (external). e2e sends bodies via stdin because Windows argv mangles UTF-8 (š, č, ž).
   If Docker isn't running: start `C:\Users\bostj\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe`.
 - In Git Bash, prefix curl loops with `MSYS_NO_PATHCONV=1` or paths like `/api/roles` get mangled.
 - Without Docker: see README (user-secrets connection string; local PostgreSQL 18 on 5432, password not known to Claude).
@@ -19,7 +22,11 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   `EF.IsDesignTime` in Program.cs skips the JWT key check so `dotnet ef` needs no secrets.
   Windows Application Control sometimes blocks the freshly built DLL ("An Application Control policy has blocked this file").
   Then run the ef commands in `mcr.microsoft.com/dotnet/sdk:10.0` on a copy of the repo (rm bin/obj, `dotnet tool restore`,
-  `dotnet restore`) and copy back `Data/Migrations/*` and `schema.sql`.
+  `dotnet restore`) and copy back `Data/Migrations/*` and `schema.sql`. Copy only `src`, `dotnet-tools.json`, `TaxiDispatch.slnx`
+  into the container: Visual Studio's `.vs` folder is locked and breaks `cp -r` of the whole repo.
+- Two DbContexts → every `dotnet ef` command needs `--context TaxiDbContext` or `--context HistoryDbContext`
+  (`-o Data/HistoryMigrations`, script → `schema-history.sql`). `ride_history` is `PARTITION BY RANGE (ride_at)` via raw SQL in
+  `InitialHistory`; later history table changes must also be hand-written SQL (ALTER on the parent propagates to partitions).
 - `Controllers/` CRUD per table, request/response records at the bottom of each controller file.
   Audit fields (created_by/updated_by) are set explicitly in controllers from `ActingUserId` (JWT `sub` claim).
 - Auth: `POST /api/auth/login` → JWT (12 h, HMAC key `Jwt:Key`, ≥32 bytes, required at startup). Disabled users' tokens are
@@ -39,6 +46,18 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   unique registration / vehicle_number / vin; deactivate instead of delete, which also clears `drivers.default_vehicle_id`),
   `vehicle_categories` (Vehicle-type only), `vehicle_documents` (registration / insurance / technical_inspection / taxi_licence).
   `drivers.default_vehicle_id` is shared (not unique) and must point to an active vehicle (400). Same permissions as drivers.
+- Rides (`Entities/Ride.cs`, `Controllers/RidesController.cs`): status ordered → assigned → picked_up → completed, or
+  cancelled / no_show (enums stored snake_case via `Infrastructure/SnakeCaseEnumConverter`; check constraints keep status and
+  timestamps consistent). `Version` = xmin concurrency token → `DbUpdateConcurrencyException` → 409 in DbConflictExceptionHandler.
+  Create copies company defaults (tariff → else default tariff, payment type, discount, signature, `company_categories` → `ride_categories`).
+  Payment types with `call_center = false` are rejected for source=phone. Assign returns missing special requests (warning, not blocking).
+  Any staff runs the flow; Supervisor `PUT {id}/final`. `call_id` SetNull because calls are deleted after a month.
+- Maps (`Services/Geo/GeoClients.cs`): `NominatimClient` / `OsrmClient` typed HttpClients, 5 s timeout, errors → null/empty
+  (an order is never blocked by maps being down). Empty `Osrm:BaseUrl` / `Nominatim:BaseUrl` = off. `PriceCalculator` = tariff math.
+- History DB `taxi_history` (`Data/HistoryDbContext.cs`, `Entities/History/RideHistory.cs`): flattened copy with ids + names.
+  `Services/RideArchiver.cs` moves finished rides older than `RideArchive:AfterDays` (90), batches of 1000, creates
+  `ride_history_yyyy_mm` partitions, skips ids already copied, then deletes from the main DB. `RideArchiveService` runs it daily.
+  `GET /api/rides/history` Supervisor (max 1 year range), `POST /api/rides/archive-now` Admin.
 
 ## Decisions already made by the user (don't re-ask)
 - Phone numbers may have no owner; owner is client OR company (never both). Counters live on `phone_numbers`.
@@ -50,12 +69,15 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
 - Driver fields as listed by the user + `driver_number` (they picked it); payment info and documents tables were designed by Claude
   and accepted. Driver ↔ vehicle link = `drivers.default_vehicle_id` (nullable, several drivers may share a car).
 - Vehicle columns were Claude's proposal, approved in the plan; `vehicle_documents` was the user's choice.
+- Rides: routing = self-hosted OSRM, geocoding = self-hosted Nominatim (Slovenia), ride columns = Claude's list (user may add),
+  rides kept forever; old rides go to a separate PostgreSQL database `taxi_history` (Claude's recommendation, accepted).
 
 ## Open items / possible next steps
 1. ~~Real login~~ done (JWT + roles + PBX API key). Possible later: refresh tokens, login attempt lockout, HTTPS-only in production.
 2. ~~Drivers and vehicles~~ done. Possible later: expiry warnings for driver/vehicle documents (`valid_until` is indexed),
    matching company special requests against driver + vehicle categories when assigning a ride.
-3. Rides/orders (pickup, destination, tariff, payment type, price estimate using `price_estimation_percentage_margin`).
+3. ~~Rides/orders~~ done. Possible later: extra stops (ride_stops), auto-suggest nearest free driver (needs driver GPS),
+   invoicing companies with delayed payment from completed rides + history.
 4. Phone system (PBX) integration calling `/api/calls/incoming`; real-time push to the dispatcher screen (SignalR).
 5. Automated test project (xUnit + Testcontainers) and CI; `tests/e2e.sh` is the current end-to-end check.
 6. Dispatcher front end.
