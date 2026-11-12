@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,7 @@ namespace TaxiDispatch.Api.Controllers;
 public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : ApiControllerBase(db)
 {
     [HttpGet]
+    [Authorize(Policy = Policies.Supervisor)]
     public async Task<List<UserDto>> GetAll(bool includeDisabled = false)
     {
         var q = Db.Users.AsQueryable();
@@ -22,18 +24,24 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
     }
 
     [HttpGet("{id:int}")]
+    [Authorize(Policy = Policies.Supervisor)]
     public async Task<ActionResult<UserDto>> Get(int id) =>
         await Db.Users.Where(u => u.Id == id).Select(UserDto.Projection).FirstOrDefaultAsync()
             is { } dto ? dto : NotFound();
 
     /// <summary>
-    /// Needs the X-User-Id header, except for the very first user (the initial administrator).
+    /// Administrators only, except for the very first user (the initial administrator), which needs no login.
     /// </summary>
     [HttpPost]
+    [AllowAnonymous]
     public async Task<ActionResult<UserDto>> Create(CreateUserRequest req)
     {
-        var actingUserId = await ActingUserIdAsync();
-        if (actingUserId is null && await Db.Users.AnyAsync()) return NoActingUser();
+        var actingUserId = ActingUserId;
+        if (await Db.Users.AnyAsync())
+        {
+            if (actingUserId is null) return NoActingUser();
+            if (!User.IsInRole(Roles.Administrator)) return Forbid();
+        }
 
         var user = new User
         {
@@ -50,6 +58,7 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
     }
 
     /// <summary>Password is changed only when a new one is sent.</summary>
+    [Authorize(Policy = Policies.Admin)]
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, UpdateUserRequest req)
     {
@@ -65,6 +74,7 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
         return NoContent();
     }
 
+    [Authorize(Policy = Policies.Admin)]
     [HttpPost("{id:int}/disable")]
     public async Task<IActionResult> Disable(int id)
     {
@@ -81,6 +91,7 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
         return NoContent();
     }
 
+    [Authorize(Policy = Policies.Admin)]
     [HttpPost("{id:int}/enable")]
     public async Task<IActionResult> Enable(int id)
     {
@@ -91,16 +102,6 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
         user.DisabledAt = null;
         await Db.SaveChangesAsync();
         return NoContent();
-    }
-
-    /// <summary>Checks a username and password. Disabled users are rejected.</summary>
-    [HttpPost("verify-password")]
-    public async Task<ActionResult<UserDto>> VerifyPassword(VerifyPasswordRequest req)
-    {
-        var user = await Db.Users.FirstOrDefaultAsync(u => u.Username == req.Username && u.DisabledAt == null);
-        if (user is null || hasher.VerifyHashedPassword(user, user.PasswordHash, req.Password) == PasswordVerificationResult.Failed)
-            return Unauthorized();
-        return (await Get(user.Id)).Value!;
     }
 }
 
@@ -123,5 +124,3 @@ public record UpdateUserRequest(
     [Required, MaxLength(200)] string FullName,
     [Range(1, int.MaxValue)] int RoleId,
     [MinLength(8)] string? NewPassword);
-
-public record VerifyPasswordRequest([Required] string Username, [Required] string Password);

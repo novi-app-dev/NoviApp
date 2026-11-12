@@ -1,6 +1,11 @@
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
 using TaxiDispatch.Api.Data;
 using TaxiDispatch.Api.Entities;
 using TaxiDispatch.Api.Infrastructure;
@@ -15,7 +20,51 @@ builder.Services.AddDbContext<TaxiDbContext>(o => o
 builder.Services.AddSingleton<PhoneNormalizer>();
 builder.Services.AddScoped<CallerInfoService>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
+builder.Services.AddScoped<IPasswordHasher<Driver>, PasswordHasher<Driver>>();
+builder.Services.AddSingleton<TokenService>();
 builder.Services.AddHostedService<CallRetentionService>();
+
+// --- Authentication: JWT for people (POST /api/auth/login), X-Api-Key for the phone system ---
+var jwt = builder.Configuration.GetSection(JwtOptions.Section).Get<JwtOptions>() ?? new JwtOptions();
+if (!EF.IsDesignTime) jwt.Validate(); // dotnet ef (migrations) runs this file too and needs no key
+builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.Section));
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o =>
+    {
+        o.MapInboundClaims = false; // keep "sub" / "role" as they are in the token
+        o.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidIssuer = jwt.Issuer,
+            ValidAudience = jwt.Audience,
+            IssuerSigningKey = jwt.SigningKey(),
+            ClockSkew = TimeSpan.FromMinutes(1),
+            NameClaimType = Claims.Username,
+            RoleClaimType = Claims.Role
+        };
+        o.Events = new JwtBearerEvents
+        {
+            // a disabled user is locked out at once, not only when the token expires
+            OnTokenValidated = async ctx =>
+            {
+                var db = ctx.HttpContext.RequestServices.GetRequiredService<TaxiDbContext>();
+                var active = int.TryParse(ctx.Principal?.FindFirst(Claims.UserId)?.Value, out var id)
+                    && await db.Users.AnyAsync(u => u.Id == id && u.DisabledAt == null);
+                if (!active) ctx.Fail("User is disabled or unknown");
+            }
+        };
+    })
+    .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyAuthenticationHandler.SchemeName, null);
+
+builder.Services.AddAuthorizationBuilder()
+    // endpoints without an [Authorize]/[AllowAnonymous] attribute need a logged-in staff member
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireRole(Roles.Staff).Build())
+    .AddPolicy(Policies.Staff, p => p.RequireRole(Roles.Staff))
+    .AddPolicy(Policies.Supervisor, p => p.RequireRole(Roles.Administrator, Roles.Supervisor))
+    .AddPolicy(Policies.Admin, p => p.RequireRole(Roles.Administrator))
+    .AddPolicy(Policies.PhoneSystem, p => p
+        .AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme, ApiKeyAuthenticationHandler.SchemeName)
+        .RequireRole([Roles.PhoneSystem, .. Roles.Staff]));
 
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DbConflictExceptionHandler>();
@@ -23,7 +72,28 @@ builder.Services.AddRouting(o => o.LowercaseUrls = true);
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
+{
+    // lets Swagger UI's "Authorize" button send the token / API key
+    doc.Components ??= new OpenApiComponents();
+    doc.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+    doc.Components.SecuritySchemes["Bearer"] = new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http, Scheme = "bearer", BearerFormat = "JWT",
+        Description = "Token from POST /api/auth/login"
+    };
+    doc.Components.SecuritySchemes["ApiKey"] = new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.ApiKey, In = ParameterLocation.Header, Name = ApiKeyAuthenticationHandler.Header,
+        Description = "Phone system key (calls/incoming, calls/{id}/end)"
+    };
+    doc.Security =
+    [
+        new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference("Bearer", doc)] = [] },
+        new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference("ApiKey", doc)] = [] }
+    ];
+    return Task.CompletedTask;
+}));
 
 var app = builder.Build();
 
@@ -36,18 +106,20 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 }
 
 app.UseExceptionHandler();
+app.UseStatusCodePages(); // empty 401/403 from the auth middleware become problem+json
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
     // interactive API page at /swagger; the root URL opens it
     app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "TaxiDispatch API"));
-    app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
+    app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription().AllowAnonymous();
 }
 
 app.UseHttpsRedirection();
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();

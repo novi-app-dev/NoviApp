@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Data;
@@ -30,6 +31,7 @@ public class CompaniesController(TaxiDbContext db, PhoneNormalizer phones) : Api
         await Db.Companies.Where(c => c.Id == id).Select(CompanyDto.Projection).FirstOrDefaultAsync()
             is { } dto ? dto : NotFound();
 
+    [Authorize(Policy = Policies.Supervisor)]
     [HttpPost]
     public async Task<ActionResult<CompanyDto>> Create(CompanyRequest req)
     {
@@ -41,6 +43,7 @@ public class CompaniesController(TaxiDbContext db, PhoneNormalizer phones) : Api
         return CreatedAtAction(nameof(Get), new { id = c.Id }, (await Get(c.Id)).Value);
     }
 
+    [Authorize(Policy = Policies.Supervisor)]
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, CompanyRequest req)
     {
@@ -55,6 +58,7 @@ public class CompaniesController(TaxiDbContext db, PhoneNormalizer phones) : Api
     }
 
     /// <summary>Fails with 409 while clients still belong to the company. Its phone numbers become unassigned.</summary>
+    [Authorize(Policy = Policies.Supervisor)]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {
@@ -73,6 +77,7 @@ public class CompaniesController(TaxiDbContext db, PhoneNormalizer phones) : Api
             .Select(CategoryDto.Projection).ToListAsync();
     }
 
+    [Authorize(Policy = Policies.Supervisor)]
     [HttpPost("{id:int}/categories/{categoryId:int}")]
     public async Task<IActionResult> AddCategory(int id, int categoryId)
     {
@@ -89,6 +94,7 @@ public class CompaniesController(TaxiDbContext db, PhoneNormalizer phones) : Api
     }
 
     /// <summary>Replaces the whole list with the given category ids.</summary>
+    [Authorize(Policy = Policies.Supervisor)]
     [HttpPut("{id:int}/categories")]
     public async Task<IActionResult> SetCategories(int id, List<int> categoryIds)
     {
@@ -108,6 +114,7 @@ public class CompaniesController(TaxiDbContext db, PhoneNormalizer phones) : Api
         return NoContent();
     }
 
+    [Authorize(Policy = Policies.Supervisor)]
     [HttpDelete("{id:int}/categories/{categoryId:int}")]
     public async Task<IActionResult> RemoveCategory(int id, int categoryId)
     {

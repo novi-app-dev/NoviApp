@@ -1,7 +1,8 @@
 # Local development: PostgreSQL + the API.
 #   docker compose up -d --build      → API on http://localhost:8080
 #   docker compose down -v            → stop and delete the database volume
-# The password is a dev-only default; override with POSTGRES_PASSWORD in your shell or a .env file.
+# The password and keys are dev-only defaults; override with POSTGRES_PASSWORD, JWT_KEY and
+# PBX_API_KEY in your shell or a .env file.
 services:
   db:
     image: postgres:18
@@ -25,6 +26,8 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__TaxiDb: "Host=db;Port=5432;Database=taxi_dispatch;Username=postgres;Password=${POSTGRES_PASSWORD:-taxi_dev}"
       Database__MigrateOnStartup: "true"
+      Jwt__Key: "${JWT_KEY:-dev-only-jwt-signing-key-change-me-0123456789}"
+      Pbx__ApiKey: "${PBX_API_KEY:-dev-pbx-key}"
     ports:
       - "8080:8080"
     depends_on:

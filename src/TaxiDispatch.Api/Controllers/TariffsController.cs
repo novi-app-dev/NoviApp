@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Data;
@@ -21,6 +22,7 @@ public class TariffsController(TaxiDbContext db) : ApiControllerBase(db)
     public async Task<ActionResult<Tariff>> GetDefault() =>
         await Db.Tariffs.AsNoTracking().FirstOrDefaultAsync(t => t.IsDefault) is { } t ? t : NotFound();
 
+    [Authorize(Policy = Policies.Admin)]
     [HttpPost]
     public async Task<ActionResult<Tariff>> Create(TariffRequest req)
     {
@@ -34,6 +36,7 @@ public class TariffsController(TaxiDbContext db) : ApiControllerBase(db)
         return CreatedAtAction(nameof(Get), new { id = t.Id }, t);
     }
 
+    [Authorize(Policy = Policies.Admin)]
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, TariffRequest req)
     {
@@ -47,6 +50,7 @@ public class TariffsController(TaxiDbContext db) : ApiControllerBase(db)
         return NoContent();
     }
 
+    [Authorize(Policy = Policies.Admin)]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id) =>
         await Db.Tariffs.Where(t => t.Id == id).ExecuteDeleteAsync() == 0 ? NotFound() : NoContent();

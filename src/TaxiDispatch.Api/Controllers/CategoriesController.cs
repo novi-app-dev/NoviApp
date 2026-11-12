@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Data;
@@ -24,6 +25,7 @@ public class CategoriesController(TaxiDbContext db) : ApiControllerBase(db)
         await Db.Categories.Where(c => c.Id == id).Select(CategoryDto.Projection).FirstOrDefaultAsync()
             is { } dto ? dto : NotFound();
 
+    [Authorize(Policy = Policies.Admin)]
     [HttpPost]
     public async Task<ActionResult<CategoryDto>> Create(CategoryRequest req)
     {
@@ -33,6 +35,7 @@ public class CategoriesController(TaxiDbContext db) : ApiControllerBase(db)
         return CreatedAtAction(nameof(Get), new { id = c.Id }, (await Get(c.Id)).Value);
     }
 
+    [Authorize(Policy = Policies.Admin)]
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, CategoryRequest req)
     {
@@ -45,6 +48,7 @@ public class CategoriesController(TaxiDbContext db) : ApiControllerBase(db)
         return NoContent();
     }
 
+    [Authorize(Policy = Policies.Admin)]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id) =>
         await Db.Categories.Where(c => c.Id == id).ExecuteDeleteAsync() == 0 ? NotFound() : NoContent();

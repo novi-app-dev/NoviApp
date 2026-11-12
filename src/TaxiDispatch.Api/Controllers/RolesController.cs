@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Data;
@@ -18,6 +19,7 @@ public class RolesController(TaxiDbContext db) : ApiControllerBase(db)
         await Db.Roles.Where(r => r.Id == id).Select(r => new RoleDto(r.Id, r.Name, r.Description)).FirstOrDefaultAsync()
             is { } dto ? dto : NotFound();
 
+    [Authorize(Policy = Policies.Admin)]
     [HttpPost]
     public async Task<ActionResult<RoleDto>> Create(RoleRequest req)
     {
@@ -27,6 +29,7 @@ public class RolesController(TaxiDbContext db) : ApiControllerBase(db)
         return CreatedAtAction(nameof(Get), new { id = role.Id }, new RoleDto(role.Id, role.Name, role.Description));
     }
 
+    [Authorize(Policy = Policies.Admin)]
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, RoleRequest req)
     {
@@ -38,6 +41,7 @@ public class RolesController(TaxiDbContext db) : ApiControllerBase(db)
         return NoContent();
     }
 
+    [Authorize(Policy = Policies.Admin)]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id) =>
         await Db.Roles.Where(r => r.Id == id).ExecuteDeleteAsync() == 0 ? NotFound() : NoContent();

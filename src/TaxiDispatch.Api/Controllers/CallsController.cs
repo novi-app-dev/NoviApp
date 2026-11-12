@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Data;
@@ -40,6 +41,7 @@ public class CallsController(TaxiDbContext db, PhoneNormalizer phones, CallerInf
     /// A call comes in. Adds the number if it is new, increments its call counter,
     /// logs the call and returns who is calling, all in one round trip for the dispatcher screen.
     /// </summary>
+    [Authorize(Policy = Policies.PhoneSystem)]
     [HttpPost("incoming")]
     public async Task<ActionResult<IncomingCallResponse>> Incoming(IncomingCallRequest req)
     {
@@ -67,7 +69,7 @@ public class CallsController(TaxiDbContext db, PhoneNormalizer phones, CallerInf
         return CreatedAtAction(nameof(Get), new { id = call.Id }, new IncomingCallResponse(call.Id, caller));
     }
 
-    /// <summary>The dispatcher in X-User-Id picks up. A second answer of the same call is ignored.</summary>
+    /// <summary>The logged-in dispatcher picks up. A second answer of the same call is ignored.</summary>
     [HttpPost("{id:long}/answer")]
     public async Task<IActionResult> Answer(long id)
     {
@@ -84,6 +86,7 @@ public class CallsController(TaxiDbContext db, PhoneNormalizer phones, CallerInf
     /// The call ends. When successful, the number's success counter goes up by one.
     /// Ending the same call twice is ignored, so it is never counted twice.
     /// </summary>
+    [Authorize(Policy = Policies.PhoneSystem)]
     [HttpPost("{id:long}/end")]
     public async Task<IActionResult> End(long id, EndCallRequest req)
     {
@@ -104,6 +107,7 @@ public class CallsController(TaxiDbContext db, PhoneNormalizer phones, CallerInf
     }
 
     /// <summary>Removes the call from the log. The number's counters are not changed.</summary>
+    [Authorize(Policy = Policies.Supervisor)]
     [HttpDelete("{id:long}")]
     public async Task<IActionResult> Delete(long id)
     {

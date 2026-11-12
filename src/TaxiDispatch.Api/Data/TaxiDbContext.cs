@@ -20,6 +20,10 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
     public DbSet<Client> Clients => Set<Client>();
     public DbSet<PhoneNumber> PhoneNumbers => Set<PhoneNumber>();
     public DbSet<Call> Calls => Set<Call>();
+    public DbSet<Driver> Drivers => Set<Driver>();
+    public DbSet<DriverCategory> DriverCategories => Set<DriverCategory>();
+    public DbSet<DriverPaymentInfo> DriverPaymentInfos => Set<DriverPaymentInfo>();
+    public DbSet<DriverDocument> DriverDocuments => Set<DriverDocument>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -156,6 +160,78 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.HasIndex(x => new { x.PhoneNumberId, x.CallAt }).IsDescending(false, true); // history of a number
             e.HasOne(x => x.PhoneNumber).WithMany().HasForeignKey(x => x.PhoneNumberId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.AnsweredById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<Driver>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.Surname).HasMaxLength(100);
+            e.Property(x => x.DriverNumber).HasMaxLength(20);
+            e.HasIndex(x => x.DriverNumber).IsUnique();
+            e.Property(x => x.Phone).HasMaxLength(20);
+            e.Property(x => x.Email).HasMaxLength(200);
+            e.Property(x => x.PasswordHash).HasMaxLength(255);
+            e.Property(x => x.Address).HasMaxLength(300);
+            e.HasIndex(x => x.Phone).IsUnique();
+            e.HasIndex(x => x.Email).IsUnique();
+            e.HasIndex(x => new { x.Surname, x.Name });
+            e.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.DeactivatedById).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("chk_drivers_deactivated",
+                    "(deactivated_by_id IS NULL) = (deactivated_at IS NULL) AND active = (deactivated_at IS NULL)");
+            });
+        });
+
+        b.Entity<DriverCategory>(e =>
+        {
+            e.HasKey(x => new { x.DriverId, x.CategoryId });
+            e.HasIndex(x => x.CategoryId);
+            e.HasOne(x => x.Driver).WithMany(x => x.Categories).HasForeignKey(x => x.DriverId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<DriverPaymentInfo>(e =>
+        {
+            e.ToTable("driver_payment_info");
+            e.Property(x => x.AccountHolder).HasMaxLength(200);
+            e.Property(x => x.Iban).HasMaxLength(34);
+            e.Property(x => x.Bic).HasMaxLength(11);
+            e.Property(x => x.BankName).HasMaxLength(100);
+            e.Property(x => x.TaxNumber).HasMaxLength(20);
+            e.HasIndex(x => x.DriverId).IsUnique();
+            e.HasOne(x => x.Driver).WithOne().HasForeignKey<DriverPaymentInfo>(x => x.DriverId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<DriverDocument>(e =>
+        {
+            e.Property(x => x.DocumentType).HasMaxLength(20).HasConversion(
+                v => v == DriverDocumentType.DrivingLicence ? "driving_licence" : "taxi_permit",
+                v => v == "driving_licence" ? DriverDocumentType.DrivingLicence : DriverDocumentType.TaxiPermit);
+            e.Property(x => x.DocumentNumber).HasMaxLength(50);
+            e.Property(x => x.LicenceCategories).HasMaxLength(50);
+            e.Property(x => x.IssuedBy).HasMaxLength(100);
+            e.HasIndex(x => new { x.DocumentType, x.DocumentNumber }).IsUnique();
+            e.HasIndex(x => x.DriverId);
+            e.HasIndex(x => x.ValidUntil); // expiry warnings
+            e.HasOne(x => x.Driver).WithMany().HasForeignKey(x => x.DriverId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("chk_driver_documents_type", "document_type IN ('driving_licence', 'taxi_permit')");
+                t.HasCheckConstraint("chk_driver_documents_dates", "issued_on IS NULL OR issued_on <= valid_until");
+            });
         });
     }
 }
