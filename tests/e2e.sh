@@ -256,6 +256,27 @@ check "special requests kept as names" 200 'Speaks German'
 call GET "/rides/history?from=2020-01-01&to=2026-01-01" '' "$ADMIN";  check "history range over a year -> 400" 400
 call POST '/rides/archive-now?afterDays=0' '' "$ADMIN";  check "archiving again moves nothing" 200 '"archived":0'
 
+echo "Car positions (fleet feed)"
+call GET /units;                 check "units without login -> 401" 401
+call GET /units/map-config;      check "map config is public" 200 '"tileUrl":'
+CODE=$(curl -s -o /tmp/e2e_body -w '%{http_code}' "${BASE%/api}/map.html"); BODY=$(cat /tmp/e2e_body)
+check "map page without login" 200 'leaflet'
+call GET '/units/1/track?from=2026-01-01T00:00:00Z&to=2026-01-03T00:00:00Z' '' "$MAJA";  check "track over 24 h -> 400" 400
+# the feed is a live outside server: wait for the first successful read, skip these checks if it is down
+for i in $(seq 1 15); do call GET /units '' "$MAJA"; [[ "$BODY" == *'"feedOk":true'*'"feedId":'* ]] && break; sleep 2; done
+if [[ "$BODY" == *'"feedOk":true'*'"feedId":'* ]]; then
+  check "units listed with status names" 200 '"statusName":'
+  FEED_ID=$(field feedId); TITLE=$(field title)
+  call POST /vehicles "{\"registration\":\"E2E $TITLE\",\"vehicleNumber\":\"$TITLE\",\"make\":\"Toyota\",\"model\":\"Corolla\",\"seats\":4}" "$ADMIN"
+  [ "$CODE" = 409 ] && CODE=201 # a vehicle with this number already exists (e.g. "7"), it matches as well
+  check "vehicle with the unit's number ($TITLE)" 201
+  call GET /units '' "$MAJA"
+  check_re "unit $TITLE matched to the vehicle" 200 "\"feedId\":$FEED_ID,[^}]*\"vehicle\":\\{\"id\":[0-9]+"
+  call GET "/units/$FEED_ID/track" '' "$MAJA";  check "track of the last hour saved" 200 '"lat":'
+else
+  echo "  skip feed checks: the position feed is not reachable"
+fi
+
 echo "Passwords and disabling"
 call POST /auth/change-password '{"currentPassword":"wrong-password","newPassword":"new-e2e-pw"}' "$MAJA"
 check "change password with wrong current password" 400

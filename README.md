@@ -2,7 +2,7 @@
 
 ASP.NET Core Web API (.NET 10) + EF Core Code First (PostgreSQL) for the taxi call center:
 phone number directory, clients, companies, tariffs, payment types, drivers, vehicles, the call log and rides
-(with self-hosted OSRM routing and Nominatim geocoding, and a separate history database for old rides).
+(with self-hosted OSRM routing and Nominatim geocoding, and a separate history database for old rides) and a live map of the cars.
 
 ## Run in Docker (PostgreSQL + API + maps)
 Once, before the first start (map data lives in external volumes so `docker compose down -v` keeps it):
@@ -111,6 +111,32 @@ Calls older than one month are deleted by `CallRetentionService` (at startup and
   (`ride_history`, partitioned by month, ids plus names such as driver, vehicle, company). `GET /api/rides/history?from=&to=`
   (Supervisor, max one year), `POST /api/rides/archive-now?afterDays=` (Admin).
 
+## Car map (live positions)
+Open **http://localhost:8080/map** and log in with a staff user. The page shows every car from the fleet system's
+position feed, refreshed every 5 s: an arrow in the driving direction with the car number, colored by status. Click a car
+for its vehicle, driver and current ride, and **Track 1 h** for its route. The legend counts cars per status and hides a
+status when unticked (offline is hidden by default). The search box finds a car by number.
+
+| Feed status | Meaning | `statusName` | Color |
+|---|---|---|---|
+| < 0 | offline | `offline` | gray |
+| 0 | free | `free` | green |
+| 1 | assigning | `assigning` | yellow |
+| 2 | on the way to the customer | `to_customer` | orange |
+| 3 | with the customer | `with_customer` | red |
+
+- Feed: `Units:FeedUrl` (XML `ArrayOfMapMarker`), read every `Units:PollSeconds` (5) by `UnitPollingService`.
+  Empty URL = off. When the feed is down, the last positions stay and the page shows a red banner.
+- Matching: the feed's `Title` = `vehicles.vehicle_number` (active vehicles). Driver = the driver of the car's open ride,
+  otherwise the drivers with that car as default vehicle. A car without a matching vehicle has a dashed label.
+- Track: `unit_positions`, partitioned by day (`unit_positions_yyyy_mm_dd`), a row when a car moved 20 m, changed status or
+  after 60 s. Kept `Units:TrackKeepDays` (30) days; older daily partitions are dropped.
+- API: `GET /api/units` (live list), `GET /api/units/{feedId}/track?from=&to=` (default last hour, max 24 h),
+  `GET /api/units/map-config` (tiles, no login).
+- Tiles: `Map:TileUrl` (default the public OpenStreetMap servers, fine for a few dispatchers under their usage policy;
+  point it at a self-hosted tile server for heavier use) and `Map:Attribution`.
+- The feed URL needs no login: anyone who knows it can see the cars. Worth raising with the feed's provider.
+
 ## Endpoints (all CRUD: GET list, GET {id}, POST, PUT {id}, DELETE {id})
 `/api/auth` (login, me, change-password), `/api/roles`, `/api/users` (disable/enable instead of delete), `/api/paymenttypes`, `/api/tariffs` (+ `/default`),
 `/api/categorytypes`, `/api/categories`, `/api/companies` (+ `/{id}/categories`), `/api/clients`,
@@ -122,7 +148,7 @@ must be an active vehicle and may be shared,
 `/api/vehicles` (deactivate/activate, which also clears it as drivers' default; filters `search` (registration in any format,
 make, model or vehicle number), `companyId`, `categoryId`, `minSeats`, `includeInactive`) with `/{id}/categories` and
 `/{id}/documents` (registration, insurance, technical inspection, taxi licence),
-`/api/rides` (see Rides; no delete) with `/open`, `/{id}/categories`, `/history`, and `/api/geo`.
+`/api/rides` (see Rides; no delete) with `/open`, `/{id}/categories`, `/history`, `/api/geo` and `/api/units` (see Car map).
 
 Phone numbers are normalized to E.164 (`+38641123456`); default country code is `Phone:DefaultCountryCode` in appsettings.
 Constraint violations (duplicate number, record still in use) return **409**.

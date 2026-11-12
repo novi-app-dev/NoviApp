@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TaxiDispatch map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --text: #1d2330; --muted: #667085; --border: #d9dde3;
+    --offline: #8a8f98; --free: #1f9d55; --assigning: #d4a800; --to_customer: #ef7a12; --with_customer: #d93a3a; --unknown: #8e44ad;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+  #app { display: flex; flex-direction: column; height: 100%; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  header h1 { font-size: 16px; margin: 0; }
+  #search { padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; width: 140px; font: inherit; }
+  #legend { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  #legend label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; white-space: nowrap; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  #feed { margin-left: auto; color: var(--muted); font-size: 12px; }
+  #feed.down { color: #fff; background: var(--with_customer); padding: 2px 8px; border-radius: 4px; }
+  button { font: inherit; padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); cursor: pointer; }
+  button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+  #map { flex: 1; }
+  .unit { position: relative; width: 34px; height: 34px; }
+  .unit svg { position: absolute; inset: 0; }
+  .unit span { position: absolute; left: 50%; top: 31px; transform: translateX(-50%); background: #fff; border: 1px solid #555;
+    border-radius: 3px; padding: 0 3px; font: 600 11px/14px system-ui, sans-serif; color: #111; white-space: nowrap; }
+  .unit.nomatch span { border-style: dashed; color: #555; }
+  .unit.hit span { background: #ffeb3b; }
+  .popup h3 { margin: 0 0 4px; font-size: 15px; }
+  .popup p { margin: 2px 0; }
+  .popup .muted { color: var(--muted); }
+  .popup .badge { display: inline-block; padding: 0 6px; border-radius: 3px; color: #fff; font-size: 12px; }
+  .popup button { margin-top: 6px; padding: 3px 8px; font-size: 12px; }
+  #login { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(20, 24, 33, .55); z-index: 2000; }
+  #login form { background: var(--panel); padding: 24px; border-radius: 10px; width: min(320px, calc(100% - 32px)); display: grid; gap: 10px; }
+  #login h2 { margin: 0 0 4px; font-size: 18px; }
+  #login input { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font: inherit; }
+  #login .error { color: var(--with_customer); min-height: 1.2em; margin: 0; font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Cars</h1>
+    <input id="search" type="search" placeholder="Car number" autocomplete="off">
+    <div id="legend"></div>
+    <span id="feed">…</span>
+    <button id="logout" type="button">Log out</button>
+  </header>
+  <div id="map"></div>
+</div>
+
+<div id="login">
+  <form id="loginForm">
+    <h2>Dispatcher login</h2>
+    <input id="username" placeholder="Username" autocomplete="username" required>
+    <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+    <p class="error" id="loginError"></p>
+    <button class="primary" type="submit">Log in</button>
+  </form>
+</div>
+
+<script>
+(() => {
+  const REFRESH_MS = 5000;
+  const STATUSES = [
+    ["free", "Free"], ["assigning", "Assigning"], ["to_customer", "To customer"],
+    ["with_customer", "With customer"], ["offline", "Offline"], ["unknown", "Unknown"]
+  ];
+  const RIDE_STATUS = { Assigned: "assigned", PickedUp: "picked up" };
+  const css = getComputedStyle(document.documentElement);
+  const color = s => css.getPropertyValue("--" + s).trim() || "#888";
+
+  const store = {
+    get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch { } }
+  };
+  let token = store.get("taxi.token");
+  const hidden = new Set(JSON.parse((() => { try { return localStorage.getItem("taxi.map.hidden"); } catch { return null; } })() || '["offline"]'));
+  const saveHidden = () => { try { localStorage.setItem("taxi.map.hidden", JSON.stringify([...hidden])); } catch { } };
+
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const time = iso => iso ? new Date(iso).toLocaleTimeString("sl-SI") : "–";
+
+  // --- map ---
+  const map = L.map("map", { zoomControl: true }).setView([46.0569, 14.5058], 13);
+  fetch("/api/units/map-config").then(r => r.json()).then(c =>
+    L.tileLayer(c.tileUrl, { maxZoom: 19, attribution: c.attribution }).addTo(map)).catch(() =>
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap contributors" }).addTo(map));
+  const unitLayer = L.layerGroup().addTo(map);
+  const trackLayer = L.layerGroup().addTo(map);
+  const markers = new Map(); // feedId -> { marker, unit, key }
+  let fitted = false;
+  let searchText = "";
+
+  function icon(u) {
+    const c = color(u.statusName);
+    const hit = searchText && u.title.toLowerCase() === searchText;
+    return L.divIcon({
+      className: "",
+      iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -14],
+      html: `<div class="unit${u.vehicle ? "" : " nomatch"}${hit ? " hit" : ""}">
+        <svg viewBox="0 0 34 34" style="transform: rotate(${u.heading}deg)">
+          <circle cx="17" cy="17" r="9" fill="${c}" stroke="#fff" stroke-width="2"/>
+          <path d="M17 2 L22 10 L12 10 Z" fill="${c}" stroke="#fff" stroke-width="1"/>
+        </svg><span>${esc(u.title)}</span></div>`
+    });
+  }
+
+  function popup(u) {
+    const v = u.vehicle;
+    const label = (STATUSES.find(s => s[0] === u.statusName) || [, u.statusName])[1];
+    let html = `<div class="popup"><h3>${esc(u.title)} <span class="badge" style="background:${color(u.statusName)}">${esc(label)}</span></h3>`;
+    html += v ? `<p><b>${esc(v.registration)}</b> · ${esc(v.make)} ${esc(v.model)}${v.color ? " · " + esc(v.color) : ""}</p>`
+              : `<p class="muted">No active vehicle with number ${esc(u.title)}</p>`;
+    if (u.drivers.length)
+      html += u.drivers.map(d => `<p>${esc(d.name)}${d.driverNumber ? " (" + esc(d.driverNumber) + ")" : ""}${d.phone ? " · " + esc(d.phone) : ""}</p>`).join("");
+    if (u.ride)
+      html += `<p>Ride #${u.ride.id} (${esc(RIDE_STATUS[u.ride.status] || u.ride.status)})${u.ride.passengerName ? ", " + esc(u.ride.passengerName) : ""}<br>
+        ${esc(u.ride.pickupAddress)}${u.ride.destinationAddress ? " → " + esc(u.ride.destinationAddress) : ""}</p>`;
+    html += `<button type="button" data-track="${u.feedId}">Track 1 h</button></div>`;
+    return html;
+  }
+
+  function render(data) {
+    const feed = document.getElementById("feed");
+    feed.classList.toggle("down", !data.feedOk);
+    feed.textContent = data.feedOk ? `Updated ${time(data.fetchedAt)}`
+      : data.fetchedAt ? `Feed down since ${time(data.failingSince)} – last positions ${time(data.fetchedAt)}` : "Feed not available";
+
+    const counts = {};
+    const seen = new Set();
+    for (const u of data.units) {
+      counts[u.statusName] = (counts[u.statusName] || 0) + 1;
+      seen.add(u.feedId);
+      const key = [u.statusName, u.heading, u.title, !!u.vehicle, searchText && u.title.toLowerCase() === searchText].join("|");
+      let m = markers.get(u.feedId);
+      if (!m) {
+        const marker = L.marker([u.lat, u.lng], { icon: icon(u), riseOnHover: true });
+        marker.bindPopup(() => { const m = markers.get(u.feedId); return m.popupHtml = popup(m.unit); }, { minWidth: 220 });
+        m = { marker, unit: u, key };
+        markers.set(u.feedId, m);
+      } else {
+        m.marker.setLatLng([u.lat, u.lng]);
+        if (m.key !== key) { m.marker.setIcon(icon(u)); m.key = key; }
+        m.unit = u;
+        if (m.marker.isPopupOpen()) {
+          const html = popup(u);
+          if (html !== m.popupHtml) { m.marker.setPopupContent(html); m.popupHtml = html; }
+        }
+      }
+      const show = !hidden.has(u.statusName);
+      if (show && !unitLayer.hasLayer(m.marker)) unitLayer.addLayer(m.marker);
+      if (!show && unitLayer.hasLayer(m.marker)) unitLayer.removeLayer(m.marker);
+    }
+    for (const [id, m] of markers) if (!seen.has(id)) { unitLayer.removeLayer(m.marker); markers.delete(id); }
+
+    renderLegend(counts);
+    if (!fitted && data.units.length) {
+      map.fitBounds(L.latLngBounds(data.units.map(u => [u.lat, u.lng])), { padding: [40, 40], maxZoom: 15 });
+      fitted = true;
+    }
+  }
+
+  function renderLegend(counts) {
+    const el = document.getElementById("legend");
+    el.innerHTML = STATUSES.filter(([s]) => counts[s] || s !== "unknown").map(([s, label]) =>
+      `<label><input type="checkbox" data-status="${s}" ${hidden.has(s) ? "" : "checked"}>
+        <span class="dot" style="background:${color(s)}"></span>${label} ${counts[s] || 0}</label>`).join("");
+  }
+
+  document.getElementById("legend").addEventListener("change", e => {
+    const s = e.target.dataset.status;
+    if (!s) return;
+    e.target.checked ? hidden.delete(s) : hidden.add(s);
+    saveHidden();
+    refresh();
+  });
+
+  document.getElementById("search").addEventListener("input", e => {
+    searchText = e.target.value.trim().toLowerCase();
+    for (const m of markers.values()) { m.marker.setIcon(icon(m.unit)); m.key = null; }
+    const hit = [...markers.values()].find(m => m.unit.title.toLowerCase() === searchText);
+    if (hit) { map.setView(hit.marker.getLatLng(), Math.max(map.getZoom(), 15)); if (unitLayer.hasLayer(hit.marker)) hit.marker.openPopup(); }
+  });
+
+  map.getContainer().addEventListener("click", async e => {
+    const id = e.target.dataset && e.target.dataset.track;
+    if (!id) return;
+    trackLayer.clearLayers();
+    const res = await api(`/api/units/${id}/track`);
+    if (!res) return;
+    const pts = (await res.json()).map(p => [p.lat, p.lng]);
+    if (pts.length > 1) {
+      const line = L.polyline(pts, { color: "#2563eb", weight: 4, opacity: .8 }).addTo(trackLayer);
+      L.circleMarker(pts[0], { radius: 5, color: "#2563eb", fillOpacity: 1 }).bindTooltip("1 h ago").addTo(trackLayer);
+      map.fitBounds(line.getBounds(), { padding: [40, 40], maxZoom: 16 });
+    } else {
+      e.target.textContent = "Not moved in the last hour";
+      e.target.disabled = true;
+    }
+  });
+
+  // --- data + login ---
+  async function api(url) {
+    if (!token) { showLogin(); return null; }
+    const res = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+    if (res.status === 401) { token = null; store.set("taxi.token", null); showLogin(); return null; }
+    return res.ok ? res : null;
+  }
+
+  let timer = null;
+  async function refresh() {
+    try {
+      const res = await api("/api/units");
+      if (res) render(await res.json());
+    } catch { document.getElementById("feed").textContent = "API not reachable"; }
+  }
+  function start() { refresh(); clearInterval(timer); timer = setInterval(refresh, REFRESH_MS); }
+
+  function showLogin() {
+    clearInterval(timer);
+    document.getElementById("login").style.display = "flex";
+    document.getElementById("username").focus();
+  }
+
+  document.getElementById("loginForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const err = document.getElementById("loginError");
+    err.textContent = "";
+    const res = await fetch("/api/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: document.getElementById("username").value, password: document.getElementById("password").value })
+    }).catch(() => null);
+    if (!res || !res.ok) { err.textContent = res && res.status === 401 ? "Wrong username or password" : "Login failed"; return; }
+    token = (await res.json()).token;
+    store.set("taxi.token", token);
+    document.getElementById("password").value = "";
+    document.getElementById("login").style.display = "none";
+    start();
+  });
+
+  document.getElementById("logout").addEventListener("click", () => {
+    token = null; store.set("taxi.token", null); showLogin();
+  });
+
+  token ? start() : showLogin();
+})();
+</script>
+</body>
+</html>

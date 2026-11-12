@@ -1273,6 +1273,62 @@ namespace TaxiDispatch.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.UnitPosition", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<int>("FeedUnitId")
+                        .HasColumnType("integer")
+                        .HasColumnName("feed_unit_id");
+
+                    b.Property<short>("Heading")
+                        .HasColumnType("smallint")
+                        .HasColumnName("heading");
+
+                    b.Property<decimal>("Lat")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("lat");
+
+                    b.Property<decimal>("Lng")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("lng");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.Property<string>("UnitTitle")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("unit_title");
+
+                    b.Property<int?>("VehicleId")
+                        .HasColumnType("integer")
+                        .HasColumnName("vehicle_id");
+
+                    b.HasKey("Id", "RecordedAt")
+                        .HasName("pk_unit_positions");
+
+                    b.HasIndex("FeedUnitId", "RecordedAt")
+                        .HasDatabaseName("ix_unit_positions_feed_unit_id_recorded_at");
+
+                    b.HasIndex("VehicleId", "RecordedAt")
+                        .HasDatabaseName("ix_unit_positions_vehicle_id_recorded_at");
+
+                    b.ToTable("unit_positions", (string)null);
+                });
+
             modelBuilder.Entity("TaxiDispatch.Api.Entities.User", b =>
                 {
                     b.Property<int>("Id")

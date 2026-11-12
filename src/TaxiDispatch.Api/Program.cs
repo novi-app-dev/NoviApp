@@ -11,6 +11,7 @@ using TaxiDispatch.Api.Entities;
 using TaxiDispatch.Api.Infrastructure;
 using TaxiDispatch.Api.Services;
 using TaxiDispatch.Api.Services.Geo;
+using TaxiDispatch.Api.Services.Units;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -40,6 +41,17 @@ static void MapClient(HttpClient c, string? baseUrl)
 }
 builder.Services.AddHttpClient<NominatimClient>(c => MapClient(c, builder.Configuration["Nominatim:BaseUrl"]));
 builder.Services.AddHttpClient<OsrmClient>(c => MapClient(c, builder.Configuration["Osrm:BaseUrl"]));
+
+// --- Car positions from the fleet system's feed (Units:FeedUrl, full URL; empty = off), see UnitPollingService ---
+builder.Services.AddHttpClient<UnitFeedClient>(c =>
+{
+    var url = builder.Configuration["Units:FeedUrl"];
+    if (!string.IsNullOrWhiteSpace(url)) c.BaseAddress = new Uri(url);
+    c.Timeout = TimeSpan.FromSeconds(5);
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("TaxiDispatch/1.0");
+});
+builder.Services.AddSingleton<UnitTracker>();
+builder.Services.AddHostedService<UnitPollingService>();
 
 // --- Authentication: JWT for people (POST /api/auth/login), X-Api-Key for the phone system ---
 var jwt = builder.Configuration.GetSection(JwtOptions.Section).Get<JwtOptions>() ?? new JwtOptions();
@@ -136,6 +148,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+// wwwroot (map page) is served without login, before authorization; its data calls still need a token
+app.UseStaticFiles();
+app.MapGet("/map", () => Results.Redirect("/map.html")).ExcludeFromDescription().AllowAnonymous();
 
 app.UseAuthentication();
 app.UseAuthorization();

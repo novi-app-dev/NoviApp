@@ -30,6 +30,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
     public DbSet<VehicleDocument> VehicleDocuments => Set<VehicleDocument>();
     public DbSet<Ride> Rides => Set<Ride>();
     public DbSet<RideCategory> RideCategories => Set<RideCategory>();
+    public DbSet<UnitPosition> UnitPositions => Set<UnitPosition>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -361,6 +362,18 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
             e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // created PARTITION BY RANGE (recorded_at) in the AddUnitPositions migration's raw SQL;
+        // daily partitions are created / dropped by UnitPollingService
+        b.Entity<UnitPosition>(e =>
+        {
+            e.HasKey(x => new { x.Id, x.RecordedAt }); // a partitioned table's PK must contain the partition key
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Lat).HasPrecision(9, 6);
+            e.Property(x => x.Lng).HasPrecision(9, 6);
+            e.HasIndex(x => new { x.FeedUnitId, x.RecordedAt });
+            e.HasIndex(x => new { x.VehicleId, x.RecordedAt });
         });
     }
 }

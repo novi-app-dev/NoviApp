@@ -9,7 +9,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   DB on host port 5433, user `postgres`, dev password `taxi_dev`. Migrations apply on API startup.
 - Maps: external volumes `taxi-osrm` / `taxi-nominatim` must exist (`docker volume create`, already done on this machine);
   first start downloads + imports Slovenia (OSRM ~1 min, Nominatim ~5 min here). Host ports: OSRM 127.0.0.1:5000, Nominatim 127.0.0.1:8081.
-- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 135 passed.
+- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 143 passed (feed checks are skipped if the outside position feed is down).
   `down -v` keeps the map volumes (external). e2e sends bodies via stdin because Windows argv mangles UTF-8 (š, č, ž).
   If Docker isn't running: start `C:\Users\bostj\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe`.
 - In Git Bash, prefix curl loops with `MSYS_NO_PATHCONV=1` or paths like `/api/roles` get mangled.
@@ -58,6 +58,12 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   `Services/RideArchiver.cs` moves finished rides older than `RideArchive:AfterDays` (90), batches of 1000, creates
   `ride_history_yyyy_mm` partitions, skips ids already copied, then deletes from the main DB. `RideArchiveService` runs it daily.
   `GET /api/rides/history` Supervisor (max 1 year range), `POST /api/rides/archive-now` Admin.
+- Car map (`Services/Units/`, `Controllers/UnitsController.cs`, `wwwroot/map.html` at `/map`): `UnitFeedClient` reads the
+  fleet feed `Units:FeedUrl` (XML `ArrayOfMapMarker`, no auth, no timestamp), `UnitPollingService` every 5 s → `UnitTracker`
+  (in-memory snapshot) + `unit_positions` track (row when moved ≥ 20 m / status changed / 60 s). `unit_positions` is
+  `PARTITION BY RANGE (recorded_at)` via raw SQL in `AddUnitPositions`; daily partitions created/dropped by the poller
+  (`Units:TrackKeepDays` 30). `GET /api/units` matches feed `Title` to `vehicles.vehicle_number` live (no cache).
+  Static files are served before auth (page anonymous, data needs the JWT). Leaflet 1.9.4 from cdnjs, OSM tiles (`Map:TileUrl`).
 
 ## Decisions already made by the user (don't re-ask)
 - Phone numbers may have no owner; owner is client OR company (never both). Counters live on `phone_numbers`.
@@ -71,6 +77,9 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
 - Vehicle columns were Claude's proposal, approved in the plan; `vehicle_documents` was the user's choice.
 - Rides: routing = self-hosted OSRM, geocoding = self-hosted Nominatim (Slovenia), ride columns = Claude's list (user may add),
   rides kept forever; old rides go to a separate PostgreSQL database `taxi_history` (Claude's recommendation, accepted).
+- Car map: positions from `<fleet feed URL>` (user's fleet system);
+  feed `Title` = `vehicles.vehicle_number`; simple map page in the API; full track kept 30 days; public OSM tiles.
+  Feed status: < 0 offline, 0 free, 1 assigning, 2 on the way to the customer, 3 with the customer.
 
 ## Open items / possible next steps
 1. ~~Real login~~ done (JWT + roles + PBX API key). Possible later: refresh tokens, login attempt lockout, HTTPS-only in production.
@@ -80,4 +89,5 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
    invoicing companies with delayed payment from completed rides + history.
 4. Phone system (PBX) integration calling `/api/calls/incoming`; real-time push to the dispatcher screen (SignalR).
 5. Automated test project (xUnit + Testcontainers) and CI; `tests/e2e.sh` is the current end-to-end check.
-6. Dispatcher front end.
+6. Dispatcher front end (`wwwroot/map.html` is the first piece: live car map). Possible later: show open rides on the map,
+   nearest free car for a pickup (positions + OSRM).
