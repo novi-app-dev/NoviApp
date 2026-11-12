@@ -57,7 +57,7 @@ Disabling a user rejects their token immediately. The token's user is the one wr
 | Who | Can |
 |---|---|
 | Every logged-in user | read everything (except the user list and driver payment info); add and edit clients and phone numbers; answer calls |
-| Supervisor | + companies and their categories, drivers (incl. categories, documents, payment info), list users, delete calls |
+| Supervisor | + companies and their categories, drivers (incl. categories, documents, payment info), vehicles (incl. categories, documents), list users, delete calls |
 | Administrator | + users, roles, tariffs, payment types, categories |
 | Phone system (`X-Api-Key` header = `Pbx:ApiKey`) | `POST /api/calls/incoming`, `POST /api/calls/{id}/end` |
 
@@ -79,7 +79,11 @@ Calls older than one month are deleted by `CallRetentionService` (at startup and
 `/api/phone-numbers` (+ `/lookup/{phone}`), `/api/calls`,
 `/api/drivers` (deactivate/activate instead of delete; filters `search` (name, phone or driver number), `companyId`, `categoryId`,
 `includeInactive`) with `/{id}/categories` (PUT replaces the list), `/{id}/payment-info` (GET/PUT/DELETE) and
-`/{id}/documents` (driving licences and taxi permits; `?type=TaxiPermit&validOnly=true`).
+`/{id}/documents` (driving licences and taxi permits; `?type=TaxiPermit&validOnly=true`); a driver's `defaultVehicleId`
+must be an active vehicle and may be shared,
+`/api/vehicles` (deactivate/activate, which also clears it as drivers' default; filters `search` (registration in any format,
+make, model or vehicle number), `companyId`, `categoryId`, `minSeats`, `includeInactive`) with `/{id}/categories` and
+`/{id}/documents` (registration, insurance, technical inspection, taxi licence).
 
 Phone numbers are normalized to E.164 (`+38641123456`); default country code is `Phone:DefaultCountryCode` in appsettings.
 Constraint violations (duplicate number, record still in use) return **409**.

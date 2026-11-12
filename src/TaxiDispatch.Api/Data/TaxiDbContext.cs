@@ -24,6 +24,9 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
     public DbSet<DriverCategory> DriverCategories => Set<DriverCategory>();
     public DbSet<DriverPaymentInfo> DriverPaymentInfos => Set<DriverPaymentInfo>();
     public DbSet<DriverDocument> DriverDocuments => Set<DriverDocument>();
+    public DbSet<Vehicle> Vehicles => Set<Vehicle>();
+    public DbSet<VehicleCategory> VehicleCategories => Set<VehicleCategory>();
+    public DbSet<VehicleDocument> VehicleDocuments => Set<VehicleDocument>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -176,6 +179,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.HasIndex(x => x.Email).IsUnique();
             e.HasIndex(x => new { x.Surname, x.Name });
             e.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.DefaultVehicle).WithMany().HasForeignKey(x => x.DefaultVehicleId).OnDelete(DeleteBehavior.SetNull);
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
             e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
@@ -231,6 +235,63 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             {
                 t.HasCheckConstraint("chk_driver_documents_type", "document_type IN ('driving_licence', 'taxi_permit')");
                 t.HasCheckConstraint("chk_driver_documents_dates", "issued_on IS NULL OR issued_on <= valid_until");
+            });
+        });
+
+        b.Entity<Vehicle>(e =>
+        {
+            e.Property(x => x.Registration).HasMaxLength(20);
+            e.Property(x => x.VehicleNumber).HasMaxLength(20);
+            e.Property(x => x.Make).HasMaxLength(50);
+            e.Property(x => x.Model).HasMaxLength(50);
+            e.Property(x => x.Color).HasMaxLength(30);
+            e.Property(x => x.Vin).HasMaxLength(17);
+            e.HasIndex(x => x.Registration).IsUnique();
+            e.HasIndex(x => x.VehicleNumber).IsUnique();
+            e.HasIndex(x => x.Vin).IsUnique();
+            e.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.DeactivatedById).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("chk_vehicles_deactivated",
+                    "(deactivated_by_id IS NULL) = (deactivated_at IS NULL) AND active = (deactivated_at IS NULL)");
+                t.HasCheckConstraint("chk_vehicles_year", "year IS NULL OR year BETWEEN 1950 AND 2100");
+                t.HasCheckConstraint("chk_vehicles_seats", "seats BETWEEN 1 AND 20");
+            });
+        });
+
+        b.Entity<VehicleCategory>(e =>
+        {
+            e.HasKey(x => new { x.VehicleId, x.CategoryId });
+            e.HasIndex(x => x.CategoryId);
+            e.HasOne(x => x.Vehicle).WithMany(x => x.Categories).HasForeignKey(x => x.VehicleId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<VehicleDocument>(e =>
+        {
+            e.Property(x => x.DocumentType).HasMaxLength(30).HasConversion(
+                v => VehicleDocumentTypes.ToDb(v),
+                v => VehicleDocumentTypes.FromDb(v));
+            e.Property(x => x.DocumentNumber).HasMaxLength(50);
+            e.Property(x => x.IssuedBy).HasMaxLength(100);
+            e.HasIndex(x => new { x.DocumentType, x.DocumentNumber }).IsUnique();
+            e.HasIndex(x => x.VehicleId);
+            e.HasIndex(x => x.ValidUntil); // expiry warnings
+            e.HasOne(x => x.Vehicle).WithMany().HasForeignKey(x => x.VehicleId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("chk_vehicle_documents_type",
+                    "document_type IN ('registration', 'insurance', 'technical_inspection', 'taxi_licence')");
+                t.HasCheckConstraint("chk_vehicle_documents_dates", "issued_on IS NULL OR issued_on <= valid_until");
             });
         });
     }

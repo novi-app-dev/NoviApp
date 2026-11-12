@@ -143,6 +143,35 @@ call GET /drivers '' "$MAJA";                 check "inactive driver hidden from
 call GET /drivers/1 '' "$MAJA";               check "driver inactive, who and when set" 200 '"deactivatedById":1'
 call POST /drivers/1/activate '' "$ADMIN";    check "activate driver" 204
 
+echo "Vehicles"
+VEHICLE='{"registration":"LJ AB-123","vehicleNumber":"7","make":"Skoda","model":"Octavia Combi","color":"Black","year":2022,"seats":4,"vin":"TMBJJ7NE0L0123456","companyId":1}'
+call POST /vehicles "$VEHICLE" "$MAJA";   check "dispatcher can't create vehicles" 403
+call POST /vehicles "$VEHICLE" "$ADMIN";  check "vehicle created, registration normalized" 201 '"registration":"LJAB123"'
+call POST /vehicles '{"registration":"lj-ab 123","make":"VW","model":"Passat","seats":4}' "$ADMIN"
+check "duplicate registration -> 409" 409 'ix_vehicles_registration'
+call POST /vehicles '{"registration":"LJ XY-999","make":"VW","model":"Passat","seats":0}' "$ADMIN";  check "0 seats -> 400" 400
+call PUT /vehicles/1/categories '[1]' "$ADMIN";  check "driver category on vehicle rejected" 400
+call PUT /vehicles/1/categories '[2]' "$ADMIN";  check "vehicle category assigned" 204
+call GET '/vehicles?categoryId=2' '' "$MAJA";    check "filter vehicles by category" 200 '"total":1'
+call GET '/vehicles?search=ab-123' '' "$MAJA";   check "search by registration in any format" 200 '"vehicleNumber":"7"'
+call GET '/vehicles?minSeats=5' '' "$MAJA";      check "no vehicle with 5+ seats" 200 '"total":0'
+call POST /vehicles/1/documents '{"documentType":"Insurance","documentNumber":"E2E-INS-1","issuedBy":"Test insurer","issuedOn":"2026-01-01","validUntil":"2099-01-01"}' "$ADMIN"
+check "insurance added" 201 '"documentType":"Insurance"'
+call POST /vehicles/1/documents '{"documentType":"TechnicalInspection","documentNumber":"E2E-TP-1","issuedOn":"2019-01-01","validUntil":"2020-01-01"}' "$ADMIN"
+check "expired technical inspection added" 201
+call GET '/vehicles/1/documents?type=TechnicalInspection&validOnly=true' '' "$MAJA";  check "no valid technical inspection" 200 '[]'
+call PUT /drivers/1 "${DRIVER%\}},\"defaultVehicleId\":1}" "$ADMIN";  check "driver gets default vehicle" 204
+call GET /drivers/1 '' "$MAJA";  check "driver shows default vehicle" 200 '"defaultVehicle":"LJAB123"'
+call POST /drivers '{"name":"Ana","surname":"Kos","phone":"040 777 888","defaultVehicleId":1}' "$ADMIN"
+check "second driver shares the vehicle" 201 '"defaultVehicleId":1'
+call POST /drivers '{"name":"Bor","surname":"Zupan","phone":"040 999 000","defaultVehicleId":999}' "$ADMIN"
+check "unknown default vehicle -> 400" 400
+call POST /vehicles/1/deactivate '' "$ADMIN";  check "deactivate vehicle" 204
+call GET /drivers/1 '' "$MAJA";                check "default vehicle cleared on driver" 200 '"defaultVehicleId":null'
+call POST /drivers '{"name":"Bor","surname":"Zupan","phone":"040 999 000","defaultVehicleId":1}' "$ADMIN"
+check "inactive default vehicle -> 400" 400
+call POST /vehicles/1/activate '' "$ADMIN";    check "activate vehicle" 204
+
 echo "Passwords and disabling"
 call POST /auth/change-password '{"currentPassword":"wrong-password","newPassword":"new-e2e-pw"}' "$MAJA"
 check "change password with wrong current password" 400

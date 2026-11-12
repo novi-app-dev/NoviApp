@@ -48,6 +48,7 @@ public class DriversController(TaxiDbContext db, PhoneNormalizer phones, IPasswo
     public async Task<ActionResult<DriverDto>> Create(DriverRequest req)
     {
         if (await ActingUserIdAsync() is not int userId) return NoActingUser();
+        if (await CheckVehicleAsync(req.DefaultVehicleId) is { } vehicleError) return vehicleError;
         var d = new Driver { CreatedById = userId, CreatedAt = DateTime.UtcNow };
         if (req.ApplyTo(d, phones) is { } error) return error;
         if (!string.IsNullOrEmpty(req.Password)) d.PasswordHash = hasher.HashPassword(d, req.Password);
@@ -64,6 +65,8 @@ public class DriversController(TaxiDbContext db, PhoneNormalizer phones, IPasswo
         if (await ActingUserIdAsync() is not int userId) return NoActingUser();
         var d = await Db.Drivers.FindAsync(id);
         if (d is null) return NotFound();
+        if (d.DefaultVehicleId != req.DefaultVehicleId && await CheckVehicleAsync(req.DefaultVehicleId) is { } vehicleError)
+            return vehicleError;
         if (req.ApplyTo(d, phones) is { } error) return error;
         if (!string.IsNullOrEmpty(req.Password)) d.PasswordHash = hasher.HashPassword(d, req.Password);
         d.UpdatedById = userId;
@@ -71,6 +74,12 @@ public class DriversController(TaxiDbContext db, PhoneNormalizer phones, IPasswo
         await Db.SaveChangesAsync();
         return NoContent();
     }
+
+    /// <summary>The default vehicle must exist and be active (several drivers may share it).</summary>
+    private async Task<ObjectResult?> CheckVehicleAsync(int? vehicleId) =>
+        vehicleId is null || await Db.Vehicles.AnyAsync(v => v.Id == vehicleId && v.Active)
+            ? null
+            : Problem(statusCode: 400, title: "Default vehicle does not exist or is not active");
 
     [Authorize(Policy = Policies.Supervisor)]
     [HttpPost("{id:int}/deactivate")]
@@ -142,13 +151,14 @@ public class DriversController(TaxiDbContext db, PhoneNormalizer phones, IPasswo
 
 public record DriverDto(
     int Id, string Name, string Surname, string? DriverNumber, string Phone, string? Email, bool HasPassword, bool Blocked,
-    int? CompanyId, string? Company, string? Note, string? Address, DateOnly? Birthdate,
+    int? CompanyId, string? Company, int? DefaultVehicleId, string? DefaultVehicle,
+    string? Note, string? Address, DateOnly? Birthdate,
     bool Active, int? DeactivatedById, DateTime? DeactivatedAt,
     int CreatedById, DateTime CreatedAt, int? UpdatedById, DateTime? UpdatedAt)
 {
     public static readonly System.Linq.Expressions.Expression<Func<Driver, DriverDto>> Projection =
         d => new DriverDto(d.Id, d.Name, d.Surname, d.DriverNumber, d.Phone, d.Email, d.PasswordHash != null, d.Blocked,
-            d.CompanyId, d.Company!.Name, d.Note, d.Address, d.Birthdate,
+            d.CompanyId, d.Company!.Name, d.DefaultVehicleId, d.DefaultVehicle!.Registration, d.Note, d.Address, d.Birthdate,
             d.Active, d.DeactivatedById, d.DeactivatedAt,
             d.CreatedById, d.CreatedAt, d.UpdatedById, d.UpdatedAt);
 }
@@ -163,6 +173,7 @@ public record DriverRequest(
     [MinLength(8)] string? Password,
     bool Blocked,
     int? CompanyId,
+    int? DefaultVehicleId,
     string? Note,
     [MaxLength(300)] string? Address,
     DateOnly? Birthdate)
@@ -179,6 +190,7 @@ public record DriverRequest(
         d.Email = string.IsNullOrWhiteSpace(Email) ? null : Email.Trim();
         d.Blocked = Blocked;
         d.CompanyId = CompanyId;
+        d.DefaultVehicleId = DefaultVehicleId;
         d.Note = Note;
         d.Address = Address;
         d.Birthdate = Birthdate;

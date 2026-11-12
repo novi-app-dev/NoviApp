@@ -7,7 +7,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
 ## Run
 - Docker (normal way): `docker compose up -d --build` → http://localhost:8080 (redirects to Swagger UI).
   DB on host port 5433, user `postgres`, dev password `taxi_dev`. Migrations apply on API startup.
-- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 77 passed.
+- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 97 passed.
   If Docker isn't running: start `C:\Users\bostj\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe`.
 - In Git Bash, prefix curl loops with `MSYS_NO_PATHCONV=1` or paths like `/api/roles` get mangled.
 - Without Docker: see README (user-secrets connection string; local PostgreSQL 18 on 5432, password not known to Claude).
@@ -35,6 +35,10 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   DTO only shows `hasPassword`; phone, email, driver_number unique), `driver_categories` (only Driver-type categories, else 400),
   `driver_payment_info` (1 per driver, IBAN normalized), `driver_documents` (driving_licence / taxi_permit, history kept, `valid_until` indexed).
   Read drivers/documents = any staff, write = Supervisor; payment info read + write = Supervisor.
+- Vehicles (`Entities/Vehicle.cs`): `vehicles` (registration stored upper case without spaces/dashes via `Registration.Normalize`,
+  unique registration / vehicle_number / vin; deactivate instead of delete, which also clears `drivers.default_vehicle_id`),
+  `vehicle_categories` (Vehicle-type only), `vehicle_documents` (registration / insurance / technical_inspection / taxi_licence).
+  `drivers.default_vehicle_id` is shared (not unique) and must point to an active vehicle (400). Same permissions as drivers.
 
 ## Decisions already made by the user (don't re-ask)
 - Phone numbers may have no owner; owner is client OR company (never both). Counters live on `phone_numbers`.
@@ -44,12 +48,13 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   no audit columns on `categories`. Companies get categories via `company_categories`.
 - Tariff and payment type fields exactly as in the entities (payment_types has `code`, `call_center`, `user`).
 - Driver fields as listed by the user + `driver_number` (they picked it); payment info and documents tables were designed by Claude
-  and accepted. Driver ↔ vehicle link = `drivers.default_vehicle_id` (nullable), to add with vehicles.
+  and accepted. Driver ↔ vehicle link = `drivers.default_vehicle_id` (nullable, several drivers may share a car).
+- Vehicle columns were Claude's proposal, approved in the plan; `vehicle_documents` was the user's choice.
 
 ## Open items / possible next steps
 1. ~~Real login~~ done (JWT + roles + PBX API key). Possible later: refresh tokens, login attempt lockout, HTTPS-only in production.
-2. ~~Drivers~~ done. **Vehicles** next: ask the user for the columns; add `vehicle_categories` (Vehicle-type only) and
-   `drivers.default_vehicle_id`.
+2. ~~Drivers and vehicles~~ done. Possible later: expiry warnings for driver/vehicle documents (`valid_until` is indexed),
+   matching company special requests against driver + vehicle categories when assigning a ride.
 3. Rides/orders (pickup, destination, tariff, payment type, price estimate using `price_estimation_percentage_margin`).
 4. Phone system (PBX) integration calling `/api/calls/incoming`; real-time push to the dispatcher screen (SignalR).
 5. Automated test project (xUnit + Testcontainers) and CI; `tests/e2e.sh` is the current end-to-end check.

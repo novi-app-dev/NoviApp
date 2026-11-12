@@ -27,6 +27,10 @@ public class Driver
     public int? CompanyId { get; set; }
     public Company? Company { get; set; }
 
+    /// <summary>Car the driver usually drives. Several drivers may share one.</summary>
+    public int? DefaultVehicleId { get; set; }
+    public Vehicle? DefaultVehicle { get; set; }
+
     public string? Note { get; set; }
     public string? Address { get; set; }
     public DateOnly? Birthdate { get; set; }
