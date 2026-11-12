@@ -33,6 +33,7 @@ services:
       Pbx__ApiKey: "${PBX_API_KEY:-dev-pbx-key}"
       Osrm__BaseUrl: "http://osrm:5000"
       Nominatim__BaseUrl: "http://nominatim:8080"
+      Units__DemoUnits: "7"   # dev only: 7 simulated cars (D1-D7) driving circles with status 1, 2, 3 and offline
     ports:
       - "8080:8080"
     depends_on:

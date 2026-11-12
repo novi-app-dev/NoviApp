@@ -135,6 +135,8 @@ status when unticked (offline is hidden by default). The search box finds a car 
   `GET /api/units/map-config` (tiles, no login).
 - Tiles: `Map:TileUrl` (default the public OpenStreetMap servers, fine for a few dispatchers under their usage policy;
   point it at a self-hosted tile server for heavier use) and `Map:Attribution`.
+- Demo (dev only): `Units:DemoUnits` = number of simulated cars D1, D2, … driving circles around Ljubljana with status
+  assigning / to customer / with customer / offline, added to the real feed. docker-compose sets 7; 0 or missing = off.
 - The feed URL needs no login: anyone who knows it can see the cars. Worth raising with the feed's provider.
 
 ## Endpoints (all CRUD: GET list, GET {id}, POST, PUT {id}, DELETE {id})

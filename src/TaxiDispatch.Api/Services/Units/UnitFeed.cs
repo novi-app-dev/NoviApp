@@ -67,6 +67,33 @@ public class UnitFeedClient(HttpClient http, ILogger<UnitFeedClient> log)
     }
 }
 
+/// <summary>
+/// Development only (Units:DemoUnits = count, 0 = off): simulated cars added to the real feed so every status can be seen
+/// on the map. Titles "D1", "D2", …, feed ids from 900001, statuses cycling 1, 2, 3, -1 (offline); each drives a circle
+/// of about 1 km around a point in Ljubljana, one lap in 10 minutes.
+/// </summary>
+public static class DemoUnits
+{
+    private static readonly int[] Statuses = [1, 2, 3, 1, 2, 3, -1];
+
+    public static IEnumerable<UnitMarker> Generate(int count, DateTime now)
+    {
+        const double lapSeconds = 600, radiusKm = 1.0;
+        for (var i = 0; i < Math.Min(count, 100); i++)
+        {
+            // centres spread on a ring around the city centre
+            var ring = 2 * Math.PI * i / Math.Max(count, 1);
+            var cLat = 46.0569 + 0.03 * Math.Sin(ring);
+            var cLng = 14.5058 + 0.045 * Math.Cos(ring);
+            var angle = 2 * Math.PI * ((now.TimeOfDay.TotalSeconds / lapSeconds) + i / 7.0);
+            var lat = cLat + radiusKm / 111.0 * Math.Cos(angle);
+            var lng = cLng + radiusKm / (111.0 * Math.Cos(cLat * Math.PI / 180)) * Math.Sin(angle);
+            var heading = (short)(((angle * 180 / Math.PI) + 90) % 360); // tangent, clockwise
+            yield return new UnitMarker(900001 + i, $"D{i + 1}", lat, lng, heading, Statuses[i % Statuses.Length], 0, null);
+        }
+    }
+}
+
 /// <summary>Latest feed snapshot, shared by the polling service (writer) and UnitsController (reader).</summary>
 public class UnitTracker
 {

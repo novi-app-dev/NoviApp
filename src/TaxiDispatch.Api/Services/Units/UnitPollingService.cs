@@ -53,6 +53,8 @@ public class UnitPollingService(
             tracker.Fail();
             return;
         }
+        var demo = config.GetValue("Units:DemoUnits", 0);
+        if (demo > 0) units.AddRange(DemoUnits.Generate(demo, DateTime.UtcNow));
         tracker.Update(units);
 
         using var scope = scopes.CreateScope();
