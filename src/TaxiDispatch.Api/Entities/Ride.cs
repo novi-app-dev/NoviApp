@@ -81,6 +81,12 @@ public class Ride
     public decimal? FinalDistanceKm { get; set; }
     public int? WaitMinutes { get; set; }
 
+    /// <summary>Company's share of the final price, 0–100: the driver's or the global %, frozen when the ride is completed.</summary>
+    public decimal? CommissionPercent { get; set; }
+
+    /// <summary>Straight-line metres from the car's live position to the pickup when the ride was assigned (NULL = no position).</summary>
+    public int? AssignDistanceM { get; set; }
+
     public int? DriverId { get; set; }
     public Driver? Driver { get; set; }
     public int? VehicleId { get; set; }

@@ -4,7 +4,7 @@ import { Split } from "../Admin";
 import { Badge, ListPane } from "../ListPane";
 import { DocumentsTable } from "../DocumentsTable";
 import { CategoryChecks } from "../CategoryChecks";
-import { CheckField, DateField, EntityPicker, FormActions, TextAreaField, TextField, type Picked } from "../fields";
+import { CheckField, DateField, EntityPicker, FormActions, NumberField, TextAreaField, TextField, type Picked } from "../fields";
 import { can, orNull, useForm, useOne, useWrite } from "../useCrud";
 import { companyPicker, vehiclePicker } from "./pickers";
 import type { AdminDriver, DriverRequest, PaymentInfo } from "../types";
@@ -47,7 +47,7 @@ function DriverForm({ driver: d, canWrite, onSaved }: { driver: AdminDriver | nu
   const { values: v, set } = useForm({
     name: d?.name ?? "", surname: d?.surname ?? "", driverNumber: d?.driverNumber ?? "", phone: d?.phone ?? "",
     email: d?.email ?? "", password: "", blocked: d?.blocked ?? false, address: d?.address ?? "", birthdate: d?.birthdate ?? null,
-    note: d?.note ?? "",
+    note: d?.note ?? "", commissionPercent: d?.commissionPercent ?? null as number | null,
   });
   const [company, setCompany] = useState<Picked | null>(d?.companyId ? { id: d.companyId, name: d.company ?? `#${d.companyId}` } : null);
   const [vehicle, setVehicle] = useState<Picked | null>(d?.defaultVehicleId ? { id: d.defaultVehicleId, name: d.defaultVehicle ?? `#${d.defaultVehicleId}` } : null);
@@ -58,6 +58,7 @@ function DriverForm({ driver: d, canWrite, onSaved }: { driver: AdminDriver | nu
       name: v.name.trim(), surname: v.surname.trim(), driverNumber: orNull(v.driverNumber), phone: v.phone.trim(),
       email: orNull(v.email), password: orNull(v.password), blocked: v.blocked, companyId: company?.id ?? null,
       defaultVehicleId: vehicle?.id ?? null, note: orNull(v.note), address: orNull(v.address), birthdate: v.birthdate,
+      commissionPercent: v.commissionPercent,
     };
     try {
       if (d) { await write.run(`/api/drivers/${d.id}`, "PUT", body, "Driver saved"); set("password")(""); }
@@ -85,6 +86,8 @@ function DriverForm({ driver: d, canWrite, onSaved }: { driver: AdminDriver | nu
         <EntityPicker label="Default vehicle" value={vehicle} onChange={setVehicle} disabled={ro} {...vehiclePicker} />
         <TextField label="Address" value={v.address} onChange={set("address")} maxLength={300} disabled={ro} />
         <DateField label="Birthdate" value={v.birthdate} onChange={set("birthdate")} disabled={ro} />
+        <NumberField label="Commission %" value={v.commissionPercent} onChange={set("commissionPercent")} min={0} max={100} step={0.5}
+          disabled={ro} hint="Company share of this driver's rides · empty = default (Admin → Commission)" />
         <TextAreaField label="Note" value={v.note} onChange={set("note")} disabled={ro} />
         <CheckField label="Blocked (can't get rides)" checked={v.blocked} onChange={set("blocked")} disabled={ro} />
       </div>

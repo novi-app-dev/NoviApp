@@ -35,6 +35,9 @@ public class Driver
     public string? Address { get; set; }
     public DateOnly? Birthdate { get; set; }
 
+    /// <summary>Company's share of this driver's ride prices, 0–100. NULL = the global default (app_settings CommissionPercent).</summary>
+    public decimal? CommissionPercent { get; set; }
+
     public bool Active { get; set; } = true;
     public int? DeactivatedById { get; set; }
     public DateTime? DeactivatedAt { get; set; }

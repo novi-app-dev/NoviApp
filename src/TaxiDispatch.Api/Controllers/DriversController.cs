@@ -152,18 +152,20 @@ public class DriversController(TaxiDbContext db, PhoneNormalizer phones, IPasswo
 public record DriverDto(
     int Id, string Name, string Surname, string? DriverNumber, string Phone, string? Email, bool HasPassword, bool Blocked,
     int? CompanyId, string? Company, int? DefaultVehicleId, string? DefaultVehicle,
-    string? Note, string? Address, DateOnly? Birthdate,
+    string? Note, string? Address, DateOnly? Birthdate, decimal? CommissionPercent,
     bool Active, int? DeactivatedById, DateTime? DeactivatedAt,
     int CreatedById, DateTime CreatedAt, int? UpdatedById, DateTime? UpdatedAt)
 {
     public static readonly System.Linq.Expressions.Expression<Func<Driver, DriverDto>> Projection =
         d => new DriverDto(d.Id, d.Name, d.Surname, d.DriverNumber, d.Phone, d.Email, d.PasswordHash != null, d.Blocked,
             d.CompanyId, d.Company!.Name, d.DefaultVehicleId, d.DefaultVehicle!.Registration, d.Note, d.Address, d.Birthdate,
+            d.CommissionPercent,
             d.Active, d.DeactivatedById, d.DeactivatedAt,
             d.CreatedById, d.CreatedAt, d.UpdatedById, d.UpdatedAt);
 }
 
 /// <param name="Password">Create: optional initial password. Update: changes the password only when sent.</param>
+/// <param name="CommissionPercent">Company share of this driver's ride prices; null = the global default (Admin → Settings).</param>
 public record DriverRequest(
     [Required, MaxLength(100)] string Name,
     [Required, MaxLength(100)] string Surname,
@@ -176,7 +178,8 @@ public record DriverRequest(
     int? DefaultVehicleId,
     string? Note,
     [MaxLength(300)] string? Address,
-    DateOnly? Birthdate)
+    DateOnly? Birthdate,
+    [Range(0, 100)] decimal? CommissionPercent = null)
 {
     /// <summary>Copies the fields (not the password); returns a 400 result when the phone number is not valid.</summary>
     public ActionResult? ApplyTo(Driver d, PhoneNormalizer phones)
@@ -194,6 +197,7 @@ public record DriverRequest(
         d.Note = Note;
         d.Address = Address;
         d.Birthdate = Birthdate;
+        d.CommissionPercent = CommissionPercent;
         return null;
     }
 }

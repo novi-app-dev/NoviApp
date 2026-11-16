@@ -31,6 +31,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
     public DbSet<Ride> Rides => Set<Ride>();
     public DbSet<RideCategory> RideCategories => Set<RideCategory>();
     public DbSet<UnitPosition> UnitPositions => Set<UnitPosition>();
+    public DbSet<AppSetting> AppSettings => Set<AppSetting>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -188,8 +189,10 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.DeactivatedById).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.CommissionPercent).HasPrecision(5, 2);
             e.ToTable(t =>
             {
+                t.HasCheckConstraint("chk_drivers_commission", "commission_percent BETWEEN 0 AND 100");
                 t.HasCheckConstraint("chk_drivers_deactivated",
                     "(deactivated_by_id IS NULL) = (deactivated_at IS NULL) AND active = (deactivated_at IS NULL)");
             });
@@ -312,6 +315,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.Property(x => x.RouteDistanceKm).HasPrecision(8, 2);
             e.Property(x => x.FinalDistanceKm).HasPrecision(8, 2);
             e.Property(x => x.DiscountPercent).HasPrecision(5, 2);
+            e.Property(x => x.CommissionPercent).HasPrecision(5, 2);
             e.Property(x => x.EstimatedPriceMin).HasPrecision(10, 2);
             e.Property(x => x.EstimatedPriceMax).HasPrecision(10, 2);
             e.Property(x => x.FinalPrice).HasPrecision(10, 2);
@@ -351,6 +355,8 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
                 t.HasCheckConstraint("chk_rides_completed", "status <> 'completed' OR completed_at IS NOT NULL");
                 t.HasCheckConstraint("chk_rides_cancelled",
                     "status NOT IN ('cancelled', 'no_show') OR cancelled_at IS NOT NULL");
+                t.HasCheckConstraint("chk_rides_commission", "commission_percent BETWEEN 0 AND 100");
+                t.HasCheckConstraint("chk_rides_assign_distance", "assign_distance_m >= 0");
             });
         });
 
@@ -362,6 +368,16 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
             e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<AppSetting>(e =>
+        {
+            e.ToTable("app_settings");
+            e.HasKey(x => x.Key);
+            e.Property(x => x.Key).HasMaxLength(50);
+            e.Property(x => x.Value).HasMaxLength(200);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasData(new AppSetting { Key = AppSetting.CommissionPercent, Value = "0" });
         });
 
         // created PARTITION BY RANGE (recorded_at) in the AddUnitPositions migration's raw SQL;

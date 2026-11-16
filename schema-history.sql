@@ -77,3 +77,13 @@ VALUES ('20261112095358_InitialHistory', '10.0.14');
 
 COMMIT;
 
+START TRANSACTION;
+ALTER TABLE ride_history ADD assign_distance_m integer;
+
+ALTER TABLE ride_history ADD commission_percent numeric(5,2);
+
+INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
+VALUES ('20261116132434_HistoryCommission', '10.0.14');
+
+COMMIT;
+

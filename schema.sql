@@ -624,3 +624,35 @@ VALUES ('20261112120626_AddUnitPositions', '10.0.14');
 
 COMMIT;
 
+START TRANSACTION;
+ALTER TABLE rides ADD assign_distance_m integer;
+
+ALTER TABLE rides ADD commission_percent numeric(5,2);
+
+ALTER TABLE drivers ADD commission_percent numeric(5,2);
+
+CREATE TABLE app_settings (
+    key character varying(50) NOT NULL,
+    value character varying(200) NOT NULL,
+    updated_by_id integer,
+    updated_at timestamp with time zone,
+    CONSTRAINT pk_app_settings PRIMARY KEY (key),
+    CONSTRAINT fk_app_settings_users_updated_by_id FOREIGN KEY (updated_by_id) REFERENCES users (id) ON DELETE RESTRICT
+);
+
+INSERT INTO app_settings (key, updated_at, updated_by_id, value)
+VALUES ('CommissionPercent', NULL, NULL, '0');
+
+ALTER TABLE rides ADD CONSTRAINT chk_rides_assign_distance CHECK (assign_distance_m >= 0);
+
+ALTER TABLE rides ADD CONSTRAINT chk_rides_commission CHECK (commission_percent BETWEEN 0 AND 100);
+
+ALTER TABLE drivers ADD CONSTRAINT chk_drivers_commission CHECK (commission_percent BETWEEN 0 AND 100);
+
+CREATE INDEX ix_app_settings_updated_by_id ON app_settings (updated_by_id);
+
+INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
+VALUES ('20261116132338_AddCommission', '10.0.14');
+
+COMMIT;
+

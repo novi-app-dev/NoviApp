@@ -1,6 +1,8 @@
 import { Children, useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { ApiError, auth } from "../api/client";
 import { can, type Level } from "./useCrud";
+import { TopNav } from "../components/TopNav";
+import { Settings } from "./sections/Settings";
 import { Drivers } from "./sections/Drivers";
 import { Vehicles } from "./sections/Vehicles";
 import { Companies } from "./sections/Companies";
@@ -27,6 +29,7 @@ const SECTIONS: SectionDef[] = [
   { key: "payment-types", label: "Payment types", component: PaymentTypes, group: "Settings" },
   { key: "categories", label: "Categories", component: Categories, group: "Settings" },
   { key: "users", label: "Users", component: Users, group: "Settings", read: "supervisor" },
+  { key: "settings", label: "Commission", component: Settings, group: "Settings", read: "supervisor" },
 ];
 
 /** "#drivers/12" → { section: "drivers", sel: 12 }; "#drivers/new" → sel "new". */
@@ -57,6 +60,7 @@ export function Admin() {
     <div className="admin">
       <header className="top">
         <h1>TaxiDispatch · Admin</h1>
+        <TopNav />
         <span className="muted small">Changes apply to the call center at once.</span>
         <span className="user" style={{ marginLeft: "auto" }}>{user?.name} <span className="muted small">({user?.roles.join(", ")})</span></span>
         <button onClick={() => auth.set(null)}>Log out</button>

@@ -41,6 +41,10 @@ export function useSync(handler: (m: SyncMessage) => void) {
 export const MAP_PATH = `${import.meta.env.BASE_URL}map`;
 export const isMapWindow = () => location.pathname.replace(/\/$/, "").endsWith("/map");
 
+export const DASHBOARD_PATH = `${import.meta.env.BASE_URL}dashboard`;
+export const CALL_CENTER_PATH = import.meta.env.BASE_URL;
+export const isDashboardWindow = () => location.pathname.replace(/\/$/, "").endsWith("/dashboard");
+
 export const ADMIN_PATH = `${import.meta.env.BASE_URL}admin`;
 export const isAdminWindow = () => location.pathname.replace(/\/$/, "").endsWith("/admin");
 

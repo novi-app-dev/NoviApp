@@ -17,7 +17,7 @@ namespace TaxiDispatch.Api.Controllers;
 /// Rides are never deleted; finished ones move to the history database after RideArchive:AfterDays.
 /// </summary>
 public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmClient osrm, PhoneNormalizer phones,
-    NearestUnitFinder nearest)
+    NearestUnitFinder nearest, UnitTracker tracker)
     : ApiControllerBase(db)
 {
     [HttpGet]
@@ -118,6 +118,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
             r.Status = RideStatus.Ordered;
             r.DriverId = r.VehicleId = null;
             r.AssignedAt = null;
+            r.AssignDistanceM = null;
             await Db.SaveChangesAsync();
             return new AssignResult([]);
         }
@@ -135,6 +136,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         r.DriverId = req.DriverId;
         r.VehicleId = vehicleId;
         r.AssignedAt = DateTime.UtcNow;
+        r.AssignDistanceM = await AssignDistanceAsync(r, vehicleId);
         await Db.SaveChangesAsync();
 
         var missing = await MissingSpecialRequestsAsync(id, [(req.DriverId, vehicleId)]);
@@ -210,6 +212,9 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         r.FinalPrice = req.FinalPrice ?? (r.FinalDistanceKm is { } km
             ? PriceCalculator.Final(r.Tariff, km, req.WaitMinutes ?? 0, r.DiscountPercent)
             : null);
+        // company / driver split frozen now: the driver's own % else the global default
+        r.CommissionPercent = await Db.Drivers.Where(d => d.Id == r.DriverId).Select(d => d.CommissionPercent).FirstOrDefaultAsync()
+            ?? await SettingsController.CommissionPercentAsync(Db);
         await Db.SaveChangesAsync();
         return (await Get(id)).Value!;
     }
@@ -402,6 +407,19 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         return null;
     }
 
+    /// <summary>
+    /// Straight-line metres from the assigned car's live position (feed title = vehicle_number) to the pickup, for the
+    /// pickup radius statistics. Null when the car or the pickup has no position.
+    /// </summary>
+    private async Task<int?> AssignDistanceAsync(Ride r, int? vehicleId)
+    {
+        if (vehicleId is null || r is not { PickupLat: { } plat, PickupLng: { } plng }) return null;
+        var number = await Db.Vehicles.Where(v => v.Id == vehicleId).Select(v => v.VehicleNumber).FirstOrDefaultAsync();
+        var unit = number is null ? null : tracker.Current.Units.FirstOrDefault(u => u.Title == number);
+        return unit is null ? null
+            : (int)Math.Round(new GeoPoint(unit.Lat, unit.Lng).DistanceKm(new GeoPoint((double)plat, (double)plng)) * 1000);
+    }
+
     /// <summary>The requested tariff, else the fallback (company default / ride's current), else the default tariff.</summary>
     private async Task<Tariff?> TariffAsync(int? requested, int? fallback)
     {
@@ -435,6 +453,7 @@ public record RideDto(
     decimal? RouteDistanceKm, int? RouteDurationMin,
     int TariffId, string Tariff, int? PaymentTypeId, string? PaymentType, decimal? DiscountPercent, bool SignatureRequired,
     decimal? EstimatedPriceMin, decimal? EstimatedPriceMax, decimal? FinalPrice, decimal? FinalDistanceKm, int? WaitMinutes,
+    decimal? CommissionPercent, int? AssignDistanceM,
     int? DriverId, string? Driver, string? DriverNumber, int? VehicleId, string? Vehicle,
     DateTime? AssignedAt, DateTime? PickedUpAt, DateTime? CompletedAt,
     DateTime? CancelledAt, int? CancelledById, string? CancelReason, string? Note,
@@ -450,6 +469,7 @@ public record RideDto(
             r.RouteDistanceKm, r.RouteDurationMin,
             r.TariffId, r.Tariff.Name, r.PaymentTypeId, r.PaymentType!.Name, r.DiscountPercent, r.SignatureRequired,
             r.EstimatedPriceMin, r.EstimatedPriceMax, r.FinalPrice, r.FinalDistanceKm, r.WaitMinutes,
+            r.CommissionPercent, r.AssignDistanceM,
             r.DriverId, r.Driver == null ? null : r.Driver.Name + " " + r.Driver.Surname, r.Driver!.DriverNumber,
             r.VehicleId, r.Vehicle!.Registration,
             r.AssignedAt, r.PickedUpAt, r.CompletedAt,

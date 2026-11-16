@@ -4,12 +4,12 @@ export interface AdminDriver {
   id: number; name: string; surname: string; driverNumber: string | null; phone: string; email: string | null;
   hasPassword: boolean; blocked: boolean; companyId: number | null; company: string | null;
   defaultVehicleId: number | null; defaultVehicle: string | null; note: string | null; address: string | null;
-  birthdate: string | null; active: boolean; deactivatedAt: string | null;
+  birthdate: string | null; commissionPercent: number | null; active: boolean; deactivatedAt: string | null;
 }
 export interface DriverRequest {
   name: string; surname: string; driverNumber: string | null; phone: string; email: string | null; password: string | null;
   blocked: boolean; companyId: number | null; defaultVehicleId: number | null; note: string | null; address: string | null;
-  birthdate: string | null;
+  birthdate: string | null; commissionPercent: number | null;
 }
 
 export type DriverDocumentType = "DrivingLicence" | "TaxiPermit";

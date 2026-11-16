@@ -36,6 +36,10 @@ namespace TaxiDispatch.Api.Data.HistoryMigrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("archived_at");
 
+                    b.Property<int?>("AssignDistanceM")
+                        .HasColumnType("integer")
+                        .HasColumnName("assign_distance_m");
+
                     b.Property<DateTime?>("AssignedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("assigned_at");
@@ -67,6 +71,11 @@ namespace TaxiDispatch.Api.Data.HistoryMigrations
                     b.Property<string>("ClientName")
                         .HasColumnType("text")
                         .HasColumnName("client_name");
+
+                    b.Property<decimal?>("CommissionPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("commission_percent");
 
                     b.Property<int?>("CompanyId")
                         .HasColumnType("integer")

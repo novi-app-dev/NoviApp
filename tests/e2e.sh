@@ -215,6 +215,17 @@ check "route without shape= has no line" 200 '"shape":null'
 call GET '/geo/route?fromLat=46.0514&fromLng=14.5060&toLat=46.2237&toLng=14.4576&shape=true' '' "$MAJA"
 check_re "route line as [lat,lng] points" 200 '"shape":\[\[46\.[0-9]+,14\.[0-9]+\],'
 
+echo "Commission"
+call GET /settings/commission '' "$ADMIN";   check "default commission 0 %" 200 '"percent":0'
+call PUT /settings/commission '{"percent":20}' "$MAJA";   check "dispatcher can't change the commission" 403
+call GET /settings/commission '' "$MAJA";                 check "dispatcher can't read the commission" 403
+call PUT /settings/commission '{"percent":120}' "$ADMIN"; check "commission over 100 % -> 400" 400
+call PUT /settings/commission '{"percent":20}' "$ADMIN";  check "admin sets 20 %" 204
+call POST /drivers '{"name":"Provizija","surname":"Test","phone":"040 222 333","commissionPercent":30}' "$ADMIN"
+check "driver with own commission %" 201 '"commissionPercent":30'
+call POST /drivers '{"name":"Napaka","surname":"Test","phone":"040 222 334","commissionPercent":150}' "$ADMIN"
+check "driver commission over 100 % -> 400" 400
+
 echo "Rides"
 AIRPORT='"destinationAddress":"Letališče Jožeta Pučnika Ljubljana","destinationLat":46.2237,"destinationLng":14.4576'
 call POST /calls/incoming '{"phone":"041 123 456"}' "$PBX";  CALL=$(field callId)
@@ -259,6 +270,7 @@ KM=$(field routeDistanceKm)  # the final price below is computed from the new ro
 check "still picked up" 200 '"status":"PickedUp"'
 call POST /rides/$RIDE_A/cancel '{"reason":"test"}' "$MAJA";  check "passenger in the car: can't cancel" 409
 call POST /rides/$RIDE_A/complete '{"waitMinutes":6}' "$MAJA";  check "complete" 200 '"status":"Completed"'
+check "commission frozen on completion (global 20 %)" 200 '"commissionPercent":20'
 check_near "final = (2.5 + km * 1.2 + 6 min * 15/h) - 10%" "$(field finalPrice)" "$(awk -v k="$KM" 'BEGIN { print (2.5 + k * 1.2 + 1.5) * 0.9 }')"
 call PUT /rides/$RIDE_A "{\"pickupAddress\":\"Prešernov trg\",\"passengers\":1}" "$MAJA";  check "completed ride can't be changed" 409
 call PUT /rides/$RIDE_A/final '{"finalPrice":30}' "$MAJA";   check "dispatcher can't correct final price" 403
@@ -279,6 +291,20 @@ check "names kept: vehicle, company" 200 '"vehicleRegistration":"LJAB123"'
 check "special requests kept as names" 200 'Speaks German'
 call GET "/rides/history?from=2020-01-01&to=2026-01-01" '' "$ADMIN";  check "history range over a year -> 400" 400
 call POST '/rides/archive-now?afterDays=0' '' "$ADMIN";  check "archiving again moves nothing" 200 '"archived":0'
+
+echo "Dashboard (live + archived rides)"
+# RIDE_A: completed, final price corrected to 30, commission frozen at 20 %; RIDE_B: cancelled with no car = unhandled
+call GET /stats/dashboard '' "$ADMIN"
+check "successful rides counted from the archive" 200 '"successfulRides":1,'
+check_re "total earnings = final price" 200 '"totalEarnings":30(\.0+)?,'
+check_re "company earnings = 20 % commission" 200 '"companyEarnings":6(\.0+)?,'
+check_re "driver earnings = the rest" 200 '"driverEarnings":24(\.0+)?,'
+check_re "earnings by payment type (company default: invoice)" 200 '"Invoice":30(\.0+)?[,}]'
+check_re "cancelled ride without a car counts as unhandled" 200 '"unhandled":1,'
+check "booking channel: call center" 200 '"Call center":'
+call GET /stats/dashboard '' "$MAJA";  check "dispatcher can't see the dashboard" 403
+call GET '/stats/dashboard?from=2025-01-01&to=2026-06-01' '' "$ADMIN";  check "period over a year -> 400" 400
+call GET '/stats/dashboard?from=2026-11-10&to=2026-11-01' '' "$ADMIN";  check "from after to -> 400" 400
 
 echo "Car positions (fleet feed)"
 call GET /units;                 check "units without login -> 401" 401
@@ -332,6 +358,7 @@ page() { CODE=$(curl -s -o /tmp/e2e_body -w '%{http_code}' "${BASE%/api}$1"); BO
 page /dispatch/;            check "dispatcher app at /dispatch/ without login" 200 '<div id="root">'
 page /dispatch/map;         check "map window (second monitor) serves the app" 200 '<div id="root">'
 page /dispatch/admin;       check "admin page serves the app" 200 '<div id="root">'
+page /dispatch/dashboard;   check "dashboard page serves the app" 200 '<div id="root">'
 page /dispatch/rides/42;    check "deep link serves the app" 200 '<div id="root">'
 page /dispatch;             check "/dispatch without slash serves the app" 200 '<div id="root">'
 

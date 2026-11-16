@@ -33,6 +33,7 @@ public class HistoryDbContext(DbContextOptions<HistoryDbContext> options) : DbCo
                          nameof(RideHistory.FinalPrice) })
                 e.Property(p).HasPrecision(10, 2);
             e.Property(x => x.DiscountPercent).HasPrecision(5, 2);
+            e.Property(x => x.CommissionPercent).HasPrecision(5, 2);
             e.HasIndex(x => x.CompanyId);
             e.HasIndex(x => x.DriverId);
             e.HasIndex(x => x.ClientId);

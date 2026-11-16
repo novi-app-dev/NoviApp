@@ -52,6 +52,7 @@ builder.Services.AddHttpClient<UnitFeedClient>(c =>
 });
 builder.Services.AddSingleton<UnitTracker>();
 builder.Services.AddScoped<NearestUnitFinder>();
+builder.Services.AddScoped<DashboardStats>();
 builder.Services.AddHostedService<UnitPollingService>();
 
 // --- Authentication: JWT for people (POST /api/auth/login), X-Api-Key for the phone system ---

@@ -37,6 +37,7 @@ public class RideArchiver(TaxiDbContext db, HistoryDbContext history, ILogger<Ri
                     DiscountPercent = r.DiscountPercent, SignatureRequired = r.SignatureRequired,
                     EstimatedPriceMin = r.EstimatedPriceMin, EstimatedPriceMax = r.EstimatedPriceMax,
                     FinalPrice = r.FinalPrice, FinalDistanceKm = r.FinalDistanceKm, WaitMinutes = r.WaitMinutes,
+                    CommissionPercent = r.CommissionPercent, AssignDistanceM = r.AssignDistanceM,
                     DriverId = r.DriverId, DriverName = r.Driver == null ? null : r.Driver.Name + " " + r.Driver.Surname,
                     DriverNumber = r.Driver!.DriverNumber, VehicleId = r.VehicleId, VehicleRegistration = r.Vehicle!.Registration,
                     AssignedAt = r.AssignedAt, PickedUpAt = r.PickedUpAt, CompletedAt = r.CompletedAt,

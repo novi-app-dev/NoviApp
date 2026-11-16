@@ -50,6 +50,12 @@ public class RideHistory
     public decimal? FinalDistanceKm { get; set; }
     public int? WaitMinutes { get; set; }
 
+    /// <summary>Company's share of the final price, 0–100, as frozen on completion.</summary>
+    public decimal? CommissionPercent { get; set; }
+
+    /// <summary>Straight-line metres from the car to the pickup at assignment.</summary>
+    public int? AssignDistanceM { get; set; }
+
     public int? DriverId { get; set; }
     public string? DriverName { get; set; }
     public string? DriverNumber { get; set; }

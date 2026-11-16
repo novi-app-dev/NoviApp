@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { auth } from "./api/client";
 import { useNearest, useOpenRides, useUnits } from "./api/hooks";
@@ -9,7 +9,10 @@ import type { Draft, LatLng } from "./components/DispatchMap";
 import { MapWindow } from "./components/MapWindow";
 import { OrderForm } from "./components/OrderForm";
 import { RideDetails } from "./components/RideDetails";
-import { isAdminWindow, isMapWindow, openAdmin, openMapWindow, send, useSync, type DispatchState } from "./sync";
+import { isAdminWindow, isDashboardWindow, isMapWindow, openMapWindow, send, useSync, type DispatchState } from "./sync";
+import { TopNav } from "./components/TopNav";
+// charts (recharts) are only loaded on the dashboard, keeping the call center bundle small
+const Dashboard = lazy(() => import("./components/Dashboard").then(m => ({ default: m.Dashboard })));
 import { Admin } from "./admin/Admin";
 
 const PANEL_KEY = "taxi.dispatch.panelSide";
@@ -31,6 +34,7 @@ export function App() {
 
   if (!token) return <Login />;
   if (isAdminWindow()) return <Admin />;
+  if (isDashboardWindow()) return <Suspense fallback={<p className="pad muted">Loading dashboard…</p>}><Dashboard /></Suspense>;
   return isMapWindow() ? <MapWindow /> : <CallCenter />;
 }
 
@@ -112,7 +116,7 @@ function CallCenter() {
         <button onClick={openMapWindow} title="Open the map on the other monitor">
           🗺 Map window{mapLinked ? <i className="linked" title="Map window connected" /> : null}
         </button>
-        <button onClick={openAdmin} title="Drivers, vehicles, companies, tariffs, users… (new tab)">⚙ Admin</button>
+        <TopNav showMap={false} />
       </Header>
       <aside className="board">
         <RideBoard rides={rides.data} loading={rides.isLoading} error={rides.error} selectedId={selectedId} onSelect={selectRide} />

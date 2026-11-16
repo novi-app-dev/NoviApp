@@ -152,6 +152,31 @@ cd src/TaxiDispatch.Web && npm install && npm run dev
 then open http://localhost:5173/dispatch/ and http://localhost:5173/dispatch/map (`/api` is proxied to http://localhost:8080; set `API_URL` for another API).
 Without Docker, `npm run build` writes the files into `src/TaxiDispatch.Api/wwwroot/dispatch` for `dotnet run`.
 
+## Dashboard (admins and supervisors)
+Admins and supervisors land on **http://localhost:8080/dispatch/dashboard** after logging in (dispatchers land on the
+call center and don't see it). The menu at the top of every page switches Dashboard / Call center / Admin / Map window;
+from the call center the other pages open in their own tab so dispatching keeps running.
+
+- **Period:** Today, Yesterday, Last 7 days (default), This month, Last month, or any dates (at most 366 days); kept in
+  the address (`?from=&to=`), refreshed every minute. **Show as tables** turns every chart into a table.
+- **Cards:** successful rides, total earnings, driver earnings, company earnings.
+- **Trip activity:** rides per day by outcome: Successful (completed), Cancelled (cancelled after a car was assigned),
+  Unhandled (cancelled with no car), No customer (no-show).
+- **Total earnings:** final prices of completed rides, change against the previous period of the same length, per
+  payment type.
+- **Hours active:** time cars were online in the fleet feed (from the saved track, so only the last 30 days).
+- **Booking channels** (call center / user app / web), **Special requests** per day, **Peak hours** (by hour of day),
+  **Driver pickup radius** (assigned and completed rides by the car's straight-line distance to the pickup when it
+  was assigned; success rate = completed of assigned).
+- Live and archived rides count together (`taxi_history`). A ride counts on the day it was due (pickup time, else
+  order time), in local time (`Stats:TimeZone`, default Europe/Ljubljana). Amounts use `Stats:Currency` (default EUR).
+- API: `GET /api/stats/dashboard?from=2026-11-01&to=2026-11-30` (Supervisor).
+
+**Commission (driver / company earnings):** Admin → Commission sets the company's default share of ride prices; a
+driver's own **Commission %** (Admin → Drivers) overrides it. The % is frozen on the ride when it is completed
+(`rides.commission_percent`), so later changes don't rewrite past earnings. API: `GET/PUT /api/settings/commission`
+(read Supervisor, change Admin). Assigning a ride also stores the car's distance to the pickup (`assign_distance_m`).
+
 ## Admin page
 **http://localhost:8080/dispatch/admin** (or **⚙ Admin** in the call center header, opens a new tab): master data,
 with a searchable list on the left and the record on the right. Links work per record, e.g. `/dispatch/admin#drivers/12`.
@@ -213,6 +238,7 @@ must be an active vehicle and may be shared,
 `/api/vehicles` (deactivate/activate, which also clears it as drivers' default; filters `search` (registration in any format,
 make, model or vehicle number), `companyId`, `categoryId`, `minSeats`, `includeInactive`) with `/{id}/categories` and
 `/{id}/documents` (registration, insurance, technical inspection, taxi licence),
+`/api/stats/dashboard`, `/api/settings/commission` (see Dashboard),
 `/api/rides` (see Rides; no delete) with `/open`, `/estimate`, `/{id}/nearest-units`, `/{id}/categories`, `/history`,
 `/api/geo` and `/api/units` (see Car map).
 

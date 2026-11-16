@@ -22,6 +22,43 @@ namespace TaxiDispatch.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.AppSetting", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("key");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by_id");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("value");
+
+                    b.HasKey("Key")
+                        .HasName("pk_app_settings");
+
+                    b.HasIndex("UpdatedById")
+                        .HasDatabaseName("ix_app_settings_updated_by_id");
+
+                    b.ToTable("app_settings", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Key = "CommissionPercent",
+                            Value = "0"
+                        });
+                });
+
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Call", b =>
                 {
                     b.Property<long>("Id")
@@ -398,6 +435,11 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("blocked");
 
+                    b.Property<decimal?>("CommissionPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("commission_percent");
+
                     b.Property<int?>("CompanyId")
                         .HasColumnType("integer")
                         .HasColumnName("company_id");
@@ -504,6 +546,8 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                     b.ToTable("drivers", null, t =>
                         {
+                            t.HasCheckConstraint("chk_drivers_commission", "commission_percent BETWEEN 0 AND 100");
+
                             t.HasCheckConstraint("chk_drivers_deactivated", "(deactivated_by_id IS NULL) = (deactivated_at IS NULL) AND active = (deactivated_at IS NULL)");
                         });
                 });
@@ -871,6 +915,10 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<int?>("AssignDistanceM")
+                        .HasColumnType("integer")
+                        .HasColumnName("assign_distance_m");
+
                     b.Property<DateTime?>("AssignedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("assigned_at");
@@ -895,6 +943,11 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.Property<int?>("ClientId")
                         .HasColumnType("integer")
                         .HasColumnName("client_id");
+
+                    b.Property<decimal?>("CommissionPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("commission_percent");
 
                     b.Property<int?>("CompanyId")
                         .HasColumnType("integer")
@@ -1110,9 +1163,13 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                     b.ToTable("rides", null, t =>
                         {
+                            t.HasCheckConstraint("chk_rides_assign_distance", "assign_distance_m >= 0");
+
                             t.HasCheckConstraint("chk_rides_assigned", "status NOT IN ('assigned', 'picked_up', 'completed') OR (driver_id IS NOT NULL AND assigned_at IS NOT NULL)");
 
                             t.HasCheckConstraint("chk_rides_cancelled", "status NOT IN ('cancelled', 'no_show') OR cancelled_at IS NOT NULL");
+
+                            t.HasCheckConstraint("chk_rides_commission", "commission_percent BETWEEN 0 AND 100");
 
                             t.HasCheckConstraint("chk_rides_completed", "status <> 'completed' OR completed_at IS NOT NULL");
 
@@ -1642,6 +1699,15 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                             t.HasCheckConstraint("chk_vehicle_documents_type", "document_type IN ('registration', 'insurance', 'technical_inspection', 'taxi_licence')");
                         });
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.AppSetting", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_app_settings_users_updated_by_id");
                 });
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Call", b =>

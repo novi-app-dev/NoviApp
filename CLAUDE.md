@@ -9,7 +9,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   DB on host port 5433, user `postgres`, dev password `taxi_dev`. Migrations apply on API startup.
 - Maps: external volumes `taxi-osrm` / `taxi-nominatim` must exist (`docker volume create`, already done on this machine);
   first start downloads + imports Slovenia (OSRM ~1 min, Nominatim ~5 min here). Host ports: OSRM 127.0.0.1:5000, Nominatim 127.0.0.1:8081.
-- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 178 passed (feed + nearest-car checks are skipped if the outside position feed is down).
+- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 197 passed (feed + nearest-car checks are skipped if the outside position feed is down).
   `down -v` keeps the map volumes (external). e2e sends bodies via stdin because Windows argv mangles UTF-8 (š, č, ž).
   If Docker isn't running: start `C:\Users\bostj\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe`.
 - In Git Bash, prefix curl loops with `MSYS_NO_PATHCONV=1` or paths like `/api/roles` get mangled.
@@ -88,6 +88,19 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   every 10 s) = nearest free cars meeting ALL ticked requests (`NearestUnitFinder` in `Services/Units`, also behind
   `rides/{id}/nearest-units`, which lists all cars with missing requests instead). ★ likely = first with a driver.
   The map window no longer draws the order route (only A / B).
+  Dashboard `/dispatch/dashboard` (`components/Dashboard.tsx`, lazy-loaded so recharts 2.13 stays out of the call center
+  bundle; `isDashboardWindow()`): Admin + Supervisor land there after logging in on `/dispatch/` (`Login.tsx`); top menu
+  `components/TopNav.tsx` on call center / dashboard / admin (from the call center it opens pages in named tabs).
+  API `GET /api/stats/dashboard?from&to` (Supervisor, ≤ 366 local days) = `Services/DashboardStats.cs`: one raw-SQL
+  `GROUPING SETS` query per database (rides: `COALESCE(pickup_at, created_at)`; ride_history: `ride_at`) via ADO
+  (`GetDbConnection`, not EF SqlQuery), plus categories, previous-period earnings and hours active (`unit_positions`,
+  `lead()` gaps capped at 120 s, so only the 30 kept days). Outcome: completed / cancelled with driver = cancelled /
+  cancelled without driver = unhandled / no_show. Charts: reference palette from the dataviz skill; trip outcome colours
+  (#1baf7a, #e34948, #eda100, #6250d6) validated in that stack order; `isAnimationActive={false}` (animations never finish
+  in a hidden browser pane); line dots need an explicit fill.
+  Commission: `app_settings` key/value (`CommissionPercent`, `Controllers/SettingsController.cs`), `drivers.commission_percent`
+  (null = default), `rides.commission_percent` frozen in `Complete`; `rides.assign_distance_m` set in `Assign` from the
+  live feed (vehicle_number = feed title). Both copied to ride_history (`HistoryCommission` migration).
   Admin page `/dispatch/admin` (`src/admin/`, `isAdminWindow()`): hash routing `#section/id|new` in `Admin.tsx`; shared
   `fields.tsx` (inputs, `EntityPicker`), `ListPane.tsx`, `useCrud.ts` (`can(level)` from the JWT role, `useWrite` →
   invalidates all queries), `DocumentsTable`, `CategoryChecks`, `OwnedNumbers`; one file per section in `admin/sections/`.
@@ -122,6 +135,8 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
 6. ~~Dispatcher front end~~ first version done (board, order form, rides on the map, nearest free car + assign).
    Possible later: admin screens (clients, companies, drivers, vehicles, tariffs), ride search / history view,
    SignalR push instead of polling (with item 4), front-end tests.
+8. ~~Dashboard~~ done (admin + supervisor). Possible later: street pickup / kiosk / Viber channels and driver accept /
+   decline (real acceptance rate), auction dispatch, invoicing per company, export to Excel.
 7. ~~Admin screens~~ done (`/dispatch/admin`). Possible later: document expiry warnings in the call center, ride search /
    history view, audit log of admin changes.
 
@@ -131,3 +146,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
 - Map and call center are separate windows: map on one monitor, call center on the other (user's request).
 - Admin screens on their own page `/dispatch/admin` (user's choice), first version with companies, clients, phone numbers,
   drivers, vehicles, tariffs, payment types, categories and users (user picked all).
+- Dashboard (user's screenshots): Admin + Supervisor land on it, dispatchers don't see it; driver / company split via a
+  commission % (global default + per-driver override, frozen on completion); trip outcomes as above, no "Deleted";
+  hours active from the car track; booking channels = our ride sources; pickup radius uses success rate (no driver
+  accept / decline yet), no Direct dispatch / Auction toggle.
