@@ -179,6 +179,13 @@ export interface CallerInfo {
   isKnown: boolean;
 }
 
+/** A company as listed by /api/companies, the fields the order form uses. */
+export interface PartnerCompany {
+  id: number; name: string; shortName: string | null; companyType: "Internal" | "External"; address: string | null;
+  notes: string | null; signatureRequired: boolean; delayedPayment: boolean; discountPercent: number | null;
+  defaultTariffId: number | null; defaultPaymentTypeId: number | null;
+}
+
 export interface Tariff {
   id: number;
   name: string;

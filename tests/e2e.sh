@@ -251,6 +251,13 @@ call POST /rides/$RIDE_A/assign '{"driverId":1,"vehicleId":1}' "$MAJA";  check "
 call GET /rides/open '' "$MAJA";  check "open board shows the ride" 200 "\"id\":$RIDE_A,\"status\""
 call POST /rides/$RIDE_A/pickup '' "$MAJA";  check "pickup" 204
 call POST /rides/$RIDE_A/pickup '' "$MAJA";  check "pickup twice -> 409" 409
+# passenger in the car: the destination can still change (route and estimate follow), but the ride can't be cancelled
+call PUT /rides/$RIDE_A "{\"companyId\":$COMPANY,\"pickupAddress\":\"Prešernov trg, Ljubljana\",\"pickupLat\":46.0514,\"pickupLng\":14.5060,\"destinationAddress\":\"BTC City, Ljubljana\",\"destinationLat\":46.0661,\"destinationLng\":14.5446,\"passengers\":2}" "$MAJA"
+check "new destination while picked up" 204
+call GET /rides/$RIDE_A '' "$MAJA";  check_re "route recalculated to the new destination (under 10 km)" 200 '"routeDistanceKm":[0-9]\.'
+KM=$(field routeDistanceKm)  # the final price below is computed from the new route
+check "still picked up" 200 '"status":"PickedUp"'
+call POST /rides/$RIDE_A/cancel '{"reason":"test"}' "$MAJA";  check "passenger in the car: can't cancel" 409
 call POST /rides/$RIDE_A/complete '{"waitMinutes":6}' "$MAJA";  check "complete" 200 '"status":"Completed"'
 check_near "final = (2.5 + km * 1.2 + 6 min * 15/h) - 10%" "$(field finalPrice)" "$(awk -v k="$KM" 'BEGIN { print (2.5 + k * 1.2 + 1.5) * 0.9 }')"
 call PUT /rides/$RIDE_A "{\"pickupAddress\":\"Prešernov trg\",\"passengers\":1}" "$MAJA";  check "completed ride can't be changed" 409
@@ -304,6 +311,14 @@ if [[ "$BODY" == *'"feedOk":true'*'"feedId":'* ]]; then
   check_re "ranked by driving time (OSRM)" 200 '"etaMin":[0-9]+,"byRoad":true'
   check_absent "car that isn't free (D3) not offered" '"title":"D3"'
   check_absent "free car without a vehicle (D2) not offered" '"title":"D2"'
+  # order form: nearest cars to a point, only those that meet ALL ticked special requests
+  NEAR='/units/nearest?lat=46.0514&lng=14.5060&limit=10'
+  call GET "$NEAR" '' "$MAJA";  check "order form: nearest cars to the pickup include D1" 200 '"title":"D1"'
+  call GET "$NEAR&categoryIds=2" '' "$MAJA";  check_absent "Station wagon requested: D1 (none) left out" '"title":"D1"'
+  call PUT /vehicles/$D1_VEHICLE/categories '[2]' "$ADMIN";  check "D1 becomes a Station wagon" 204
+  call GET "$NEAR&categoryIds=2" '' "$MAJA";  check "Station wagon requested: D1 offered" 200 '"title":"D1"'
+  call GET "$NEAR&categoryIds=2&categoryIds=1" '' "$MAJA";  check_absent "plus Speaks German: D1's driver lacks it" '"title":"D1"'
+  call GET '/units/nearest?lat=123&lng=14.5' '' "$MAJA";  check "nearest to an invalid point -> 400" 400
   call POST /rides/$RIDE_N/assign "{\"driverId\":$D1_DRIVER}" "$MAJA";  check "assign D1's driver (default vehicle)" 200
   call GET /rides/$RIDE_N/nearest-units '' "$MAJA";  check_absent "busy car (D1) no longer offered" '"title":"D1"'
   call POST /rides/$RIDE_N/cancel '{}' "$MAJA";       check "cancel the ride" 204

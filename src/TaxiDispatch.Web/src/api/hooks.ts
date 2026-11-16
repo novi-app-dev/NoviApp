@@ -2,7 +2,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, q } from "./client";
 import type {
-  AssignResult, Category, Driver, Estimate, GeoRoute, NearestUnit, Paged, PaymentType, Ride, RideRequest, Tariff, UnitsResponse,
+  AssignResult, Category, Driver, Estimate, GeoRoute, NearestUnit, Paged, PartnerCompany, PaymentType, Ride, RideRequest, Tariff,
+  UnitsResponse,
 } from "./types";
 import { useToast } from "../components/Toast";
 import { isUpcomingPrebooking } from "../format";
@@ -31,6 +32,32 @@ export const useNearest = (ride: Ride | undefined) =>
     refetchInterval: 10000,
   });
 
+/** Map tiles (Map:TileUrl); OpenStreetMap when the API can't be asked. */
+export const useMapConfig = () =>
+  useQuery({
+    queryKey: ["map-config"],
+    queryFn: () => api<{ tileUrl: string; attribution: string }>("/api/units/map-config", { anonymous: true })
+      .catch(() => ({ tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: "© OpenStreetMap contributors" })),
+    staleTime: Infinity,
+  });
+
+/**
+ * Order form: free cars nearest to the pickup that meet all the ticked special requests, fastest first.
+ * Refreshed every 10 s while the form is open (cars move).
+ */
+export const useNearestToPoint = (point: [number, number] | null, categoryIds: number[], limit = 3) =>
+  useQuery({
+    queryKey: ["nearest-point", point, [...categoryIds].sort(), limit],
+    queryFn: () => {
+      const params = new URLSearchParams({ lat: String(point![0]), lng: String(point![1]), limit: String(limit) });
+      categoryIds.forEach(id => params.append("categoryIds", String(id)));
+      return api<NearestUnit[]>(`/api/units/nearest?${params}`);
+    },
+    enabled: !!point,
+    refetchInterval: 10000,
+    placeholderData: prev => prev,
+  });
+
 /** Road route between two points, with the line for the map. Null when routing is down. */
 export const useRoute = (from: [number, number] | null, to: [number, number] | null) =>
   useQuery({
@@ -57,6 +84,15 @@ export const useTariffs = () =>
 
 export const usePaymentTypes = () =>
   useQuery({ queryKey: ["payment-types"], queryFn: () => api<PaymentType[]>("/api/paymenttypes?callCenter=true"), staleTime: 300000 });
+
+/** External (partner) companies for the order form's company drop-down, by name. */
+export const usePartnerCompanies = () =>
+  useQuery({
+    queryKey: ["partner-companies"],
+    queryFn: async () => (await api<Paged<PartnerCompany>>("/api/companies?pageSize=500")).items
+      .filter(c => c.companyType === "External"),
+    staleTime: 60000,
+  });
 
 export const useCategories = () =>
   useQuery({ queryKey: ["categories"], queryFn: () => api<Category[]>("/api/categories"), staleTime: 300000 });

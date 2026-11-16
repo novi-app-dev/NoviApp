@@ -9,7 +9,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   DB on host port 5433, user `postgres`, dev password `taxi_dev`. Migrations apply on API startup.
 - Maps: external volumes `taxi-osrm` / `taxi-nominatim` must exist (`docker volume create`, already done on this machine);
   first start downloads + imports Slovenia (OSRM ~1 min, Nominatim ~5 min here). Host ports: OSRM 127.0.0.1:5000, Nominatim 127.0.0.1:8081.
-- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 168 passed (feed + nearest-car checks are skipped if the outside position feed is down).
+- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 178 passed (feed + nearest-car checks are skipped if the outside position feed is down).
   `down -v` keeps the map volumes (external). e2e sends bodies via stdin because Windows argv mangles UTF-8 (š, č, ž).
   If Docker isn't running: start `C:\Users\bostj\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe`.
 - In Git Bash, prefix curl loops with `MSYS_NO_PATHCONV=1` or paths like `/api/roles` get mangled.
@@ -52,6 +52,8 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   Create copies company defaults (tariff → else default tariff, payment type, discount, signature, `company_categories` → `ride_categories`).
   Payment types with `call_center = false` are rejected for source=phone. Assign returns missing special requests (warning, not blocking).
   Any staff runs the flow; Supervisor `PUT {id}/final`. `call_id` SetNull because calls are deleted after a month.
+  Edit (`PUT {id}`) is allowed for every open status incl. picked_up; cancel only for ordered / assigned (user rule:
+  no cancelling with the passenger in the car).
 - Maps (`Services/Geo/GeoClients.cs`): `NominatimClient` / `OsrmClient` typed HttpClients, 5 s timeout, errors → null/empty
   (an order is never blocked by maps being down). Empty `Osrm:BaseUrl` / `Nominatim:BaseUrl` = off. `PriceCalculator` = tariff math.
 - History DB `taxi_history` (`Data/HistoryDbContext.cs`, `Entities/History/RideHistory.cs`): flattened copy with ids + names.
@@ -80,6 +82,12 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   Pre-bookings: `isUpcomingPrebooking` (format.ts, pickup > `PREBOOK_LEAD_MIN` = 30 min ahead) puts ordered/assigned rides
   in the board's "Pre-booked" group (by day), hides them from the map unless selected, and skips nearest cars for them;
   edit / cancel / assign ahead work as for any open ride (rides are cancelled, never deleted).
+  Order form company = type-ahead `components/CompanyInput.tsx` over External companies (`usePartnerCompanies`, `/api/companies?pageSize=500` filtered
+  client-side); picking one applies its tariff / payment / special requests / address like the phone lookup does.
+  Order form map (`components/OrderMap.tsx`): route from the estimate + `GET /api/units/nearest` (`useNearestToPoint`,
+  every 10 s) = nearest free cars meeting ALL ticked requests (`NearestUnitFinder` in `Services/Units`, also behind
+  `rides/{id}/nearest-units`, which lists all cars with missing requests instead). ★ likely = first with a driver.
+  The map window no longer draws the order route (only A / B).
   Admin page `/dispatch/admin` (`src/admin/`, `isAdminWindow()`): hash routing `#section/id|new` in `Admin.tsx`; shared
   `fields.tsx` (inputs, `EntityPicker`), `ListPane.tsx`, `useCrud.ts` (`can(level)` from the JWT role, `useWrite` →
   invalidates all queries), `DocumentsTable`, `CategoryChecks`, `OwnedNumbers`; one file per section in `admin/sections/`.

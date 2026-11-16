@@ -86,7 +86,7 @@ function RideCard({ ride: r, now, selected, onSelect }: { ride: Ride; now: numbe
       <div className="card-bottom">
         {r.driver && <span className="car">{r.vehicle ?? "no car"} · {r.driver}</span>}
         {upcoming && !r.driver && <span className="car">no car yet</span>}
-        {r.passengers > 1 && <span className="chip">{r.passengers} pax</span>}
+        {r.passengers > 1 && <span className="chip">{r.passengers} passengers</span>}
         {r.specialRequests.map(c => <span key={c.id} className="chip">{c.name}</span>)}
       </div>
     </button>

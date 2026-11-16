@@ -22,6 +22,8 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
   const [dialog, setDialog] = useState<Dialog>("none");
   const run = (path: string, body?: unknown) => action.mutate({ path: `/api/rides/${r.id}/${path}`, body });
   const canAssign = r.status === "Ordered" || r.status === "Assigned";
+  // every open ride can be changed (also with passenger, e.g. a new destination); cancel only before pickup
+  const isOpen = canAssign || r.status === "PickedUp";
   // pre-booking more than 30 min ahead: edit / cancel / assign ahead; pickup, no-show and nearest cars come later
   const upcoming = isUpcomingPrebooking(r, Date.now());
 
@@ -51,7 +53,7 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
       <div className="actions wrap">
         {r.status === "Assigned" && !upcoming && <button className="primary" disabled={action.isPending} onClick={() => run("pickup")}>Picked up</button>}
         {r.status === "PickedUp" && <button className="primary" onClick={() => setDialog("complete")}>Complete…</button>}
-        {canAssign && <button className={upcoming ? "primary" : ""} onClick={onEdit}>Edit</button>}
+        {isOpen && <button className={upcoming ? "primary" : ""} onClick={onEdit}>Edit</button>}
         {r.status === "Assigned" && <button disabled={action.isPending} onClick={() => run("assign", { driverId: null })}>Unassign</button>}
         {r.status === "Assigned" && !upcoming && <button disabled={action.isPending} onClick={() => run("no-show")}>No-show</button>}
         {canAssign && <button className="danger" onClick={() => setDialog("cancel")}>Cancel ride…</button>}

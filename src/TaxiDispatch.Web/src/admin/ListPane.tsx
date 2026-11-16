@@ -49,7 +49,7 @@ export function ListPane<T>(p: Props<T>) {
           const id = p.getId(item);
           return (
             <li key={id}>
-              <button className={`row${id === p.selectedId ? " selected" : ""}${r.dim ? " dim" : ""}`} onClick={() => p.onSelect(id)}>
+              <button className={`list-row${id === p.selectedId ? " selected" : ""}${r.dim ? " dim" : ""}`} onClick={() => p.onSelect(id)}>
                 <span className="row-title">{r.title}{r.badge}</span>
                 {r.sub && <span className="row-sub">{r.sub}</span>}
               </button>

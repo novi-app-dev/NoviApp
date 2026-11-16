@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, q } from "../api/client";
-import { refreshAll, rideApi, useCategories, useEstimate, usePaymentTypes, useTariffs } from "../api/hooks";
+import {
+  refreshAll, rideApi, useCategories, useEstimate, useNearestToPoint, usePartnerCompanies, usePaymentTypes, useTariffs,
+} from "../api/hooks";
+import { OrderMap } from "./OrderMap";
 import type { CallerInfo, Category, GeoPlace, Ride, RideRequest } from "../api/types";
 import { fromLocalInput, priceRange, toLocalInput } from "../format";
 import { AddressInput, emptyAddr, shortPlace, type Addr } from "./AddressInput";
+import { CompanyInput } from "./CompanyInput";
 import type { Draft, LatLng } from "./DispatchMap";
 import { useToast } from "./Toast";
 
@@ -25,13 +29,16 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onSaved, onClos
   const tariffs = useTariffs();
   const paymentTypes = usePaymentTypes();
   const categories = useCategories();
+  const partners = usePartnerCompanies();
 
   const [phone, setPhone] = useState(ride?.passengerPhone ?? "");
   const [lookedUp, setLookedUp] = useState(ride?.passengerPhone ?? "");
   const [caller, setCaller] = useState<Caller>({ state: "none" });
   const [clientId, setClientId] = useState(ride?.clientId ?? null);
   const [companyId, setCompanyId] = useState(ride?.companyId ?? null);
-  const [ownerLabel, setOwnerLabel] = useState([ride?.client, ride?.company].filter(Boolean).join(" · "));
+  const [clientLabel, setClientLabel] = useState(ride?.client ?? "");
+  // name of the ride's / caller's company, in case it isn't an external partner (not in the drop-down list)
+  const [companyName, setCompanyName] = useState(ride?.company ?? "");
   const [passengerName, setPassengerName] = useState(ride?.passengerName ?? "");
   const [passengers, setPassengers] = useState(ride?.passengers ?? 1);
   const [pickup, setPickup] = useState<Addr>(ride ? { text: ride.pickupAddress, lat: ride.pickupLat, lng: ride.pickupLng } : emptyAddr);
@@ -45,6 +52,11 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onSaved, onClos
   const [note, setNote] = useState(ride?.note ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const pickupPoint = useMemo<LatLng | null>(() => (pickup.lat != null ? [pickup.lat, pickup.lng!] : null), [pickup.lat, pickup.lng]);
+  // nearest free cars only matter while the ride has no car yet (new order or waiting for a car)
+  const showCars = !ride || ride.status === "Ordered";
+  const cars = useNearestToPoint(showCars ? pickupPoint : null, categoryIds, 3);
 
   const estimate = useEstimate(pickup.lat != null && destination.lat != null ? {
     pickupLat: pickup.lat, pickupLng: pickup.lng!, destinationLat: destination.lat, destinationLng: destination.lng!,
@@ -81,7 +93,8 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onSaved, onClos
   async function applyCaller(info: CallerInfo) {
     setClientId(info.client?.id ?? null);
     setCompanyId(info.company?.id ?? null);
-    setOwnerLabel([info.client?.name, info.company?.name].filter(Boolean).join(" · "));
+    setClientLabel(info.client?.name ?? "");
+    setCompanyName(info.company?.name ?? "");
     if (ride) return;
     if (info.client && !passengerName) setPassengerName(info.client.name);
     if (info.company) {
@@ -99,7 +112,25 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onSaved, onClos
   }
 
   function clearCaller() {
-    setClientId(null); setCompanyId(null); setOwnerLabel(""); setCaller({ state: "none" });
+    setClientId(null); setCompanyId(null); setClientLabel(""); setCompanyName(""); setCaller({ state: "none" });
+  }
+
+  /** Company picked by hand: its tariff, payment type and special requests, and its address as pickup when empty. */
+  async function chooseCompany(id: number | null) {
+    setCompanyId(id);
+    const c = partners.data?.find(x => x.id === id) ?? null;
+    setCompanyName(c?.name ?? "");
+    setTariffId(c?.defaultTariffId ?? null);
+    setPaymentTypeId(c?.defaultPaymentTypeId ?? null);
+    if (!c) { setCategoryIds([]); return; }
+    const requests = await api<Category[]>(`/api/companies/${c.id}/categories`).catch(() => null);
+    if (requests) setCategoryIds(requests.map(r => r.id));
+    if (c.address && !pickup.text) {
+      const address = c.address;
+      setPickup({ text: address, lat: null, lng: null });
+      const hit = (await api<GeoPlace[]>(`/api/geo/search?${q({ q: address, limit: 1 })}`).catch(() => []))[0];
+      if (hit) setPickup(cur => (cur.text === address ? { text: address, lat: hit.lat, lng: hit.lng } : cur));
+    }
   }
 
   const pickFor = (set: (a: Addr) => void) => () => onPickOnMap(async ([lat, lng]) => {
@@ -143,7 +174,11 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onSaved, onClos
   const byType = useMemo(() => groupByType(categories.data ?? []), [categories.data]);
   const defaultTariff = tariffs.data?.find(t => t.isDefault);
   const info = caller.state === "known" ? caller.info : null;
+  const selectedCompany = partners.data?.find(c => c.id === companyId);
   const est = estimate.data;
+  // nearest suitable cars: the first one with a driver is the likely pick
+  const likely = cars.data?.find(c => c.driver) ?? null;
+  const wantedNames = (categories.data ?? []).filter(c => categoryIds.includes(c.id)).map(c => c.name);
 
   return (
     <form className="panel order" onSubmit={submit}>
@@ -152,43 +187,55 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onSaved, onClos
         <button type="button" className="icon" onClick={onClose} aria-label="Close">×</button>
       </div>
 
-      <div className="field">
-        <label htmlFor="phone">Phone</label>
-        <input id="phone" value={phone} onChange={e => setPhone(e.target.value)} onBlur={lookup}
-          onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); lookup(); } }}
-          placeholder="041 123 456" inputMode="tel" autoFocus={!ride} />
+      {/* phone, passenger name and passengers on one line; caller details below */}
+      <div className="row">
+        <div className="field phone">
+          <label htmlFor="phone">Phone</label>
+          <input id="phone" value={phone} onChange={e => setPhone(e.target.value)} onBlur={lookup}
+            onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); lookup(); } }}
+            placeholder="041 123 456" inputMode="tel" autoFocus={!ride} />
+        </div>
+        <div className="field grow">
+          <label htmlFor="pname">Passenger name</label>
+          <input id="pname" value={passengerName} onChange={e => setPassengerName(e.target.value)} maxLength={200} />
+        </div>
+        <div className="field narrow">
+          <label htmlFor="pax">Passengers</label>
+          <input id="pax" title="Number of passengers" type="number" min={1} max={20} value={passengers} onChange={e => setPassengers(Number(e.target.value) || 1)} />
+        </div>
       </div>
       {caller.state === "loading" && <p className="muted small">Looking up…</p>}
       {caller.state === "unknown" && <p className="muted small">Unknown number</p>}
       {info?.client?.isBlocked && <p className="banner danger">Client is BLOCKED{info.client.notes ? `: ${info.client.notes}` : ""}</p>}
       {info?.client?.isVip && <p className="banner vip">VIP client</p>}
-      {ownerLabel && (
+      {(clientLabel || info?.company) && (
         <div className="caller">
-          <b>{ownerLabel}</b>
+          <b>{clientLabel || info?.company?.name}</b>
           {info && <span className="muted small"> · {info.callCount} calls, {info.successCount} rides</span>}
-          {info?.company?.notes && <p className="small">{info.company.notes}</p>}
-          {info?.company?.signatureRequired && <span className="chip">Signature</span>}
-          {info?.company?.delayedPayment && <span className="chip">Invoice</span>}
-          {info?.company?.discountPercent ? <span className="chip">−{info.company.discountPercent}%</span> : null}
           <button type="button" className="link" onClick={clearCaller}>Not this caller</button>
         </div>
       )}
-
-      <div className="row">
-        <div className="field grow">
-          <label htmlFor="pname">Passenger</label>
-          <input id="pname" value={passengerName} onChange={e => setPassengerName(e.target.value)} maxLength={200} />
-        </div>
-        <div className="field narrow">
-          <label htmlFor="pax">Pax</label>
-          <input id="pax" type="number" min={1} max={20} value={passengers} onChange={e => setPassengers(Number(e.target.value) || 1)} />
-        </div>
-      </div>
 
       <AddressInput label="Pickup" value={pickup} onChange={setPickup} required autoFocus={!!ride}
         onPickOnMap={pickFor(setPickup)} picking={picking} />
       <AddressInput label="Destination" value={destination} onChange={setDestination}
         onPickOnMap={pickFor(setDestination)} picking={picking} />
+
+      <div className="field">
+        <label htmlFor="note">Note for the driver</label>
+        <textarea id="note" rows={2} value={note} onChange={e => setNote(e.target.value)} />
+      </div>
+
+      {/* external partner companies; the caller's company is picked by the phone lookup */}
+      <CompanyInput companies={partners.data ?? []} selectedId={companyId} selectedName={companyName} onChoose={chooseCompany} />
+      {selectedCompany && (selectedCompany.notes || selectedCompany.signatureRequired || selectedCompany.delayedPayment || selectedCompany.discountPercent) && (
+        <div className="company-info">
+          {selectedCompany.signatureRequired && <span className="chip">Signature</span>}
+          {selectedCompany.delayedPayment && <span className="chip">Invoice</span>}
+          {selectedCompany.discountPercent ? <span className="chip">−{selectedCompany.discountPercent}%</span> : null}
+          {selectedCompany.notes && <p className="small">{selectedCompany.notes}</p>}
+        </div>
+      )}
 
       {pickup.lat != null && destination.lat != null && (
         <p className="estimate">
@@ -197,6 +244,26 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onSaved, onClos
             : "No route (routing unavailable)"}
         </p>
       )}
+
+      {/* route + the 3 nearest free cars that meet the ticked special requests; ★ = the car that would be assigned */}
+      <section className="order-cars">
+        <OrderMap pickup={pickupPoint} destination={destination.lat != null ? [destination.lat, destination.lng!] : null}
+          route={est?.shape ?? null} cars={showCars ? cars.data ?? [] : []} likely={showCars ? likely : null} />
+        {showCars && !pickupPoint && <p className="muted small">Enter the pickup to see the nearest free cars.</p>}
+        {showCars && pickupPoint && cars.data && (cars.data.length === 0
+          ? <p className="warn small">No free car {wantedNames.length ? `with ${wantedNames.join(", ")} ` : ""}right now.</p>
+          : <ol className="likely-list">
+              {cars.data.map(c => (
+                <li key={c.feedId} className={c === likely ? "likely" : ""}>
+                  <span className="eta">{c.etaMin != null ? `${c.etaMin} min` : "–"}</span>
+                  <span><b>{c === likely ? "★ " : ""}{c.title}</b> · {c.vehicle.registration} · {c.driver?.name ?? <span className="warn">no driver</span>}</span>
+                  <span className="muted small">{c.distanceKm} km{c.byRoad ? "" : " air"}</span>
+                </li>
+              ))}
+            </ol>)}
+        {showCars && pickupPoint && wantedNames.length > 0 && cars.data && cars.data.length > 0 &&
+          <p className="muted small">Only cars with: {wantedNames.join(", ")}</p>}
+      </section>
 
       <div className="field">
         <label>Pickup time</label>
@@ -240,11 +307,6 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onSaved, onClos
           ))}
         </fieldset>
       )}
-
-      <div className="field">
-        <label htmlFor="note">Note for the driver</label>
-        <textarea id="note" rows={2} value={note} onChange={e => setNote(e.target.value)} />
-      </div>
 
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">

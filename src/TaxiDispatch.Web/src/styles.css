@@ -128,7 +128,8 @@ header.top h1 { font-size: 16px; margin: 0; }
 .field > label { font-size: 12px; font-weight: 600; color: var(--muted); }
 .row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 .row .grow { flex: 1 1 140px; }
-.row .narrow { flex: 0 0 70px; }
+.row .phone { flex: 1 1 120px; }
+.row .narrow { flex: 0 0 96px; }
 .row > label { flex: 1 1 90px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 600; color: var(--muted); }
 label.check, .row > label.check { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; font-size: 13px; font-weight: normal; color: var(--text); cursor: pointer; flex: none; }
 .address-row { display: flex; gap: 4px; }
@@ -190,9 +191,9 @@ fieldset.requests legend { font-size: 12px; font-weight: 600; color: var(--muted
 .list-tools { display: flex; gap: 6px; padding: 10px 10px 6px; position: sticky; top: 0; background: var(--panel); z-index: 2; }
 .list-filter { padding: 0 12px 6px; font-size: 12px; }
 .rows { list-style: none; margin: 0; padding: 0; }
-.row { display: block; width: 100%; text-align: left; border: none; border-top: 1px solid var(--border); border-radius: 0; padding: 8px 12px; background: none; white-space: normal; }
-.row.selected { background: #e8f0fe; box-shadow: inset 3px 0 0 var(--primary); }
-.row.dim { opacity: .6; }
+.list-row { display: block; width: 100%; text-align: left; border: none; border-top: 1px solid var(--border); border-radius: 0; padding: 8px 12px; background: none; white-space: normal; }
+.list-row.selected { background: #e8f0fe; box-shadow: inset 3px 0 0 var(--primary); }
+.list-row.dim { opacity: .6; }
 .row-title { display: flex; gap: 6px; align-items: center; font-weight: 500; flex-wrap: wrap; }
 .row-sub { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .more { margin: 8px 10px 12px; }
@@ -241,3 +242,16 @@ fieldset.owner legend { font-size: 12px; font-weight: 600; color: var(--muted); 
   .list-pane { max-height: 40vh; border-right: none; border-bottom: 1px solid var(--border); }
   .detail { padding: 12px 16px 32px; }
 }
+.company-info { margin: -6px 0 10px; }
+.company-info p { margin: 4px 0 0; }
+
+/* order form map: route + nearest suitable free cars */
+.order-cars { margin: 0 0 12px; }
+.order-map { height: 230px; border-radius: 6px; border: 1px solid var(--border); z-index: 0; }
+.likely-list { list-style: none; padding: 0; margin: 6px 0 0; }
+.likely-list li { display: flex; gap: 8px; align-items: baseline; padding: 3px 6px; border-radius: 4px; font-size: 13px; }
+.likely-list li.likely { background: #dcf3e5; }
+.likely-list .eta { width: 48px; font-weight: 600; flex: none; }
+.likely-list li > span:nth-child(2) { flex: 1; min-width: 0; }
+.unit.likely span { background: #1f9d55; color: #fff; border-color: #1f9d55; }
+.unit.likely svg { filter: drop-shadow(0 0 3px #1f9d55); }

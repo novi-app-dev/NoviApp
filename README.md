@@ -100,13 +100,14 @@ Calls older than one month are deleted by `CallRetentionService` (at startup and
 | Assign | `POST /api/rides/{id}/assign {"driverId":..,"vehicleId":..}` | Vehicle defaults to the driver's default vehicle. Returns `missingSpecialRequests` the driver/vehicle don't meet (warning only). `driverId: null` unassigns |
 | Picked up | `POST /api/rides/{id}/pickup` | |
 | Done | `POST /api/rides/{id}/complete {"waitMinutes":6}` | Final km = route km unless sent; final price from the tariff unless sent |
-| Cancel / no-show | `POST /api/rides/{id}/cancel {"reason":".."}`, `POST /api/rides/{id}/no-show` | |
+| Cancel / no-show | `POST /api/rides/{id}/cancel {"reason":".."}`, `POST /api/rides/{id}/no-show` | Only before pickup (ordered / assigned); once the passenger is in the car the ride is completed, not cancelled |
 
 - Price: `start_fee + max(km, min_distance) × price_km`; estimate = ± `price_estimation_percentage_margin` %; final adds
   `wait_minutes / 60 × wait_time_hour`; company discount applied last; rounded to 0.10.
 - Status order is enforced (wrong step → **409**); two dispatchers changing one ride at once → the second gets **409**.
 - `GET /api/rides/open` is the dispatcher board (pre-booked rides by `pickupAt`). `PUT /api/rides/{id}` changes an
-  ordered/assigned ride (re-geocodes and re-estimates). Rides are never deleted.
+  open ride, also while the passenger is in the car (e.g. a new destination; re-geocodes, re-routes, re-estimates).
+  Rides are never deleted.
 - Address helpers for the front end: `GET /api/geo/search?q=`, `/api/geo/reverse?lat=&lng=`, `/api/geo/route?...`
   (`&shape=true` adds the route line as `[lat, lng]` points).
 - `POST /api/rides/estimate {"pickupLat":..,"pickupLng":..,"destinationLat":..,"destinationLng":..,"companyId":..}`:
@@ -114,6 +115,9 @@ Calls older than one month are deleted by `CallRetentionService` (at startup and
 - `GET /api/rides/{id}/nearest-units?limit=5`: free cars (feed status 0) with an active, unblocked vehicle and no open ride,
   nearest first by driving time (OSRM table for the 15 nearest by straight line; straight-line km when OSRM is down,
   `byRoad: false`). Each has the vehicle's default driver (null = can't be assigned in one click) and `missingSpecialRequests`.
+- `GET /api/units/nearest?lat=&lng=&categoryIds=2&categoryIds=1&limit=3`: the same for any point (order form, before the
+  ride exists), but only cars that meet ALL the given special requests (driver categories on the driver, vehicle ones on
+  the vehicle).
 - **History:** finished rides older than `RideArchive:AfterDays` (90) move nightly to the `taxi_history` database
   (`ride_history`, partitioned by month, ids plus names such as driver, vehicle, company). `GET /api/rides/history?from=&to=`
   (Supervisor, max one year), `POST /api/rides/archive-now?afterDays=` (Admin).
@@ -134,7 +138,9 @@ center window. Each window reads the API itself, so the map also works alone (e.
   time), car on the way, with passenger. Refreshed every 5 s (push with SignalR comes with the phone system integration).
 - **New order** (button or **F2**): the phone number is looked up on leaving the field (client / company, VIP / blocked,
   company tariff, payment type, special requests and address filled in); pickup and destination with address search or
-  📍 then a click on the map window (opens it if it isn't open; Esc cancels); live km / minutes / price estimate.
+  📍 then a click on the map window (opens it if it isn't open; Esc cancels); company type-ahead (external partners);
+  live km / minutes / price estimate; a small map with the route and the 3 nearest free cars that meet the ticked special
+  requests (★ = the car that would be assigned: fastest with a driver). The map window shows only A / B for the order.
 - **Ride** (click a card, or a pin in the map window): details, Picked up / Complete / Edit / Unassign / No-show / Cancel, **nearest free
   cars** with one-click Assign (warns about missing special requests), and assigning any driver by name.
 

@@ -98,7 +98,7 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
 
         {draft?.pickup && <Marker position={draft.pickup} icon={flagIcon("A")} />}
         {draft?.destination && <Marker position={draft.destination} icon={flagIcon("B")} />}
-        {draft?.shape && <Polyline positions={draft.shape} pathOptions={{ color: "#2563eb", weight: 5, opacity: .75 }} />}
+        {/* the order's route is shown on the map inside the order form, not here */}
       </MapContainer>
     </div>
   );

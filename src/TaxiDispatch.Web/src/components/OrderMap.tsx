@@ -1,0 +1,81 @@
+import { useEffect } from "react";
+import L from "leaflet";
+import { MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from "react-leaflet";
+import { useMapConfig } from "../api/hooks";
+import type { NearestUnit } from "../api/types";
+import type { LatLng } from "./DispatchMap";
+
+interface Props {
+  pickup: LatLng | null;
+  destination: LatLng | null;
+  route: LatLng[] | null;             // pickup → destination line (from the estimate)
+  cars: NearestUnit[];                // nearest free cars that meet the special requests, fastest first
+  likely: NearestUnit | null;         // the car that would most likely be assigned
+}
+
+const CENTER: LatLng = [46.0569, 14.5058];
+
+/** Small map in the order form: pickup (A), destination (B), the route, and the nearest suitable free cars. */
+export function OrderMap({ pickup, destination, route, cars, likely }: Props) {
+  const tiles = useMapConfig();
+  return (
+    <MapContainer center={pickup ?? CENTER} zoom={13} className="order-map" zoomControl={false} attributionControl={false}>
+      {tiles.data && <TileLayer url={tiles.data.tileUrl} maxZoom={19} />}
+      <Fit points={[pickup, destination, ...cars.map(c => [c.lat, c.lng] as LatLng)]} />
+      {route && <Polyline positions={route} pathOptions={{ color: "#2563eb", weight: 5, opacity: .8 }} />}
+      {pickup && cars.map(c => (
+        <Polyline key={`l${c.feedId}`} positions={[[c.lat, c.lng], pickup]}
+          pathOptions={c === likely ? { color: "#1f9d55", weight: 3, opacity: .9 } : { color: "#667085", weight: 2, opacity: .7, dashArray: "4 6" }} />
+      ))}
+      {cars.map(c => (
+        <Marker key={c.feedId} position={[c.lat, c.lng]} icon={carIcon(c, c === likely)} zIndexOffset={c === likely ? 500 : 0}>
+          <Tooltip direction="top" offset={[0, -14]}>
+            {c.title} · {c.vehicle.registration}{c.driver ? ` · ${c.driver.name}` : " · no driver"}<br />
+            {c.etaMin != null ? `${c.etaMin} min` : "–"} · {c.distanceKm} km{c.byRoad ? "" : " (air)"}
+          </Tooltip>
+        </Marker>
+      ))}
+      {pickup && <Marker position={pickup} icon={flag("A")} zIndexOffset={800} />}
+      {destination && <Marker position={destination} icon={flag("B")} zIndexOffset={800} />}
+    </MapContainer>
+  );
+}
+
+/** Keeps pickup, destination and the cars in view whenever one of them changes noticeably. */
+function Fit({ points }: { points: (LatLng | null)[] }) {
+  const map = useMap();
+  const pts = points.filter((p): p is LatLng => p != null);
+  const key = pts.map(p => `${p[0].toFixed(3)},${p[1].toFixed(3)}`).join(";");
+  useEffect(() => {
+    map.invalidateSize();
+    if (pts.length === 1) map.setView(pts[0], 15);
+    else if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 15 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, map]);
+  return null;
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+
+function carIcon(c: NearestUnit, likely: boolean) {
+  const heading = Math.round(c.heading / 5) * 5;
+  return L.divIcon({
+    className: "",
+    iconSize: [34, 34], iconAnchor: [17, 17],
+    html: `<div class="unit free${likely ? " likely" : ""}${c.driver ? "" : " nomatch"}">
+      <svg viewBox="0 0 34 34" style="transform: rotate(${heading}deg)">
+        <circle cx="17" cy="17" r="9" stroke="#fff" stroke-width="2"/>
+        <path d="M17 2 L22 10 L12 10 Z" stroke="#fff" stroke-width="1"/>
+      </svg><span>${likely ? "★ " : ""}${esc(c.title)}</span></div>`,
+  });
+}
+
+const flags = new Map<string, L.DivIcon>();
+function flag(letter: "A" | "B") {
+  let icon = flags.get(letter);
+  if (!icon) {
+    icon = L.divIcon({ className: "", iconSize: [26, 26], iconAnchor: [13, 13], html: `<div class="flag ${letter}">${letter}</div>` });
+    flags.set(letter, icon);
+  }
+  return icon;
+}

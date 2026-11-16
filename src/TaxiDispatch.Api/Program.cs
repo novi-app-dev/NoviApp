@@ -51,6 +51,7 @@ builder.Services.AddHttpClient<UnitFeedClient>(c =>
     c.DefaultRequestHeaders.UserAgent.ParseAdd("TaxiDispatch/1.0");
 });
 builder.Services.AddSingleton<UnitTracker>();
+builder.Services.AddScoped<NearestUnitFinder>();
 builder.Services.AddHostedService<UnitPollingService>();
 
 // --- Authentication: JWT for people (POST /api/auth/login), X-Api-Key for the phone system ---

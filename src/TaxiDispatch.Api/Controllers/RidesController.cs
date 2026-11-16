@@ -17,12 +17,9 @@ namespace TaxiDispatch.Api.Controllers;
 /// Rides are never deleted; finished ones move to the history database after RideArchive:AfterDays.
 /// </summary>
 public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmClient osrm, PhoneNormalizer phones,
-    UnitTracker tracker)
+    NearestUnitFinder nearest)
     : ApiControllerBase(db)
 {
-    /// <summary>Free cars ranked first by straight line; only this many are asked from OSRM.</summary>
-    private const int NearestCandidates = 15;
-
     [HttpGet]
     public async Task<PagedResult<RideDto>> GetAll(RideStatus? status, DateTime? from, DateTime? to, int? driverId,
         int? companyId, int? clientId, int? phoneNumberId, int page = 1, int pageSize = 50)
@@ -86,14 +83,14 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         return CreatedAtAction(nameof(Get), new { id = r.Id }, (await Get(r.Id)).Value);
     }
 
-    /// <summary>Changes an ordered or assigned ride; re-geocodes, re-routes and re-estimates as needed.</summary>
+    /// <summary>Changes an open ride (ordered, assigned or picked up, e.g. a new destination on the way); re-geocodes, re-routes and re-estimates as needed.</summary>
     [HttpPut("{id:long}")]
     public async Task<IActionResult> Update(long id, RideRequest req)
     {
         if (await ActingUserIdAsync() is not int userId) return NoActingUser();
         var r = await Db.Rides.Include(x => x.Categories).FirstOrDefaultAsync(x => x.Id == id);
         if (r is null) return NotFound();
-        if (r.Status is not (RideStatus.Ordered or RideStatus.Assigned)) return WrongState(r, "changed");
+        if (!Ride.OpenStatuses.Contains(r.Status)) return WrongState(r, "changed");
         if (await ApplyAsync(r, req, isNew: false, userId) is { } error) return error;
         r.UpdatedById = userId;
         r.UpdatedAt = DateTime.UtcNow;
@@ -158,35 +155,9 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         if (r.Status is not (RideStatus.Ordered or RideStatus.Assigned)) return WrongState(r, "assigned");
         if (r is not { PickupLat: { } plat, PickupLng: { } plng })
             return Problem(statusCode: 400, title: "The ride has no pickup coordinates");
-        var pickup = new GeoPoint((double)plat, (double)plng);
-
-        var free = tracker.Current.Units.Where(u => UnitStatuses.FromFeed(u.Status) == UnitStatus.Free).ToList();
-        var candidates = (await UnitMatcher.MatchAsync(Db, free, ct))
-            .Where(m => m is { Vehicle: not null, VehicleBlocked: false, Ride: null })
-            .Select(m => (Match: m, Point: new GeoPoint(m.Unit.Lat, m.Unit.Lng)))
-            .OrderBy(c => c.Point.DistanceKm(pickup))
-            .Take(NearestCandidates)
-            .ToList();
-
-        var legs = await osrm.TableAsync(candidates.Select(c => c.Point).ToList(), pickup, ct);
-        var ranked = candidates.Select((c, i) =>
-            {
-                var leg = legs?[i];
-                var driver = c.Match.Drivers.FirstOrDefault(d => !d.Blocked)?.Driver;
-                return (c.Match, Driver: driver, Leg: leg,
-                    Km: leg?.DistanceKm ?? Math.Round((decimal)c.Point.DistanceKm(pickup), 2));
-            })
-            // by road first (fastest first), then cars OSRM couldn't route, by straight line
-            .OrderBy(x => x.Leg is null).ThenBy(x => x.Leg?.DurationMin).ThenBy(x => x.Km)
-            .Take(limit)
-            .ToList();
-
-        var missing = await MissingSpecialRequestsAsync(id,
-            ranked.Select(x => (x.Driver?.Id, (int?)x.Match.Vehicle!.Id)).ToList(), ct);
-        return ranked.Select(x => new NearestUnitDto(
-            x.Match.Unit.FeedId, x.Match.Unit.Title, x.Match.Unit.Lat, x.Match.Unit.Lng, x.Match.Unit.Heading,
-            x.Match.Vehicle!, x.Driver, x.Km, x.Leg?.DurationMin, x.Leg is not null,
-            missing[(x.Driver?.Id, x.Match.Vehicle!.Id)])).ToList();
+        // all free cars, those missing a special request carry a warning (the dispatcher decides)
+        var categoryIds = await Db.RideCategories.Where(rc => rc.RideId == id).Select(rc => rc.CategoryId).ToListAsync(ct);
+        return await nearest.FindAsync(new GeoPoint((double)plat, (double)plng), categoryIds, onlyMatching: false, limit, ct);
     }
 
     /// <summary>
@@ -243,7 +214,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         return (await Get(id)).Value!;
     }
 
-    /// <summary>Cancels an ordered or assigned ride.</summary>
+    /// <summary>Cancels an ordered or assigned ride. Not once the passenger is in the car (picked up): complete it instead.</summary>
     [HttpPost("{id:long}/cancel")]
     public async Task<IActionResult> Cancel(long id, CancelRideRequest req)
     {
@@ -446,28 +417,8 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
     private async Task<Dictionary<(int? DriverId, int? VehicleId), List<CategoryDto>>> MissingSpecialRequestsAsync(
         long rideId, IReadOnlyCollection<(int? DriverId, int? VehicleId)> pairs, CancellationToken ct = default)
     {
-        var result = pairs.Distinct().ToDictionary(p => p, _ => new List<CategoryDto>());
-        var wanted = await Db.RideCategories.Where(rc => rc.RideId == rideId).Select(rc => rc.Category)
-            .OrderBy(c => c.TypeId).ThenBy(c => c.Name).Select(CategoryDto.Projection).ToListAsync(ct);
-        if (wanted.Count == 0) return result;
-
-        var categoryIds = wanted.Select(c => c.Id).ToList();
-        var driverIds = result.Keys.Select(p => p.DriverId).OfType<int>().Distinct().ToList();
-        var vehicleIds = result.Keys.Select(p => p.VehicleId).OfType<int>().Distinct().ToList();
-        var driverHas = (await Db.DriverCategories
-                .Where(dc => driverIds.Contains(dc.DriverId) && categoryIds.Contains(dc.CategoryId))
-                .Select(dc => new { dc.DriverId, dc.CategoryId }).ToListAsync(ct))
-            .Select(x => (x.DriverId, x.CategoryId)).ToHashSet();
-        var vehicleHas = (await Db.VehicleCategories
-                .Where(vc => vehicleIds.Contains(vc.VehicleId) && categoryIds.Contains(vc.CategoryId))
-                .Select(vc => new { vc.VehicleId, vc.CategoryId }).ToListAsync(ct))
-            .Select(x => (x.VehicleId, x.CategoryId)).ToHashSet();
-
-        foreach (var pair in result.Keys)
-            result[pair] = wanted.Where(c => c.TypeId == CategoryType.Driver
-                ? !(pair.DriverId is int d && driverHas.Contains((d, c.Id)))
-                : !(pair.VehicleId is int v && vehicleHas.Contains((v, c.Id)))).ToList();
-        return result;
+        var categoryIds = await Db.RideCategories.Where(rc => rc.RideId == rideId).Select(rc => rc.CategoryId).ToListAsync(ct);
+        return await nearest.MissingAsync(categoryIds, pairs, ct);
     }
 
     private ObjectResult WrongState(Ride r, string action) =>

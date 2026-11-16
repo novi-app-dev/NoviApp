@@ -1,9 +1,11 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Data;
 using TaxiDispatch.Api.Entities;
 using TaxiDispatch.Api.Infrastructure;
+using TaxiDispatch.Api.Services.Geo;
 using TaxiDispatch.Api.Services.Units;
 
 namespace TaxiDispatch.Api.Controllers;
@@ -26,6 +28,16 @@ public class UnitsController(TaxiDbContext db, UnitTracker tracker, IConfigurati
 
         return new UnitsResponse(snap.FeedOk, snap.FetchedAt, snap.FailingSince, units);
     }
+
+    /// <summary>
+    /// For the order form, before a ride exists: free cars nearest to a point by driving time that meet ALL the given
+    /// special requests (driver categories on the default driver, vehicle categories on the vehicle). The first one with
+    /// a driver is the car the dispatcher would most likely assign.
+    /// </summary>
+    [HttpGet("nearest")]
+    public async Task<List<NearestUnitDto>> Nearest([Range(-90, 90)] double lat, [Range(-180, 180)] double lng,
+        [FromQuery] int[]? categoryIds, [FromServices] NearestUnitFinder finder, int limit = 3, CancellationToken ct = default) =>
+        await finder.FindAsync(new GeoPoint(lat, lng), categoryIds ?? [], onlyMatching: true, Math.Clamp(limit, 1, 10), ct);
 
     /// <summary>Saved positions of one feed unit, oldest first. Default: the last hour; at most 24 hours.</summary>
     [HttpGet("{feedId:int}/track")]
