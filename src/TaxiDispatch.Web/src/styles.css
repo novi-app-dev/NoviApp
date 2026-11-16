@@ -37,6 +37,8 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border-radius: 3px; ba
 /* call center window: board | panel; map window: map only */
 .layout { display: grid; height: 100%; grid-template-rows: auto 1fr; }
 .layout.call-center { grid-template-columns: 1fr minmax(420px, 34%); grid-template-areas: "top top" "board drawer"; }
+.layout.call-center.panel-left { grid-template-columns: minmax(420px, 34%) 1fr; grid-template-areas: "top top" "drawer board"; }
+.layout.call-center.panel-left .drawer { border-left: none; border-right: 1px solid var(--border); }
 .layout.map-window { grid-template-columns: 1fr; grid-template-areas: "top" "map"; }
 header.top { grid-area: top; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
 header.top h1 { font-size: 16px; margin: 0; }
@@ -57,8 +59,8 @@ header.top h1 { font-size: 16px; margin: 0; }
 .drawer { grid-area: drawer; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--border); min-height: 0; }
 
 @media (max-width: 800px) {
-  .layout.call-center { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; grid-template-areas: "top" "drawer" "board"; }
-  .layout.call-center .drawer { border-left: none; border-bottom: 1px solid var(--border); max-height: 70vh; }
+  .layout.call-center, .layout.call-center.panel-left { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; grid-template-areas: "top" "drawer" "board"; }
+  .layout.call-center .drawer { border-left: none; border-right: none; border-bottom: 1px solid var(--border); max-height: 70vh; }
   .counts { display: none; }
 }
 

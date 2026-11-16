@@ -12,6 +12,8 @@ import { RideDetails } from "./components/RideDetails";
 import { isAdminWindow, isMapWindow, openAdmin, openMapWindow, send, useSync, type DispatchState } from "./sync";
 import { Admin } from "./admin/Admin";
 
+const PANEL_KEY = "taxi.dispatch.panelSide";
+
 export type Drawer =
   | { kind: "none" }
   | { kind: "new" }
@@ -40,6 +42,12 @@ function CallCenter() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [pick, setPick] = useState<((p: LatLng) => void) | null>(null);
   const [mapLinked, setMapLinked] = useState(false);
+  // order / ride panel on the left or right, remembered per browser
+  const [panelLeft, setPanelLeft] = useState(() => { try { return localStorage.getItem(PANEL_KEY) === "left"; } catch { return false; } });
+  const togglePanel = () => setPanelLeft(left => {
+    try { localStorage.setItem(PANEL_KEY, left ? "right" : "left"); } catch { /* private mode */ }
+    return !left;
+  });
 
   const selectedId = drawer.kind === "ride" || drawer.kind === "edit" ? drawer.rideId : null;
   const selected = useMemo(() => rides.data?.find(r => r.id === selectedId), [rides.data, selectedId]);
@@ -96,8 +104,11 @@ function CallCenter() {
   }, [openNew, close, pick, drawer.kind]);
 
   return (
-    <div className="layout call-center">
+    <div className={`layout call-center${panelLeft ? " panel-left" : ""}`}>
       <Header units={units.data} onNewOrder={openNew}>
+        <button onClick={togglePanel} title={panelLeft ? "Move the order panel to the right" : "Move the order panel to the left"}>
+          {panelLeft ? "Panel ⇥ right" : "⇤ Panel left"}
+        </button>
         <button onClick={openMapWindow} title="Open the map on the other monitor">
           🗺 Map window{mapLinked ? <i className="linked" title="Map window connected" /> : null}
         </button>
