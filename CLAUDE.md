@@ -88,7 +88,8 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   Order form map (`components/OrderMap.tsx`): route from the estimate + `GET /api/units/nearest` (`useNearestToPoint`,
   every 10 s) = nearest free cars meeting ALL ticked requests (`NearestUnitFinder` in `Services/Units`, also behind
   `rides/{id}/nearest-units`, which lists all cars with missing requests instead). ★ likely = first with a driver.
-  The map window no longer draws the order route (only A / B).
+  The map window no longer draws the order route (only A / B). 📍 picks on the form map (`OrderMap` `picking`/`onPick`;
+  styled on `.order-map-wrap` because MapContainer ignores className changes) or the map window; no longer opens it.
   Dashboard `/dispatch/dashboard` (`components/Dashboard.tsx`, lazy-loaded so recharts 2.13 stays out of the call center
   bundle; `isDashboardWindow()`): Admin + Supervisor land there after logging in on `/dispatch/` (`Login.tsx`); top menu
   `components/TopNav.tsx` on call center / dashboard / admin (from the call center it opens pages in named tabs).

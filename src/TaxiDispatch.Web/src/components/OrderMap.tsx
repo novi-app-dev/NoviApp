@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import L from "leaflet";
-import { MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from "react-leaflet";
+import { MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { useMapConfig } from "../api/hooks";
 import type { NearestUnit } from "../api/types";
 import type { LatLng } from "./DispatchMap";
@@ -11,16 +11,24 @@ interface Props {
   route: LatLng[] | null;             // pickup → destination line (from the estimate)
   cars: NearestUnit[];                // nearest free cars that meet the special requests, fastest first
   likely: NearestUnit | null;         // the car that would most likely be assigned
+  picking: boolean;                   // 📍 pressed: the next click sets the address
+  onPick: (p: LatLng) => void;
 }
 
 const CENTER: LatLng = [46.0569, 14.5058];
 
-/** Small map in the order form: pickup (A), destination (B), the route, and the nearest suitable free cars. */
-export function OrderMap({ pickup, destination, route, cars, likely }: Props) {
+/**
+ * Small map in the order form: pickup (A), destination (B), the route, and the nearest suitable free cars.
+ * While 📍 is pressed a click sets that address here (the map screen takes the click too).
+ */
+export function OrderMap({ pickup, destination, route, cars, likely, picking, onPick }: Props) {
   const tiles = useMapConfig();
   return (
+    // MapContainer ignores className changes after mount, so the picking look sits on a wrapper
+    <div className={`order-map-wrap${picking ? " picking" : ""}`}>
     <MapContainer center={pickup ?? CENTER} zoom={13} className="order-map" zoomControl={false} attributionControl={false}>
       {tiles.data && <TileLayer url={tiles.data.tileUrl} maxZoom={19} />}
+      <ClickPicker active={picking} onPick={onPick} />
       <Fit points={[pickup, destination, ...cars.map(c => [c.lat, c.lng] as LatLng)]} />
       {route && <Polyline positions={route} pathOptions={{ color: "#2563eb", weight: 5, opacity: .8 }} />}
       {pickup && cars.map(c => (
@@ -38,7 +46,13 @@ export function OrderMap({ pickup, destination, route, cars, likely }: Props) {
       {pickup && <Marker position={pickup} icon={flag("A")} zIndexOffset={800} />}
       {destination && <Marker position={destination} icon={flag("B")} zIndexOffset={800} />}
     </MapContainer>
+    </div>
   );
+}
+
+function ClickPicker({ active, onPick }: { active: boolean; onPick: (p: LatLng) => void }) {
+  useMapEvents({ click: e => { if (active) onPick([e.latlng.lat, e.latlng.lng]); } });
+  return null;
 }
 
 /** Keeps pickup, destination and the cars in view whenever one of them changes noticeably. */

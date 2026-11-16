@@ -18,6 +18,7 @@ interface Props {
   onDraft: (d: Draft | null) => void;
   onPickOnMap: (cb: (p: LatLng) => void) => void;
   picking: boolean;
+  onMapPick: (p: LatLng) => void;   // click on the form map while picking
   onSaved: (rideId: number) => void;
   onClose: () => void;
   /** Opens one of the caller's open rides instead (the call is about a ride already ordered). */
@@ -26,7 +27,7 @@ interface Props {
 
 type Caller = { state: "none" } | { state: "loading" } | { state: "unknown" } | { state: "known"; info: CallerInfo };
 
-export function OrderForm({ ride, onDraft, onPickOnMap, picking, onSaved, onClose, onOpenRide }: Props) {
+export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSaved, onClose, onOpenRide }: Props) {
   const toast = useToast();
   const qc = useQueryClient();
   const tariffs = useTariffs();
@@ -235,7 +236,7 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onSaved, onClos
       {/* route + the 3 nearest free cars that meet the ticked special requests; ★ = the car that would be assigned */}
       <section className="order-cars">
         <OrderMap pickup={pickupPoint} destination={destination.lat != null ? [destination.lat, destination.lng!] : null}
-          route={est?.shape ?? null} cars={showCars ? cars.data ?? [] : []} likely={showCars ? likely : null} />
+          route={est?.shape ?? null} picking={picking} onPick={onMapPick} cars={showCars ? cars.data ?? [] : []} likely={showCars ? likely : null} />
         {showCars && !pickupPoint && <p className="muted small">Enter the pickup to see the nearest free cars.</p>}
         {showCars && pickupPoint && cars.data && (cars.data.length === 0
           ? <p className="warn small">No free car {wantedNames.length ? `with ${wantedNames.join(", ")} ` : ""}right now.</p>

@@ -245,6 +245,8 @@ fieldset.owner legend { font-size: 12px; font-weight: 600; color: var(--muted); 
 
 /* order form map: route + nearest suitable free cars */
 .order-cars { margin: 0 0 12px; }
+.order-map-wrap.picking .order-map, .order-map-wrap.picking .leaflet-interactive { cursor: crosshair !important; }
+.order-map-wrap.picking .order-map { outline: 3px solid #2563eb; outline-offset: 1px; }
 .order-map { height: 230px; border-radius: 6px; border: 1px solid var(--border); z-index: 0; }
 .likely-list { list-style: none; padding: 0; margin: 6px 0 0; }
 .likely-list li { display: flex; gap: 8px; align-items: baseline; padding: 3px 6px; border-radius: 4px; font-size: 13px; }

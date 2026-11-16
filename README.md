@@ -144,7 +144,7 @@ center window. Each window reads the API itself, so the map also works alone (e.
   time), car on the way, with passenger, pre-booked. Refreshed every 5 s (push with SignalR comes with the phone system integration).
 - **New order** (button or **F2**): the phone number is looked up on leaving the field (client / company, VIP / blocked,
   company tariff, payment type, special requests and address filled in); pickup and destination with address search or
-  📍 then a click on the map window (opens it if it isn't open; Esc cancels); company type-ahead (external partners);
+  📍 then a click on the form's own map (or on the map window, if open; Esc cancels); company type-ahead (external partners);
   live km / minutes / price estimate; a small map with the route and the 3 nearest free cars that meet the ticked special
   requests (★ = the car that would be assigned: fastest with a driver). The map window shows only A / B for the order.
 - **Ride** (click a card, or a pin in the map window): details, Picked up / Complete / Edit / Unassign / No-show / Cancel, **nearest free

@@ -56,10 +56,10 @@ function CallCenter() {
   const openNew = useCallback(() => { setDrawer({ kind: "new" }); setPick(null); }, []);
   const close = useCallback(() => { setDrawer({ kind: "none" }); setDraft(null); setPick(null); }, []);
   const selectRide = useCallback((id: number) => { setDrawer({ kind: "ride", rideId: id }); setDraft(null); setPick(null); }, []);
-  const startPick = useCallback((cb: (p: LatLng) => void) => {
-    setPick(() => cb);
-    if (!mapLinked) openMapWindow();
-  }, [mapLinked]);
+  // a click on the order form's own map while picking (same as a click on the map screen)
+  const mapPick = useCallback((p: LatLng) => { pick?.(p); setPick(null); }, [pick]);
+  // 📍: the next click on the form map (or on the map screen, if open) sets the address
+  const startPick = useCallback((cb: (p: LatLng) => void) => setPick(() => cb), []);
 
   // tell the map window what to show
   const state: DispatchState = useMemo(() => ({
@@ -118,14 +118,14 @@ function CallCenter() {
       {drawer.kind !== "none" && (
         <Dialog label={drawer.kind === "new" ? "New order" : drawer.kind === "edit" ? "Edit ride" : "Ride details"}
           onBackdrop={drawer.kind === "ride" && !pick ? close : undefined} wide={drawer.kind !== "ride"}>
-          {pick && <p className="pick-banner">Click the address on the map screen · Esc to cancel</p>}
+          {pick && <p className="pick-banner">Click the address on the map{mapLinked ? " (here or on the map screen)" : ""} · Esc to cancel</p>}
           {drawer.kind === "new" && (
-            <OrderForm key="new" onDraft={setDraft} onPickOnMap={startPick} picking={!!pick} onSaved={selectRide} onClose={close}
+            <OrderForm key="new" onDraft={setDraft} onPickOnMap={startPick} picking={!!pick} onMapPick={mapPick} onSaved={selectRide} onClose={close}
               onOpenRide={selectRide} />
           )}
           {drawer.kind === "edit" && (selected
             ? <OrderForm key={`edit-${selected.id}`} ride={selected} onDraft={setDraft} onPickOnMap={startPick} onOpenRide={selectRide}
-                picking={!!pick} onSaved={selectRide} onClose={() => selectRide(selected.id)} />
+                picking={!!pick} onMapPick={mapPick} onSaved={selectRide} onClose={() => selectRide(selected.id)} />
             : <Gone onClose={close} />)}
           {drawer.kind === "ride" && (selected
             ? <RideDetails ride={selected} nearest={nearest} onEdit={() => setDrawer({ kind: "edit", rideId: selected.id })}
