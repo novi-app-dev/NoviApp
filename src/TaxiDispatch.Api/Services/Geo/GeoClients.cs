@@ -6,13 +6,27 @@ namespace TaxiDispatch.Api.Services.Geo;
 public record GeoPoint(double Lat, double Lng)
 {
     public string LngLat => string.Create(CultureInfo.InvariantCulture, $"{Lng:0.######},{Lat:0.######}");
+
+    /// <summary>Straight-line (great circle) distance in km.</summary>
+    public double DistanceKm(GeoPoint other)
+    {
+        const double r = 6371.0, rad = Math.PI / 180;
+        var dLat = (other.Lat - Lat) * rad;
+        var dLng = (other.Lng - Lng) * rad;
+        var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2)
+              + Math.Cos(Lat * rad) * Math.Cos(other.Lat * rad) * Math.Sin(dLng / 2) * Math.Sin(dLng / 2);
+        return 2 * r * Math.Asin(Math.Min(1, Math.Sqrt(a)));
+    }
 }
 
 /// <summary>An address found by Nominatim.</summary>
 public record GeoPlace(string DisplayName, double Lat, double Lng, string? Category, string? Type);
 
-/// <summary>Driving route from OSRM.</summary>
-public record GeoRoute(decimal DistanceKm, int DurationMin);
+/// <summary>Driving route from OSRM. Shape = the route line as [lat, lng] points (only when asked for).</summary>
+public record GeoRoute(decimal DistanceKm, int DurationMin, List<double[]>? Shape = null);
+
+/// <summary>Driving distance / time from one source to the destination of a table request.</summary>
+public record GeoLeg(decimal DistanceKm, int DurationMin);
 
 /// <summary>
 /// Self-hosted Nominatim (config "Nominatim:BaseUrl"). Empty base URL = geocoding off.
@@ -71,24 +85,59 @@ public class OsrmClient(HttpClient http, ILogger<OsrmClient> log)
 {
     public bool Enabled => http.BaseAddress is not null;
 
-    public async Task<GeoRoute?> RouteAsync(GeoPoint from, GeoPoint to, CancellationToken ct = default)
+    /// <param name="shape">true = also return the route line (overview=full, GeoJSON).</param>
+    public async Task<GeoRoute?> RouteAsync(GeoPoint from, GeoPoint to, bool shape = false, CancellationToken ct = default)
     {
         if (!Enabled) return null;
         try
         {
+            var overview = shape ? "full&geometries=geojson" : "false";
             var res = await http.GetFromJsonAsync<OsrmResponse>(
-                $"route/v1/driving/{from.LngLat};{to.LngLat}?overview=false", ct);
+                $"route/v1/driving/{from.LngLat};{to.LngLat}?overview={overview}", ct);
             var route = res?.Code == "Ok" ? res.Routes?.FirstOrDefault() : null;
             if (route is null)
             {
                 log.LogWarning("OSRM found no route {From} -> {To}: {Code}", from, to, res?.Code);
                 return null;
             }
-            return new GeoRoute(Math.Round((decimal)route.Distance / 1000m, 2), (int)Math.Ceiling(route.Duration / 60));
+            // GeoJSON is [lng, lat]; Leaflet wants [lat, lng]
+            var line = shape ? route.Geometry?.Coordinates?.Select(c => new[] { c[1], c[0] }).ToList() : null;
+            return new GeoRoute(Math.Round((decimal)route.Distance / 1000m, 2), (int)Math.Ceiling(route.Duration / 60), line);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
             log.LogWarning(ex, "OSRM route failed {From} -> {To}", from, to);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Driving distance and time from each source to one destination, in one OSRM table request.
+    /// One entry per source (null = unreachable); null when routing is off or fails.
+    /// </summary>
+    public async Task<List<GeoLeg?>?> TableAsync(IReadOnlyList<GeoPoint> sources, GeoPoint destination, CancellationToken ct = default)
+    {
+        if (!Enabled || sources.Count == 0) return null;
+        try
+        {
+            var coords = string.Join(';', sources.Select(s => s.LngLat).Append(destination.LngLat));
+            var sourceIndexes = string.Join(';', Enumerable.Range(0, sources.Count));
+            var res = await http.GetFromJsonAsync<OsrmTable>(
+                $"table/v1/driving/{coords}?sources={sourceIndexes}&destinations={sources.Count}&annotations=duration,distance", ct);
+            if (res is not { Code: "Ok", Durations: { } durations, Distances: { } distances }
+                || durations.Count != sources.Count || distances.Count != sources.Count)
+            {
+                log.LogWarning("OSRM table failed: {Code}", res?.Code);
+                return null;
+            }
+            return Enumerable.Range(0, sources.Count).Select(i =>
+                durations[i].FirstOrDefault() is { } duration && distances[i].FirstOrDefault() is { } distance
+                    ? new GeoLeg(Math.Round((decimal)distance / 1000m, 2), (int)Math.Ceiling(duration / 60))
+                    : null).ToList();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            log.LogWarning(ex, "OSRM table failed for {Count} sources", sources.Count);
             return null;
         }
     }
@@ -99,5 +148,13 @@ public class OsrmClient(HttpClient http, ILogger<OsrmClient> log)
 
     private record OsrmRoute(
         [property: JsonPropertyName("distance")] double Distance,
-        [property: JsonPropertyName("duration")] double Duration);
+        [property: JsonPropertyName("duration")] double Duration,
+        [property: JsonPropertyName("geometry")] OsrmGeometry? Geometry);
+
+    private record OsrmGeometry([property: JsonPropertyName("coordinates")] List<double[]>? Coordinates);
+
+    private record OsrmTable(
+        [property: JsonPropertyName("code")] string? Code,
+        [property: JsonPropertyName("durations")] List<List<double?>>? Durations,
+        [property: JsonPropertyName("distances")] List<List<double?>>? Distances);
 }

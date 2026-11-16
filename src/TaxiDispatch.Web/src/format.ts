@@ -1,0 +1,41 @@
+import type { Ride, RideStatus, UnitStatusName } from "./api/types";
+
+export const time = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleTimeString("sl-SI", { hour: "2-digit", minute: "2-digit" }) : "–";
+
+export const dateTime = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleString("sl-SI", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
+
+export const money = (v: number | null | undefined) => (v == null ? "–" : v.toLocaleString("sl-SI", { style: "currency", currency: "EUR" }));
+
+export const priceRange = (min: number | null, max: number | null) =>
+  min == null ? null : min === max ? money(min) : `${money(min)} – ${money(max)}`;
+
+/** Whole minutes since an ISO time. */
+export const minutesSince = (iso: string, now: number) => Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
+
+export const RIDE_STATUS_LABEL: Record<RideStatus, string> = {
+  Ordered: "Ordered", Assigned: "Assigned", PickedUp: "Picked up", Completed: "Completed", Cancelled: "Cancelled", NoShow: "No-show",
+};
+
+export const UNIT_STATUSES: [UnitStatusName, string][] = [
+  ["free", "Free"], ["assigning", "Assigning"], ["to_customer", "To customer"],
+  ["with_customer", "With customer"], ["offline", "Offline"], ["unknown", "Unknown"],
+];
+
+/** Who the ride is for, as one line. */
+export const rideWho = (r: Ride) =>
+  [r.passengerName ?? r.client, r.company].filter(Boolean).join(" · ") || r.passengerPhone || "Unknown passenger";
+
+/** Pre-booked = pickup more than 15 minutes after the order. */
+export const isPrebooked = (r: Ride) =>
+  r.pickupAt != null && new Date(r.pickupAt).getTime() - new Date(r.createdAt).getTime() > 15 * 60000;
+
+/** datetime-local input value (local time) ⇄ ISO string. */
+export const toLocalInput = (iso: string | null) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+};
+export const fromLocalInput = (value: string) => (value ? new Date(value).toISOString() : null);

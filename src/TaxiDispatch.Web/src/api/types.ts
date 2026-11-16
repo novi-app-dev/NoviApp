@@ -1,0 +1,210 @@
+// Shapes of the API's JSON (camelCase, enums as their C# names).
+
+export type RideStatus = "Ordered" | "Assigned" | "PickedUp" | "Completed" | "Cancelled" | "NoShow";
+export type RideSource = "Phone" | "App" | "Web";
+
+export interface Category {
+  id: number;
+  typeId: number;
+  type: string;
+  name: string;
+  description: string | null;
+}
+
+export interface Ride {
+  id: number;
+  status: RideStatus;
+  source: RideSource;
+  callId: number | null;
+  phoneNumberId: number | null;
+  clientId: number | null;
+  client: string | null;
+  companyId: number | null;
+  company: string | null;
+  passengerName: string | null;
+  passengerPhone: string | null;
+  passengers: number;
+  pickupAddress: string;
+  pickupLat: number | null;
+  pickupLng: number | null;
+  destinationAddress: string | null;
+  destinationLat: number | null;
+  destinationLng: number | null;
+  pickupAt: string | null;
+  routeDistanceKm: number | null;
+  routeDurationMin: number | null;
+  tariffId: number;
+  tariff: string;
+  paymentTypeId: number | null;
+  paymentType: string | null;
+  discountPercent: number | null;
+  signatureRequired: boolean;
+  estimatedPriceMin: number | null;
+  estimatedPriceMax: number | null;
+  finalPrice: number | null;
+  finalDistanceKm: number | null;
+  waitMinutes: number | null;
+  driverId: number | null;
+  driver: string | null;
+  driverNumber: string | null;
+  vehicleId: number | null;
+  vehicle: string | null;
+  assignedAt: string | null;
+  pickedUpAt: string | null;
+  completedAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  note: string | null;
+  specialRequests: Category[];
+  createdById: number;
+  createdAt: string;
+}
+
+export interface RideRequest {
+  callId?: number | null;
+  source: RideSource;
+  clientId: number | null;
+  companyId: number | null;
+  passengerName: string | null;
+  passengerPhone: string | null;
+  passengers: number;
+  pickupAddress: string;
+  pickupLat: number | null;
+  pickupLng: number | null;
+  destinationAddress: string | null;
+  destinationLat: number | null;
+  destinationLng: number | null;
+  pickupAt: string | null;
+  tariffId: number | null;
+  paymentTypeId: number | null;
+  categoryIds: number[] | null;
+  note: string | null;
+}
+
+export type UnitStatusName = "offline" | "free" | "assigning" | "to_customer" | "with_customer" | "unknown";
+
+export interface UnitVehicle {
+  id: number;
+  vehicleNumber: string;
+  registration: string;
+  make: string;
+  model: string;
+  color: string | null;
+}
+
+export interface UnitDriver {
+  id: number;
+  name: string;
+  driverNumber: string | null;
+  phone: string | null;
+}
+
+export interface Unit {
+  feedId: number;
+  title: string;
+  lat: number;
+  lng: number;
+  heading: number;
+  status: number;
+  statusName: UnitStatusName;
+  vehicle: UnitVehicle | null;
+  drivers: UnitDriver[];
+  ride: { id: number; status: RideStatus; pickupAddress: string; destinationAddress: string | null; passengerName: string | null } | null;
+}
+
+export interface UnitsResponse {
+  feedOk: boolean;
+  fetchedAt: string | null;
+  failingSince: string | null;
+  units: Unit[];
+}
+
+export interface NearestUnit {
+  feedId: number;
+  title: string;
+  lat: number;
+  lng: number;
+  heading: number;
+  vehicle: UnitVehicle;
+  driver: UnitDriver | null;
+  distanceKm: number;
+  etaMin: number | null;
+  byRoad: boolean;
+  missingSpecialRequests: Category[];
+}
+
+export interface AssignResult {
+  missingSpecialRequests: Category[];
+}
+
+export interface Estimate {
+  tariffId: number;
+  tariff: string;
+  discountPercent: number | null;
+  distanceKm: number | null;
+  durationMin: number | null;
+  priceMin: number | null;
+  priceMax: number | null;
+  shape: [number, number][] | null;
+}
+
+export interface GeoPlace {
+  displayName: string;
+  lat: number;
+  lng: number;
+  category: string | null;
+  type: string | null;
+}
+
+export interface GeoRoute {
+  distanceKm: number;
+  durationMin: number;
+  shape: [number, number][] | null;
+}
+
+export interface CallerInfo {
+  phoneNumberId: number;
+  phone: string;
+  label: string | null;
+  callCount: number;
+  successCount: number;
+  lastCallAt: string | null;
+  client: { id: number; name: string; address: string | null; notes: string | null; isVip: boolean; isBlocked: boolean } | null;
+  company: {
+    id: number; name: string; shortName: string | null; address: string | null; notes: string | null;
+    signatureRequired: boolean; delayedPayment: boolean;
+    defaultPaymentTypeId: number | null; defaultTariffId: number | null; discountPercent: number | null;
+  } | null;
+  specialRequests: Category[];
+  isKnown: boolean;
+}
+
+export interface Tariff {
+  id: number;
+  name: string;
+  isDefault: boolean;
+}
+
+export interface PaymentType {
+  id: number;
+  code: string;
+  name: string;
+  callCenter: boolean;
+}
+
+export interface Driver {
+  id: number;
+  name: string;
+  surname: string;
+  driverNumber: string | null;
+  phone: string;
+  blocked: boolean;
+  active: boolean;
+  defaultVehicleId: number | null;
+  defaultVehicle: string | null;
+}
+
+export interface Paged<T> {
+  items: T[];
+  total: number;
+}

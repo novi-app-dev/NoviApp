@@ -7,6 +7,7 @@ using TaxiDispatch.Api.Entities;
 using TaxiDispatch.Api.Infrastructure;
 using TaxiDispatch.Api.Services;
 using TaxiDispatch.Api.Services.Geo;
+using TaxiDispatch.Api.Services.Units;
 
 namespace TaxiDispatch.Api.Controllers;
 
@@ -15,9 +16,13 @@ namespace TaxiDispatch.Api.Controllers;
 /// Addresses are geocoded with Nominatim, the route and price estimate come from OSRM + the tariff.
 /// Rides are never deleted; finished ones move to the history database after RideArchive:AfterDays.
 /// </summary>
-public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmClient osrm, PhoneNormalizer phones)
+public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmClient osrm, PhoneNormalizer phones,
+    UnitTracker tracker)
     : ApiControllerBase(db)
 {
+    /// <summary>Free cars ranked first by straight line; only this many are asked from OSRM.</summary>
+    private const int NearestCandidates = 15;
+
     [HttpGet]
     public async Task<PagedResult<RideDto>> GetAll(RideStatus? status, DateTime? from, DateTime? to, int? driverId,
         int? companyId, int? clientId, int? phoneNumberId, int page = 1, int pageSize = 50)
@@ -135,14 +140,75 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         r.AssignedAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();
 
-        // special requests not met: driver categories the driver lacks, vehicle categories the vehicle lacks
-        var missing = await Db.RideCategories.Where(rc => rc.RideId == id)
-            .Where(rc => rc.Category.TypeId == CategoryType.Driver
-                ? !Db.DriverCategories.Any(dc => dc.DriverId == req.DriverId && dc.CategoryId == rc.CategoryId)
-                : !Db.VehicleCategories.Any(vc => vc.VehicleId == vehicleId && vc.CategoryId == rc.CategoryId))
-            .Select(rc => rc.Category).OrderBy(c => c.TypeId).ThenBy(c => c.Name)
-            .Select(CategoryDto.Projection).ToListAsync();
-        return new AssignResult(missing);
+        var missing = await MissingSpecialRequestsAsync(id, [(req.DriverId, vehicleId)]);
+        return new AssignResult(missing[(req.DriverId, vehicleId)]);
+    }
+
+    /// <summary>
+    /// Free cars nearest to the pickup of an ordered / assigned ride, by driving time (OSRM; straight line when routing is down).
+    /// Only cars with an active, unblocked vehicle and no assigned / picked-up ride. Driver = the vehicle's active, unblocked
+    /// default driver; null when it has none (the car is shown but can't be assigned with one click).
+    /// </summary>
+    [HttpGet("{id:long}/nearest-units")]
+    public async Task<ActionResult<List<NearestUnitDto>>> NearestUnits(long id, int limit = 5, CancellationToken ct = default)
+    {
+        limit = Math.Clamp(limit, 1, 20);
+        var r = await Db.Rides.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (r is null) return NotFound();
+        if (r.Status is not (RideStatus.Ordered or RideStatus.Assigned)) return WrongState(r, "assigned");
+        if (r is not { PickupLat: { } plat, PickupLng: { } plng })
+            return Problem(statusCode: 400, title: "The ride has no pickup coordinates");
+        var pickup = new GeoPoint((double)plat, (double)plng);
+
+        var free = tracker.Current.Units.Where(u => UnitStatuses.FromFeed(u.Status) == UnitStatus.Free).ToList();
+        var candidates = (await UnitMatcher.MatchAsync(Db, free, ct))
+            .Where(m => m is { Vehicle: not null, VehicleBlocked: false, Ride: null })
+            .Select(m => (Match: m, Point: new GeoPoint(m.Unit.Lat, m.Unit.Lng)))
+            .OrderBy(c => c.Point.DistanceKm(pickup))
+            .Take(NearestCandidates)
+            .ToList();
+
+        var legs = await osrm.TableAsync(candidates.Select(c => c.Point).ToList(), pickup, ct);
+        var ranked = candidates.Select((c, i) =>
+            {
+                var leg = legs?[i];
+                var driver = c.Match.Drivers.FirstOrDefault(d => !d.Blocked)?.Driver;
+                return (c.Match, Driver: driver, Leg: leg,
+                    Km: leg?.DistanceKm ?? Math.Round((decimal)c.Point.DistanceKm(pickup), 2));
+            })
+            // by road first (fastest first), then cars OSRM couldn't route, by straight line
+            .OrderBy(x => x.Leg is null).ThenBy(x => x.Leg?.DurationMin).ThenBy(x => x.Km)
+            .Take(limit)
+            .ToList();
+
+        var missing = await MissingSpecialRequestsAsync(id,
+            ranked.Select(x => (x.Driver?.Id, (int?)x.Match.Vehicle!.Id)).ToList(), ct);
+        return ranked.Select(x => new NearestUnitDto(
+            x.Match.Unit.FeedId, x.Match.Unit.Title, x.Match.Unit.Lat, x.Match.Unit.Lng, x.Match.Unit.Heading,
+            x.Match.Vehicle!, x.Driver, x.Km, x.Leg?.DurationMin, x.Leg is not null,
+            missing[(x.Driver?.Id, x.Match.Vehicle!.Id)])).ToList();
+    }
+
+    /// <summary>
+    /// Route and price estimate for the order form, before the ride is saved. Tariff and discount are chosen the same way
+    /// as when the ride is created: tariffId, else the company's default tariff, else the default tariff.
+    /// Without routing, km / minutes / price are null.
+    /// </summary>
+    [HttpPost("estimate")]
+    public async Task<ActionResult<EstimateResult>> Estimate(EstimateRequest req, CancellationToken ct)
+    {
+        var companyId = req.CompanyId ?? (req.ClientId is null ? null
+            : await Db.Clients.Where(c => c.Id == req.ClientId).Select(c => c.CompanyId).FirstOrDefaultAsync(ct));
+        var company = companyId is null ? null : await Db.Companies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == companyId, ct);
+        if (companyId is not null && company is null) return Problem(statusCode: 400, title: "Company not found");
+        var tariff = await TariffAsync(req.TariffId, company?.DefaultTariffId);
+        if (tariff is null) return Problem(statusCode: 400, title: "No tariff: send tariffId or set a default tariff");
+
+        var route = await osrm.RouteAsync(new GeoPoint((double)req.PickupLat!.Value, (double)req.PickupLng!.Value),
+            new GeoPoint((double)req.DestinationLat!.Value, (double)req.DestinationLng!.Value), shape: true, ct);
+        var price = route is null ? null : PriceCalculator.Estimate(tariff, route.DistanceKm, company?.DiscountPercent);
+        return new EstimateResult(tariff.Id, tariff.Name, company?.DiscountPercent,
+            route?.DistanceKm, route?.DurationMin, price?.Min, price?.Max, route?.Shape);
     }
 
     [HttpPost("{id:long}/pickup")]
@@ -282,9 +348,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
             r.DiscountPercent = company?.DiscountPercent;
             r.SignatureRequired = company?.SignatureRequired ?? false;
         }
-        var tariffId = req.TariffId ?? (companyChanged ? company?.DefaultTariffId : r.TariffId)
-            ?? await Db.Tariffs.Where(t => t.IsDefault).Select(t => (int?)t.Id).FirstOrDefaultAsync();
-        var tariff = tariffId is null ? null : await Db.Tariffs.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tariffId);
+        var tariff = await TariffAsync(req.TariffId, companyChanged ? company?.DefaultTariffId : r.TariffId);
         if (tariff is null) return Problem(statusCode: 400, title: "No tariff: send tariffId or set a default tariff");
         r.TariffId = tariff.Id;
 
@@ -367,6 +431,45 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         return null;
     }
 
+    /// <summary>The requested tariff, else the fallback (company default / ride's current), else the default tariff.</summary>
+    private async Task<Tariff?> TariffAsync(int? requested, int? fallback)
+    {
+        var id = requested ?? fallback
+            ?? await Db.Tariffs.Where(t => t.IsDefault).Select(t => (int?)t.Id).FirstOrDefaultAsync();
+        return id is null ? null : await Db.Tariffs.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id);
+    }
+
+    /// <summary>
+    /// Special requests of the ride that a driver / vehicle pair doesn't meet: driver categories the driver lacks,
+    /// vehicle categories the vehicle lacks. One entry per distinct pair.
+    /// </summary>
+    private async Task<Dictionary<(int? DriverId, int? VehicleId), List<CategoryDto>>> MissingSpecialRequestsAsync(
+        long rideId, IReadOnlyCollection<(int? DriverId, int? VehicleId)> pairs, CancellationToken ct = default)
+    {
+        var result = pairs.Distinct().ToDictionary(p => p, _ => new List<CategoryDto>());
+        var wanted = await Db.RideCategories.Where(rc => rc.RideId == rideId).Select(rc => rc.Category)
+            .OrderBy(c => c.TypeId).ThenBy(c => c.Name).Select(CategoryDto.Projection).ToListAsync(ct);
+        if (wanted.Count == 0) return result;
+
+        var categoryIds = wanted.Select(c => c.Id).ToList();
+        var driverIds = result.Keys.Select(p => p.DriverId).OfType<int>().Distinct().ToList();
+        var vehicleIds = result.Keys.Select(p => p.VehicleId).OfType<int>().Distinct().ToList();
+        var driverHas = (await Db.DriverCategories
+                .Where(dc => driverIds.Contains(dc.DriverId) && categoryIds.Contains(dc.CategoryId))
+                .Select(dc => new { dc.DriverId, dc.CategoryId }).ToListAsync(ct))
+            .Select(x => (x.DriverId, x.CategoryId)).ToHashSet();
+        var vehicleHas = (await Db.VehicleCategories
+                .Where(vc => vehicleIds.Contains(vc.VehicleId) && categoryIds.Contains(vc.CategoryId))
+                .Select(vc => new { vc.VehicleId, vc.CategoryId }).ToListAsync(ct))
+            .Select(x => (x.VehicleId, x.CategoryId)).ToHashSet();
+
+        foreach (var pair in result.Keys)
+            result[pair] = wanted.Where(c => c.TypeId == CategoryType.Driver
+                ? !(pair.DriverId is int d && driverHas.Contains((d, c.Id)))
+                : !(pair.VehicleId is int v && vehicleHas.Contains((v, c.Id)))).ToList();
+        return result;
+    }
+
     private ObjectResult WrongState(Ride r, string action) =>
         Problem(statusCode: StatusCodes.Status409Conflict,
             title: $"A ride with status {SnakeCaseEnumConverter<RideStatus>.ToDb(r.Status)} can't be {action}");
@@ -441,6 +544,26 @@ public record AssignRequest(int? DriverId, int? VehicleId);
 
 /// <param name="MissingSpecialRequests">Ride categories the assigned driver / vehicle don't have (a warning).</param>
 public record AssignResult(List<CategoryDto> MissingSpecialRequests);
+
+/// <param name="DistanceKm">Driving km to the pickup (straight line when ByRoad = false).</param>
+/// <param name="EtaMin">Driving minutes to the pickup; null when routing is down or found no route.</param>
+public record NearestUnitDto(int FeedId, string Title, double Lat, double Lng, short Heading,
+    UnitVehicle Vehicle, UnitDriver? Driver, decimal DistanceKm, int? EtaMin, bool ByRoad,
+    List<CategoryDto> MissingSpecialRequests);
+
+/// <param name="CompanyId">Company ordering; else the client's company. Gives the default tariff and discount.</param>
+public record EstimateRequest(
+    [Required, Range(-90, 90)] decimal? PickupLat,
+    [Required, Range(-180, 180)] decimal? PickupLng,
+    [Required, Range(-90, 90)] decimal? DestinationLat,
+    [Required, Range(-180, 180)] decimal? DestinationLng,
+    int? TariffId,
+    int? CompanyId,
+    int? ClientId);
+
+/// <param name="Shape">Route line as [lat, lng] points for the map.</param>
+public record EstimateResult(int TariffId, string Tariff, decimal? DiscountPercent,
+    decimal? DistanceKm, int? DurationMin, decimal? PriceMin, decimal? PriceMax, List<double[]>? Shape);
 
 public record CompleteRideRequest(
     [Range(0, 10000)] decimal? FinalDistanceKm,

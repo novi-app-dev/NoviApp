@@ -1,0 +1,73 @@
+// Fetch wrapper: JWT from sessionStorage (same key as /map), ProblemDetails → ApiError, 401 → back to login.
+
+const TOKEN_KEY = "taxi.token";
+
+function readToken(): string | null {
+  try { return sessionStorage.getItem(TOKEN_KEY); } catch { return null; }
+}
+
+let token = readToken();
+const listeners = new Set<() => void>();
+
+export const auth = {
+  get token() { return token; },
+  set(value: string | null) {
+    token = value;
+    try { value ? sessionStorage.setItem(TOKEN_KEY, value) : sessionStorage.removeItem(TOKEN_KEY); } catch { /* private mode */ }
+    listeners.forEach(l => l());
+  },
+  subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
+  /** Username and roles from the token payload (display only; the API checks them). */
+  user(): { name: string; roles: string[] } | null {
+    if (!token) return null;
+    try {
+      const p = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+      const roles = p.role == null ? [] : Array.isArray(p.role) ? p.role : [p.role];
+      return { name: p.username ?? p.unique_name ?? p.sub ?? "?", roles };
+    } catch { return null; }
+  },
+};
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+export async function api<T>(path: string, init?: { method?: string; body?: unknown; anonymous?: boolean }): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (init?.body !== undefined) headers["Content-Type"] = "application/json";
+  if (token && !init?.anonymous) headers.Authorization = "Bearer " + token;
+
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: init?.method ?? "GET",
+      headers,
+      body: init?.body === undefined ? undefined : JSON.stringify(init.body),
+    });
+  } catch {
+    throw new ApiError(0, "API not reachable");
+  }
+
+  if (res.status === 401 && !init?.anonymous) {
+    auth.set(null);
+    throw new ApiError(401, "Logged out");
+  }
+  if (!res.ok) throw new ApiError(res.status, await problemText(res));
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+/** ProblemDetails title, plus validation messages when there are any. */
+async function problemText(res: Response): Promise<string> {
+  try {
+    const p = await res.json();
+    const errors = p.errors ? Object.values(p.errors as Record<string, string[]>).flat() : [];
+    return [p.title, ...errors].filter(Boolean).join(" – ") || `Error ${res.status}`;
+  } catch {
+    return `Error ${res.status}`;
+  }
+}
+
+export const q = (params: Record<string, string | number | boolean | null | undefined>) =>
+  new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== "").map(([k, v]) => [k, String(v)])).toString();

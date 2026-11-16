@@ -51,7 +51,12 @@ token() { sed -n 's/.*"token":"\([^"]*\)".*/\1/p' <<<"$BODY"; }
 field() { grep -o "\"$1\":[^,}]*" <<<"$BODY" | head -1 | cut -d: -f2- | tr -d '"'; } # first value of a JSON field
 
 echo "Waiting for $BASE ..."
-curl -s -o /dev/null --retry 60 --retry-all-errors --retry-delay 1 "$BASE/roles" || { echo "API not reachable"; exit 1; }
+# a loop rather than curl --retry: right after `docker compose up` curl sometimes gave up at once
+for i in $(seq 1 120); do
+  [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/roles")" = 401 ] && break
+  [ "$i" = 120 ] && { echo "API not reachable"; exit 1; }
+  sleep 1
+done
 # map services (first import can take long; later starts are quick)
 OSRM_URL="${OSRM_URL:-http://127.0.0.1:5000}"; NOMINATIM_URL="${NOMINATIM_URL:-http://127.0.0.1:8081}"
 echo "Waiting for OSRM ($OSRM_URL) and Nominatim ($NOMINATIM_URL) ..."
@@ -206,6 +211,9 @@ echo "Geo (Nominatim + OSRM)"
 call GET '/geo/search?q=Pre%C5%A1ernov%20trg%2C%20Ljubljana' '' "$MAJA";  check "address search finds Ljubljana" 200 'Ljubljana'
 call GET '/geo/route?fromLat=46.0514&fromLng=14.5060&toLat=46.2237&toLng=14.4576' '' "$MAJA"
 check_re "route centre -> airport is 20-35 km" 200 '"distanceKm":(2[0-9]|3[0-5])(\.|,|})'
+check "route without shape= has no line" 200 '"shape":null'
+call GET '/geo/route?fromLat=46.0514&fromLng=14.5060&toLat=46.2237&toLng=14.4576&shape=true' '' "$MAJA"
+check_re "route line as [lat,lng] points" 200 '"shape":\[\[46\.[0-9]+,14\.[0-9]+\],'
 
 echo "Rides"
 AIRPORT='"destinationAddress":"Letališče Jožeta Pučnika Ljubljana","destinationLat":46.2237,"destinationLng":14.4576'
@@ -217,8 +225,17 @@ check "company discount and signature" 201 '"discountPercent":10'
 check "company special requests" 201 '"name":"Speaks German"'
 check_re "pickup geocoded" 201 '"pickupLat":46\.05'
 check_re "route distance from OSRM" 201 '"routeDistanceKm":(2[0-9]|3[0-5])\.'
-RIDE_A=$(field id); KM=$(field routeDistanceKm)
-check_near "estimate = (2.5 + km * 1.2) - 10%" "$(field estimatedPriceMin)" "$(awk -v k="$KM" 'BEGIN { print (2.5 + k * 1.2) * 0.9 }')"
+RIDE_A=$(field id); KM=$(field routeDistanceKm); COMPANY=$(field companyId); PRICE_A=$(field estimatedPriceMin)
+check_near "estimate = (2.5 + km * 1.2) - 10%" "$PRICE_A" "$(awk -v k="$KM" 'BEGIN { print (2.5 + k * 1.2) * 0.9 }')"
+ESTIMATE='"pickupLat":46.0514,"pickupLng":14.5060,"destinationLat":46.2237,"destinationLng":14.4576'
+call POST /rides/estimate "{$ESTIMATE,\"companyId\":$COMPANY}" "$MAJA"
+check "order form estimate: company discount" 200 '"discountPercent":10'
+check_re "order form estimate has the route line" 200 '"shape":\[\['
+check_near "order form estimate = saved ride's estimate" "$(field priceMin)" "$PRICE_A"
+call POST /rides/estimate "{$ESTIMATE,\"tariffId\":2}" "$MAJA";  check "estimate with Night tariff" 200 '"tariff":"Night"'
+call POST /rides/estimate "{$ESTIMATE,\"companyId\":999}" "$MAJA";  check "estimate for unknown company -> 400" 400
+call POST /rides/estimate '{"pickupLat":46.05,"pickupLng":14.5}' "$MAJA";  check "estimate without destination -> 400" 400
+call GET /rides/999999/nearest-units '' "$MAJA";  check "nearest cars for unknown ride -> 404" 404
 call POST /rides '{"pickupAddress":"Xyzzy neobstojeca ulica 999, Nikjer"}' "$MAJA";  check "unknown address -> 400" 400
 call POST /rides "{\"pickupAddress\":\"Prešernov trg\",\"pickupLat\":46.0514,\"pickupLng\":14.5060,$AIRPORT,\"tariffId\":2}" "$MAJA"
 check "manual ride with Night tariff" 201 '"tariff":"Night"'
@@ -273,9 +290,33 @@ if [[ "$BODY" == *'"feedOk":true'*'"feedId":'* ]]; then
   call GET /units '' "$MAJA"
   check_re "unit $TITLE matched to the vehicle" 200 "\"feedId\":$FEED_ID,[^}]*\"vehicle\":\\{\"id\":[0-9]+"
   call GET "/units/$FEED_ID/track" '' "$MAJA";  check "track of the last hour saved" 200 '"lat":'
+
+  echo "Nearest free cars (docker-compose demo cars: D1, D2, D6 free, D3 assigning)"
+  call POST /vehicles '{"registration":"E2E D1","vehicleNumber":"D1","make":"Skoda","model":"Octavia","seats":4}' "$ADMIN"
+  check "vehicle for demo car D1" 201;  D1_VEHICLE=$(field id)
+  call POST /vehicles '{"registration":"E2E D3","vehicleNumber":"D3","make":"Skoda","model":"Octavia","seats":4}' "$ADMIN"
+  check "vehicle for demo car D3" 201
+  call POST /drivers "{\"name\":\"Demo\",\"surname\":\"Ena\",\"phone\":\"040 111 001\",\"defaultVehicleId\":$D1_VEHICLE}" "$ADMIN"
+  check "driver of D1" 201;  D1_DRIVER=$(field id)
+  call POST /rides '{"pickupAddress":"Prešernov trg","pickupLat":46.0514,"pickupLng":14.5060}' "$MAJA";  RIDE_N=$(field id)
+  call GET /rides/$RIDE_N/nearest-units '' "$MAJA"
+  check_re "free car D1 offered with its driver" 200 "\"title\":\"D1\",[^]]*\"driver\":\\{\"id\":$D1_DRIVER"
+  check_re "ranked by driving time (OSRM)" 200 '"etaMin":[0-9]+,"byRoad":true'
+  check_absent "car that isn't free (D3) not offered" '"title":"D3"'
+  check_absent "free car without a vehicle (D2) not offered" '"title":"D2"'
+  call POST /rides/$RIDE_N/assign "{\"driverId\":$D1_DRIVER}" "$MAJA";  check "assign D1's driver (default vehicle)" 200
+  call GET /rides/$RIDE_N/nearest-units '' "$MAJA";  check_absent "busy car (D1) no longer offered" '"title":"D1"'
+  call POST /rides/$RIDE_N/cancel '{}' "$MAJA";       check "cancel the ride" 204
+  call GET /rides/$RIDE_N/nearest-units '' "$MAJA";  check "nearest cars for a cancelled ride -> 409" 409
 else
   echo "  skip feed checks: the position feed is not reachable"
 fi
+
+echo "Dispatcher app"
+page() { CODE=$(curl -s -o /tmp/e2e_body -w '%{http_code}' "${BASE%/api}$1"); BODY=$(cat /tmp/e2e_body); }
+page /dispatch/;            check "dispatcher app at /dispatch/ without login" 200 '<div id="root">'
+page /dispatch/rides/42;    check "deep link serves the app" 200 '<div id="root">'
+page /dispatch;             check "/dispatch without slash serves the app" 200 '<div id="root">'
 
 echo "Passwords and disabling"
 call POST /auth/change-password '{"currentPassword":"wrong-password","newPassword":"new-e2e-pw"}' "$MAJA"

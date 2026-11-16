@@ -69,12 +69,12 @@ public class UnitFeedClient(HttpClient http, ILogger<UnitFeedClient> log)
 
 /// <summary>
 /// Development only (Units:DemoUnits = count, 0 = off): simulated cars added to the real feed so every status can be seen
-/// on the map. Titles "D1", "D2", …, feed ids from 900001, statuses cycling 1, 2, 3, -1 (offline); each drives a circle
+/// on the map. Titles "D1", "D2", …, feed ids from 900001, statuses cycling 0 (free), 0, 1, 2, 3, 0, -1 (offline); each drives a circle
 /// of about 1 km around a point in Ljubljana, one lap in 10 minutes.
 /// </summary>
 public static class DemoUnits
 {
-    private static readonly int[] Statuses = [1, 2, 3, 1, 2, 3, -1];
+    private static readonly int[] Statuses = [0, 0, 1, 2, 3, 0, -1];
 
     public static IEnumerable<UnitMarker> Generate(int count, DateTime now)
     {

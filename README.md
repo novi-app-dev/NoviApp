@@ -2,7 +2,8 @@
 
 ASP.NET Core Web API (.NET 10) + EF Core Code First (PostgreSQL) for the taxi call center:
 phone number directory, clients, companies, tariffs, payment types, drivers, vehicles, the call log and rides
-(with self-hosted OSRM routing and Nominatim geocoding, and a separate history database for old rides) and a live map of the cars.
+(with self-hosted OSRM routing and Nominatim geocoding, and a separate history database for old rides), a live map of the cars
+and the dispatcher screen (React, `src/TaxiDispatch.Web`, served at **/dispatch**).
 
 ## Run in Docker (PostgreSQL + API + maps)
 Once, before the first start (map data lives in external volumes so `docker compose down -v` keeps it):
@@ -106,10 +107,36 @@ Calls older than one month are deleted by `CallRetentionService` (at startup and
 - Status order is enforced (wrong step → **409**); two dispatchers changing one ride at once → the second gets **409**.
 - `GET /api/rides/open` is the dispatcher board (pre-booked rides by `pickupAt`). `PUT /api/rides/{id}` changes an
   ordered/assigned ride (re-geocodes and re-estimates). Rides are never deleted.
-- Address helpers for the front end: `GET /api/geo/search?q=`, `/api/geo/reverse?lat=&lng=`, `/api/geo/route?...`.
+- Address helpers for the front end: `GET /api/geo/search?q=`, `/api/geo/reverse?lat=&lng=`, `/api/geo/route?...`
+  (`&shape=true` adds the route line as `[lat, lng]` points).
+- `POST /api/rides/estimate {"pickupLat":..,"pickupLng":..,"destinationLat":..,"destinationLng":..,"companyId":..}`:
+  km, minutes, price range and route line for the order form, before saving; tariff and discount chosen as on create.
+- `GET /api/rides/{id}/nearest-units?limit=5`: free cars (feed status 0) with an active, unblocked vehicle and no open ride,
+  nearest first by driving time (OSRM table for the 15 nearest by straight line; straight-line km when OSRM is down,
+  `byRoad: false`). Each has the vehicle's default driver (null = can't be assigned in one click) and `missingSpecialRequests`.
 - **History:** finished rides older than `RideArchive:AfterDays` (90) move nightly to the `taxi_history` database
   (`ride_history`, partitioned by month, ids plus names such as driver, vehicle, company). `GET /api/rides/history?from=&to=`
   (Supervisor, max one year), `POST /api/rides/archive-now?afterDays=` (Admin).
+
+## Dispatcher screen
+Open **http://localhost:8080/dispatch** and log in with a staff user.
+- **Board** (left): open rides in three groups: waiting for a car (minutes waiting, red after 5; pre-booked show their
+  time), car on the way, with passenger. Refreshed every 5 s (push with SignalR comes with the phone system integration).
+- **Map** (middle): live cars as on /map, open ride pickups as numbered pins; the selected ride shows its route and
+  dashed lines to the nearest free cars.
+- **New order** (button or **F2**): the phone number is looked up on leaving the field (client / company, VIP / blocked,
+  company tariff, payment type, special requests and address filled in); pickup and destination with address search or
+  📍 to click on the map; live km / minutes / price estimate.
+- **Ride** (click a card or pin): details, Picked up / Complete / Edit / Unassign / No-show / Cancel, **nearest free
+  cars** with one-click Assign (warns about missing special requests), and assigning any driver by name.
+
+Source: `src/TaxiDispatch.Web` (Vite + React + TypeScript, react-leaflet, TanStack Query). The Dockerfile builds it into
+the API's `wwwroot/dispatch`. Development with hot reload against the API in Docker:
+```bash
+cd src/TaxiDispatch.Web && npm install && npm run dev
+```
+then open http://localhost:5173/dispatch/ (`/api` is proxied to http://localhost:8080; set `API_URL` for another API).
+Without Docker, `npm run build` writes the files into `src/TaxiDispatch.Api/wwwroot/dispatch` for `dotnet run`.
 
 ## Car map (live positions)
 Open **http://localhost:8080/map** and log in with a staff user. The page shows every car from the fleet system's
@@ -136,7 +163,7 @@ status when unticked (offline is hidden by default). The search box finds a car 
 - Tiles: `Map:TileUrl` (default the public OpenStreetMap servers, fine for a few dispatchers under their usage policy;
   point it at a self-hosted tile server for heavier use) and `Map:Attribution`.
 - Demo (dev only): `Units:DemoUnits` = number of simulated cars D1, D2, … driving circles around Ljubljana with status
-  assigning / to customer / with customer / offline, added to the real feed. docker-compose sets 7; 0 or missing = off.
+  free (D1, D2, D6) / assigning / to customer / with customer / offline, added to the real feed (only while it is up). docker-compose sets 7; 0 or missing = off.
 - The feed URL needs no login: anyone who knows it can see the cars. Worth raising with the feed's provider.
 
 ## Endpoints (all CRUD: GET list, GET {id}, POST, PUT {id}, DELETE {id})
@@ -150,7 +177,8 @@ must be an active vehicle and may be shared,
 `/api/vehicles` (deactivate/activate, which also clears it as drivers' default; filters `search` (registration in any format,
 make, model or vehicle number), `companyId`, `categoryId`, `minSeats`, `includeInactive`) with `/{id}/categories` and
 `/{id}/documents` (registration, insurance, technical inspection, taxi licence),
-`/api/rides` (see Rides; no delete) with `/open`, `/{id}/categories`, `/history`, `/api/geo` and `/api/units` (see Car map).
+`/api/rides` (see Rides; no delete) with `/open`, `/estimate`, `/{id}/nearest-units`, `/{id}/categories`, `/history`,
+`/api/geo` and `/api/units` (see Car map).
 
 Phone numbers are normalized to E.164 (`+38641123456`); default country code is `Phone:DefaultCountryCode` in appsettings.
 Constraint violations (duplicate number, record still in use) return **409**.

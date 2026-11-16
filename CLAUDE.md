@@ -9,7 +9,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   DB on host port 5433, user `postgres`, dev password `taxi_dev`. Migrations apply on API startup.
 - Maps: external volumes `taxi-osrm` / `taxi-nominatim` must exist (`docker volume create`, already done on this machine);
   first start downloads + imports Slovenia (OSRM ~1 min, Nominatim ~5 min here). Host ports: OSRM 127.0.0.1:5000, Nominatim 127.0.0.1:8081.
-- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 143 passed (feed checks are skipped if the outside position feed is down).
+- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 166 passed (feed + nearest-car checks are skipped if the outside position feed is down).
   `down -v` keeps the map volumes (external). e2e sends bodies via stdin because Windows argv mangles UTF-8 (š, č, ž).
   If Docker isn't running: start `C:\Users\bostj\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe`.
 - In Git Bash, prefix curl loops with `MSYS_NO_PATHCONV=1` or paths like `/api/roles` get mangled.
@@ -64,6 +64,16 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   `PARTITION BY RANGE (recorded_at)` via raw SQL in `AddUnitPositions`; daily partitions created/dropped by the poller
   (`Units:TrackKeepDays` 30). `GET /api/units` matches feed `Title` to `vehicles.vehicle_number` live (no cache).
   Static files are served before auth (page anonymous, data needs the JWT). Leaflet 1.9.4 from cdnjs, OSM tiles (`Map:TileUrl`).
+  `Services/Units/UnitMatcher.cs` = unit → vehicle → ride/driver matching, shared by `/api/units` and nearest-units.
+  Demo cars D1, D2, D6 are free (status 0); demo cars are only added while the real feed is up.
+- Dispatcher screen (`src/TaxiDispatch.Web`, Vite + React 18 + TS, react-leaflet 4, TanStack Query 5; no UI kit, plain CSS):
+  served at `/dispatch` via `MapFallbackToFile("/dispatch/{*path:nonfile}")` (no separate `/dispatch` redirect: routing
+  ignores the trailing slash, it looped). Build output `src/TaxiDispatch.Api/wwwroot/dispatch` is gitignored; the Dockerfile
+  has a `node:22-alpine` stage that builds it. Dev: `.claude/launch.json` "dispatch-web" = Vite on 5173, `/api` proxied to 8080,
+  open `/dispatch/`. The container serves the build baked into the image, so UI changes need `docker compose up -d --build`.
+  Polls `/api/rides/open` + `/api/units` every 5 s (SignalR later). Backend for it: `GET /api/rides/{id}/nearest-units`
+  (free units, 15 nearest by air → `OsrmClient.TableAsync`), `POST /api/rides/estimate` (same tariff choice as create via
+  `TariffAsync`), `GET /api/geo/route?shape=true`. Payment types URL is `/api/paymenttypes` (no dash).
 
 ## Decisions already made by the user (don't re-ask)
 - Phone numbers may have no owner; owner is client OR company (never both). Counters live on `phone_numbers`.
@@ -89,5 +99,10 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
    invoicing companies with delayed payment from completed rides + history.
 4. Phone system (PBX) integration calling `/api/calls/incoming`; real-time push to the dispatcher screen (SignalR).
 5. Automated test project (xUnit + Testcontainers) and CI; `tests/e2e.sh` is the current end-to-end check.
-6. Dispatcher front end (`wwwroot/map.html` is the first piece: live car map). Possible later: show open rides on the map,
-   nearest free car for a pickup (positions + OSRM).
+6. ~~Dispatcher front end~~ first version done (board, order form, rides on the map, nearest free car + assign).
+   Possible later: admin screens (clients, companies, drivers, vehicles, tariffs), ride search / history view,
+   SignalR push instead of polling (with item 4), front-end tests.
+
+## Decisions (dispatcher screen)
+- First version scope: board + new order form + rides on the map + nearest free car (user picked all four).
+- React + Vite (user's choice over plain HTML/JS), UI in English (user's choice). Phone system integration is the last step.

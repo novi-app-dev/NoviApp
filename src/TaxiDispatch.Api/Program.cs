@@ -149,9 +149,12 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-// wwwroot (map page) is served without login, before authorization; its data calls still need a token
+// wwwroot (map page, dispatcher app) is served without login, before authorization; its data calls still need a token
 app.UseStaticFiles();
 app.MapGet("/map", () => Results.Redirect("/map.html")).ExcludeFromDescription().AllowAnonymous();
+// dispatcher screen: React app built from src/TaxiDispatch.Web into wwwroot/dispatch (see Dockerfile);
+// /dispatch, /dispatch/ and any deep link get index.html (asset paths are absolute, /dispatch/assets/...)
+app.MapFallbackToFile("/dispatch/{*path:nonfile}", "dispatch/index.html").AllowAnonymous();
 
 app.UseAuthentication();
 app.UseAuthorization();

@@ -11,8 +11,6 @@ namespace TaxiDispatch.Api.Controllers;
 /// <summary>Live car positions (fleet feed, refreshed every few seconds) and their saved track, for the map.</summary>
 public class UnitsController(TaxiDbContext db, UnitTracker tracker, IConfiguration config) : ApiControllerBase(db)
 {
-    private static readonly RideStatus[] DrivingStatuses = [RideStatus.Assigned, RideStatus.PickedUp];
-
     /// <summary>
     /// All cars from the feed with the matched vehicle (vehicle_number = feed title), its driver(s) and current ride.
     /// <c>feedOk = false</c>: the feed is down, positions are the last known ones.
@@ -21,43 +19,10 @@ public class UnitsController(TaxiDbContext db, UnitTracker tracker, IConfigurati
     public async Task<UnitsResponse> GetAll(CancellationToken ct)
     {
         var snap = tracker.Current;
-        var titles = snap.Units.Select(u => u.Title).Distinct().ToList();
-
-        var vehicles = await Db.Vehicles.AsNoTracking()
-            .Where(v => v.Active && v.VehicleNumber != null && titles.Contains(v.VehicleNumber))
-            .Select(v => new UnitVehicle(v.Id, v.VehicleNumber!, v.Registration, v.Make, v.Model, v.Color))
-            .ToListAsync(ct);
-        var vehicleIds = vehicles.Select(v => v.Id).ToList();
-
-        var rides = await Db.Rides.AsNoTracking()
-            .Where(r => r.VehicleId != null && vehicleIds.Contains(r.VehicleId.Value) && DrivingStatuses.Contains(r.Status))
-            .OrderByDescending(r => r.AssignedAt)
-            .Select(r => new
-            {
-                VehicleId = r.VehicleId!.Value,
-                Ride = new UnitRide(r.Id, r.Status, r.PickupAddress, r.DestinationAddress, r.PassengerName),
-                Driver = r.Driver == null ? null : new UnitDriver(r.Driver.Id, r.Driver.Name + " " + r.Driver.Surname, r.Driver.DriverNumber, r.Driver.Phone)
-            })
-            .ToListAsync(ct);
-        var rideByVehicle = rides.GroupBy(r => r.VehicleId).ToDictionary(g => g.Key, g => g.First());
-
-        var defaultDrivers = (await Db.Drivers.AsNoTracking()
-                .Where(d => d.Active && d.DefaultVehicleId != null && vehicleIds.Contains(d.DefaultVehicleId.Value))
-                .OrderBy(d => d.Surname).ThenBy(d => d.Name)
-                .Select(d => new { VehicleId = d.DefaultVehicleId!.Value, Driver = new UnitDriver(d.Id, d.Name + " " + d.Surname, d.DriverNumber, d.Phone) })
-                .ToListAsync(ct))
-            .ToLookup(d => d.VehicleId, d => d.Driver);
-
-        var vehicleByNumber = vehicles.ToDictionary(v => v.VehicleNumber);
-        var units = snap.Units.Select(u =>
-        {
-            var vehicle = vehicleByNumber.GetValueOrDefault(u.Title);
-            var ride = vehicle is null ? null : rideByVehicle.GetValueOrDefault(vehicle.Id);
-            List<UnitDriver> drivers = ride?.Driver is { } d ? [d]
-                : vehicle is null ? [] : defaultDrivers[vehicle.Id].ToList();
-            return new UnitDto(u.FeedId, u.Title, u.Lat, u.Lng, u.Heading, u.Status, UnitStatuses.Name(u.Status),
-                vehicle, drivers, ride?.Ride);
-        }).OrderBy(u => u.Title.Length).ThenBy(u => u.Title).ToList();
+        var units = (await UnitMatcher.MatchAsync(Db, snap.Units, ct))
+            .Select(m => new UnitDto(m.Unit.FeedId, m.Unit.Title, m.Unit.Lat, m.Unit.Lng, m.Unit.Heading, m.Unit.Status,
+                UnitStatuses.Name(m.Unit.Status), m.Vehicle, m.Drivers.Select(d => d.Driver).ToList(), m.Ride))
+            .OrderBy(u => u.Title.Length).ThenBy(u => u.Title).ToList();
 
         return new UnitsResponse(snap.FeedOk, snap.FetchedAt, snap.FailingSince, units);
     }

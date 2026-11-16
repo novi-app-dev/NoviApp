@@ -1,0 +1,205 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import L from "leaflet";
+import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import { api } from "../api/client";
+import { useRoute } from "../api/hooks";
+import type { NearestUnit, Ride, Unit, UnitStatusName } from "../api/types";
+import { RIDE_STATUS_LABEL, rideWho, UNIT_STATUSES } from "../format";
+
+export type LatLng = [number, number];
+
+/** What the order form shows on the map while it is being filled in. */
+export interface Draft {
+  pickup: LatLng | null;
+  destination: LatLng | null;
+  shape: LatLng[] | null;
+}
+
+const CENTER: LatLng = [46.0569, 14.5058];
+const HIDDEN_KEY = "taxi.dispatch.hiddenStatuses";
+
+interface Props {
+  units: Unit[];
+  rides: Ride[];
+  selected: Ride | undefined;
+  nearest: NearestUnit[] | undefined;
+  draft: Draft | null;
+  picking: boolean;
+  onPick: (p: LatLng) => void;
+  onSelectRide: (id: number) => void;
+}
+
+export function DispatchMap({ units, rides, selected, nearest, draft, picking, onPick, onSelectRide }: Props) {
+  const [tiles, setTiles] = useState<{ tileUrl: string; attribution: string } | null>(null);
+  const [hidden, setHidden] = useState<Set<UnitStatusName>>(() => new Set(loadHidden()));
+  const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    api<{ tileUrl: string; attribution: string }>("/api/units/map-config", { anonymous: true })
+      .then(setTiles)
+      .catch(() => setTiles({ tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: "© OpenStreetMap contributors" }));
+  }, []);
+
+  const toggle = (s: UnitStatusName) => {
+    const next = new Set(hidden);
+    next.has(s) ? next.delete(s) : next.add(s);
+    setHidden(next);
+    try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...next])); } catch { /* ignore */ }
+  };
+
+  const needle = search.trim().toLowerCase();
+  const nearestIds = useMemo(() => new Set(nearest?.map(n => n.feedId)), [nearest]);
+  const visibleUnits = units.filter(u => !hidden.has(u.statusName) || nearestIds.has(u.feedId));
+  const pickup = selected?.pickupLat != null ? [selected.pickupLat, selected.pickupLng!] as LatLng : null;
+  const destination = selected?.destinationLat != null ? [selected.destinationLat, selected.destinationLng!] as LatLng : null;
+  const route = useRoute(pickup, destination);
+
+  return (
+    <div className={`map-wrap${picking ? " picking" : ""}`}>
+      <div className="map-tools">
+        <input type="search" placeholder="Car number" value={search} onChange={e => setSearch(e.target.value)} aria-label="Find car" />
+        {UNIT_STATUSES.filter(([s]) => s !== "unknown").map(([s, label]) => (
+          <label key={s}><input type="checkbox" checked={!hidden.has(s)} onChange={() => toggle(s)} /><i className={`dot ${s}`} />{label}</label>
+        ))}
+      </div>
+      {picking && <div className="pick-hint">Click the map to set the address · Esc to cancel</div>}
+      <MapContainer center={CENTER} zoom={13} className="map">
+        {tiles && <TileLayer url={tiles.tileUrl} attribution={tiles.attribution} maxZoom={19} />}
+        <ClickPicker active={picking} onPick={onPick} />
+        <FitOnce units={units} />
+        <FocusRide selected={selected} draft={draft} />
+        <FindCar units={units} needle={needle} />
+
+        {visibleUnits.map(u => (
+          <Marker key={u.feedId} position={[u.lat, u.lng]} icon={unitIcon(u, needle !== "" && u.title.toLowerCase() === needle)}
+            zIndexOffset={nearestIds.has(u.feedId) ? 500 : 0}>
+            <Popup minWidth={200}><UnitPopup u={u} /></Popup>
+          </Marker>
+        ))}
+
+        {rides.filter(r => r.pickupLat != null && r.status !== "PickedUp").map(r => (
+          <Marker key={`ride-${r.id}`} position={[r.pickupLat!, r.pickupLng!]} icon={rideIcon(r, r.id === selected?.id)}
+            zIndexOffset={r.id === selected?.id ? 1000 : 200} eventHandlers={{ click: () => onSelectRide(r.id) }}>
+            <Tooltip direction="top" offset={[0, -26]}>#{r.id} {rideWho(r)} · {RIDE_STATUS_LABEL[r.status]}<br />{r.pickupAddress}</Tooltip>
+          </Marker>
+        ))}
+
+        {selected && destination && <Marker position={destination} icon={flagIcon("B")} />}
+        {selected && pickup && destination && (
+          <Polyline positions={route.data?.shape ?? [pickup, destination]}
+            pathOptions={{ color: "#2563eb", weight: 5, opacity: .75, dashArray: route.data?.shape ? undefined : "6 8" }} />
+        )}
+        {selected && pickup && nearest?.map((n, i) => (
+          <Polyline key={n.feedId} positions={[[n.lat, n.lng], pickup]}
+            pathOptions={{ color: i === 0 ? "#1f9d55" : "#667085", weight: i === 0 ? 3 : 2, opacity: .8, dashArray: "4 6" }} />
+        ))}
+
+        {draft?.pickup && <Marker position={draft.pickup} icon={flagIcon("A")} />}
+        {draft?.destination && <Marker position={draft.destination} icon={flagIcon("B")} />}
+        {draft?.shape && <Polyline positions={draft.shape} pathOptions={{ color: "#2563eb", weight: 5, opacity: .75 }} />}
+      </MapContainer>
+    </div>
+  );
+}
+
+function UnitPopup({ u }: { u: Unit }) {
+  const label = UNIT_STATUSES.find(s => s[0] === u.statusName)?.[1] ?? u.statusName;
+  return (
+    <div className="popup">
+      <h3>{u.title} <span className={`badge ${u.statusName}`}>{label}</span></h3>
+      {u.vehicle ? <p><b>{u.vehicle.registration}</b> · {u.vehicle.make} {u.vehicle.model}{u.vehicle.color ? ` · ${u.vehicle.color}` : ""}</p>
+        : <p className="muted">No active vehicle with number {u.title}</p>}
+      {u.drivers.map(d => <p key={d.id}>{d.name}{d.driverNumber ? ` (${d.driverNumber})` : ""}{d.phone ? ` · ${d.phone}` : ""}</p>)}
+      {u.ride && <p>Ride #{u.ride.id} ({RIDE_STATUS_LABEL[u.ride.status]}){u.ride.passengerName ? `, ${u.ride.passengerName}` : ""}<br />
+        {u.ride.pickupAddress}{u.ride.destinationAddress ? ` → ${u.ride.destinationAddress}` : ""}</p>}
+    </div>
+  );
+}
+
+function ClickPicker({ active, onPick }: { active: boolean; onPick: (p: LatLng) => void }) {
+  useMapEvents({ click: e => { if (active) onPick([e.latlng.lat, e.latlng.lng]); } });
+  return null;
+}
+
+/** First time cars arrive: show them all. */
+function FitOnce({ units }: { units: Unit[] }) {
+  const map = useMap();
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current || units.length === 0) return;
+    done.current = true;
+    map.fitBounds(L.latLngBounds(units.map(u => [u.lat, u.lng])), { padding: [40, 40], maxZoom: 14 });
+  }, [units, map]);
+  return null;
+}
+
+/** Selecting a ride (or entering addresses) moves the map to it, once per change. */
+function FocusRide({ selected, draft }: { selected: Ride | undefined; draft: Draft | null }) {
+  const map = useMap();
+  const points: LatLng[] = [];
+  if (selected?.pickupLat != null) points.push([selected.pickupLat, selected.pickupLng!]);
+  if (selected?.destinationLat != null) points.push([selected.destinationLat, selected.destinationLng!]);
+  if (draft?.pickup) points.push(draft.pickup);
+  if (draft?.destination) points.push(draft.destination);
+  const key = `${selected?.id ?? ""}|${points.map(p => p.join(",")).join(";")}`;
+  useEffect(() => {
+    if (points.length === 1) map.setView(points[0], Math.max(map.getZoom(), 15));
+    else if (points.length > 1) map.fitBounds(L.latLngBounds(points), { padding: [60, 60], maxZoom: 16 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, map]);
+  return null;
+}
+
+function FindCar({ units, needle }: { units: Unit[]; needle: string }) {
+  const map = useMap();
+  useEffect(() => {
+    const hit = needle && units.find(u => u.title.toLowerCase() === needle);
+    if (hit) map.setView([hit.lat, hit.lng], Math.max(map.getZoom(), 15));
+    // only when the search text changes, not on every position update
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needle, map]);
+  return null;
+}
+
+// ---- icons (cached: markers are re-rendered every 5 s) ----
+
+const iconCache = new Map<string, L.DivIcon>();
+function cached(key: string, make: () => L.DivIcon) {
+  let icon = iconCache.get(key);
+  if (!icon) { icon = make(); iconCache.set(key, icon); }
+  return icon;
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+
+function unitIcon(u: Unit, hit: boolean) {
+  const heading = Math.round(u.heading / 5) * 5;
+  return cached(`u|${u.statusName}|${heading}|${u.title}|${!!u.vehicle}|${hit}`, () => L.divIcon({
+    className: "",
+    iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -14],
+    html: `<div class="unit ${u.statusName}${u.vehicle ? "" : " nomatch"}${hit ? " hit" : ""}">
+      <svg viewBox="0 0 34 34" style="transform: rotate(${heading}deg)">
+        <circle cx="17" cy="17" r="9" stroke="#fff" stroke-width="2"/>
+        <path d="M17 2 L22 10 L12 10 Z" stroke="#fff" stroke-width="1"/>
+      </svg><span>${esc(u.title)}</span></div>`,
+  }));
+}
+
+function rideIcon(r: Ride, selected: boolean) {
+  return cached(`r|${r.id}|${r.status}|${selected}`, () => L.divIcon({
+    className: "",
+    iconSize: [28, 36], iconAnchor: [14, 34],
+    html: `<div class="ride-pin ${r.status}${selected ? " selected" : ""}"><span>${r.id}</span></div>`,
+  }));
+}
+
+function flagIcon(letter: "A" | "B") {
+  return cached(`f|${letter}`, () => L.divIcon({
+    className: "", iconSize: [26, 26], iconAnchor: [13, 13],
+    html: `<div class="flag ${letter}">${letter}</div>`,
+  }));
+}
+
+function loadHidden(): UnitStatusName[] {
+  try { return JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '["offline"]'); } catch { return ["offline"]; }
+}

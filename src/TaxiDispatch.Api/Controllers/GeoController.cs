@@ -19,11 +19,11 @@ public class GeoController(TaxiDbContext db, NominatimClient nominatim, OsrmClie
         CancellationToken ct = default) =>
         await nominatim.ReverseAsync(new GeoPoint(lat, lng), ct) is { } place ? place : NotFound();
 
-    /// <summary>Driving distance (km) and time (minutes). 503 when routing is off or unavailable.</summary>
+    /// <summary>Driving distance (km) and time (minutes); shape=true adds the route line. 503 when routing is off or unavailable.</summary>
     [HttpGet("route")]
     public async Task<ActionResult<GeoRoute>> Route([Range(-90, 90)] double fromLat, [Range(-180, 180)] double fromLng,
-        [Range(-90, 90)] double toLat, [Range(-180, 180)] double toLng, CancellationToken ct = default) =>
-        await osrm.RouteAsync(new GeoPoint(fromLat, fromLng), new GeoPoint(toLat, toLng), ct) is { } route
+        [Range(-90, 90)] double toLat, [Range(-180, 180)] double toLng, bool shape = false, CancellationToken ct = default) =>
+        await osrm.RouteAsync(new GeoPoint(fromLat, fromLng), new GeoPoint(toLat, toLng), shape, ct) is { } route
             ? route
             : Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Routing is not available or no route was found");
 }

@@ -1,0 +1,262 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { api, ApiError, q } from "../api/client";
+import { refreshAll, rideApi, useCategories, useEstimate, usePaymentTypes, useTariffs } from "../api/hooks";
+import type { CallerInfo, Category, GeoPlace, Ride, RideRequest } from "../api/types";
+import { fromLocalInput, priceRange, toLocalInput } from "../format";
+import { AddressInput, emptyAddr, shortPlace, type Addr } from "./AddressInput";
+import type { Draft, LatLng } from "./DispatchMap";
+import { useToast } from "./Toast";
+
+interface Props {
+  ride?: Ride; // edit when set
+  onDraft: (d: Draft | null) => void;
+  onPickOnMap: (cb: (p: LatLng) => void) => void;
+  picking: boolean;
+  onSaved: (rideId: number) => void;
+  onClose: () => void;
+}
+
+type Caller = { state: "none" } | { state: "loading" } | { state: "unknown" } | { state: "known"; info: CallerInfo };
+
+export function OrderForm({ ride, onDraft, onPickOnMap, picking, onSaved, onClose }: Props) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const tariffs = useTariffs();
+  const paymentTypes = usePaymentTypes();
+  const categories = useCategories();
+
+  const [phone, setPhone] = useState(ride?.passengerPhone ?? "");
+  const [lookedUp, setLookedUp] = useState(ride?.passengerPhone ?? "");
+  const [caller, setCaller] = useState<Caller>({ state: "none" });
+  const [clientId, setClientId] = useState(ride?.clientId ?? null);
+  const [companyId, setCompanyId] = useState(ride?.companyId ?? null);
+  const [ownerLabel, setOwnerLabel] = useState([ride?.client, ride?.company].filter(Boolean).join(" · "));
+  const [passengerName, setPassengerName] = useState(ride?.passengerName ?? "");
+  const [passengers, setPassengers] = useState(ride?.passengers ?? 1);
+  const [pickup, setPickup] = useState<Addr>(ride ? { text: ride.pickupAddress, lat: ride.pickupLat, lng: ride.pickupLng } : emptyAddr);
+  const [destination, setDestination] = useState<Addr>(ride?.destinationAddress
+    ? { text: ride.destinationAddress, lat: ride.destinationLat, lng: ride.destinationLng } : emptyAddr);
+  const [asap, setAsap] = useState(!ride?.pickupAt);
+  const [pickupAt, setPickupAt] = useState(toLocalInput(ride?.pickupAt ?? null));
+  const [tariffId, setTariffId] = useState<number | null>(ride?.tariffId ?? null);
+  const [paymentTypeId, setPaymentTypeId] = useState<number | null>(ride?.paymentTypeId ?? null);
+  const [categoryIds, setCategoryIds] = useState<number[]>(ride?.specialRequests.map(c => c.id) ?? []);
+  const [note, setNote] = useState(ride?.note ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const estimate = useEstimate(pickup.lat != null && destination.lat != null ? {
+    pickupLat: pickup.lat, pickupLng: pickup.lng!, destinationLat: destination.lat, destinationLng: destination.lng!,
+    tariffId, companyId, clientId,
+  } : null);
+
+  // show the addresses and the route on the map
+  useEffect(() => {
+    onDraft({
+      pickup: pickup.lat != null ? [pickup.lat, pickup.lng!] : null,
+      destination: destination.lat != null ? [destination.lat, destination.lng!] : null,
+      shape: estimate.data?.shape ?? null,
+    });
+  }, [pickup.lat, pickup.lng, destination.lat, destination.lng, estimate.data, onDraft]);
+  useEffect(() => () => onDraft(null), [onDraft]);
+
+  async function lookup() {
+    const p = phone.trim();
+    if (p === lookedUp) return;
+    setLookedUp(p);
+    if (p.replace(/\D/g, "").length < 6) { setCaller({ state: "none" }); return; }
+    setCaller({ state: "loading" });
+    try {
+      const info = await api<CallerInfo>(`/api/phone-numbers/lookup/${encodeURIComponent(p)}`);
+      setCaller({ state: "known", info });
+      applyCaller(info);
+    } catch (e) {
+      setCaller(e instanceof ApiError && e.status === 404 ? { state: "unknown" } : { state: "none" });
+      if (!(e instanceof ApiError && e.status === 404)) toast((e as Error).message, "error");
+    }
+  }
+
+  /** Fills in who is calling and, for a new order, the company's defaults and its address as pickup. */
+  async function applyCaller(info: CallerInfo) {
+    setClientId(info.client?.id ?? null);
+    setCompanyId(info.company?.id ?? null);
+    setOwnerLabel([info.client?.name, info.company?.name].filter(Boolean).join(" · "));
+    if (ride) return;
+    if (info.client && !passengerName) setPassengerName(info.client.name);
+    if (info.company) {
+      setTariffId(info.company.defaultTariffId);
+      // the API rejects payment types the call center can't use, with a clear message
+      setPaymentTypeId(info.company.defaultPaymentTypeId);
+    }
+    setCategoryIds(info.specialRequests.map(c => c.id));
+    const address = info.client?.address ?? info.company?.address;
+    if (address && !pickup.text) {
+      setPickup({ text: address, lat: null, lng: null });
+      const hit = (await api<GeoPlace[]>(`/api/geo/search?${q({ q: address, limit: 1 })}`).catch(() => []))[0];
+      if (hit) setPickup(cur => (cur.text === address ? { text: address, lat: hit.lat, lng: hit.lng } : cur));
+    }
+  }
+
+  function clearCaller() {
+    setClientId(null); setCompanyId(null); setOwnerLabel(""); setCaller({ state: "none" });
+  }
+
+  const pickFor = (set: (a: Addr) => void) => () => onPickOnMap(async ([lat, lng]) => {
+    set({ text: `${lat.toFixed(5)}, ${lng.toFixed(5)}`, lat, lng });
+    const place = await api<GeoPlace>(`/api/geo/reverse?${q({ lat, lng })}`).catch(() => null);
+    if (place) set({ text: shortPlace(place.displayName), lat, lng });
+  });
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!asap && !pickupAt) { setError("Enter the pickup time or choose As soon as possible"); return; }
+    setSaving(true);
+    setError("");
+    const body: RideRequest = {
+      source: ride?.source ?? "Phone",
+      clientId, companyId,
+      passengerName: passengerName.trim() || null,
+      passengerPhone: phone.trim() || null,
+      passengers,
+      pickupAddress: pickup.text.trim(), pickupLat: pickup.lat, pickupLng: pickup.lng,
+      destinationAddress: destination.text.trim() || null,
+      destinationLat: destination.text.trim() ? destination.lat : null,
+      destinationLng: destination.text.trim() ? destination.lng : null,
+      pickupAt: asap ? null : fromLocalInput(pickupAt),
+      tariffId, paymentTypeId, categoryIds, note: note.trim() || null,
+    };
+    try {
+      let id: number;
+      if (ride) { await rideApi.update(ride.id, body); id = ride.id; }
+      else id = (await rideApi.create(body)).id;
+      refreshAll(qc);
+      toast(ride ? `Ride #${id} changed` : `Ride #${id} ordered`, "success");
+      onSaved(id);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const byType = useMemo(() => groupByType(categories.data ?? []), [categories.data]);
+  const defaultTariff = tariffs.data?.find(t => t.isDefault);
+  const info = caller.state === "known" ? caller.info : null;
+  const est = estimate.data;
+
+  return (
+    <form className="panel order" onSubmit={submit}>
+      <div className="panel-head">
+        <h2>{ride ? `Edit ride #${ride.id}` : "New order"}</h2>
+        <button type="button" className="icon" onClick={onClose} aria-label="Close">×</button>
+      </div>
+
+      <div className="field">
+        <label htmlFor="phone">Phone</label>
+        <input id="phone" value={phone} onChange={e => setPhone(e.target.value)} onBlur={lookup}
+          onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); lookup(); } }}
+          placeholder="041 123 456" inputMode="tel" autoFocus={!ride} />
+      </div>
+      {caller.state === "loading" && <p className="muted small">Looking up…</p>}
+      {caller.state === "unknown" && <p className="muted small">Unknown number</p>}
+      {info?.client?.isBlocked && <p className="banner danger">Client is BLOCKED{info.client.notes ? `: ${info.client.notes}` : ""}</p>}
+      {info?.client?.isVip && <p className="banner vip">VIP client</p>}
+      {ownerLabel && (
+        <div className="caller">
+          <b>{ownerLabel}</b>
+          {info && <span className="muted small"> · {info.callCount} calls, {info.successCount} rides</span>}
+          {info?.company?.notes && <p className="small">{info.company.notes}</p>}
+          {info?.company?.signatureRequired && <span className="chip">Signature</span>}
+          {info?.company?.delayedPayment && <span className="chip">Invoice</span>}
+          {info?.company?.discountPercent ? <span className="chip">−{info.company.discountPercent}%</span> : null}
+          <button type="button" className="link" onClick={clearCaller}>Not this caller</button>
+        </div>
+      )}
+
+      <div className="row">
+        <div className="field grow">
+          <label htmlFor="pname">Passenger</label>
+          <input id="pname" value={passengerName} onChange={e => setPassengerName(e.target.value)} maxLength={200} />
+        </div>
+        <div className="field narrow">
+          <label htmlFor="pax">Pax</label>
+          <input id="pax" type="number" min={1} max={20} value={passengers} onChange={e => setPassengers(Number(e.target.value) || 1)} />
+        </div>
+      </div>
+
+      <AddressInput label="Pickup" value={pickup} onChange={setPickup} required autoFocus={!!ride}
+        onPickOnMap={pickFor(setPickup)} picking={picking} />
+      <AddressInput label="Destination" value={destination} onChange={setDestination}
+        onPickOnMap={pickFor(setDestination)} picking={picking} />
+
+      {pickup.lat != null && destination.lat != null && (
+        <p className="estimate">
+          {estimate.isFetching && !est ? "Calculating…"
+            : est?.distanceKm != null ? <>{est.distanceKm} km · {est.durationMin} min · <b>{priceRange(est.priceMin, est.priceMax)}</b> <span className="muted">({est.tariff}{est.discountPercent ? `, −${est.discountPercent}%` : ""})</span></>
+            : "No route (routing unavailable)"}
+        </p>
+      )}
+
+      <div className="field">
+        <label>Pickup time</label>
+        <div className="row">
+          <label className="check"><input type="checkbox" checked={asap} onChange={e => setAsap(e.target.checked)} /> As soon as possible</label>
+          {!asap && <input type="datetime-local" value={pickupAt} onChange={e => setPickupAt(e.target.value)} aria-label="Pickup time" />}
+        </div>
+      </div>
+
+      <div className="row">
+        <div className="field grow">
+          <label htmlFor="tariff">Tariff</label>
+          <select id="tariff" value={tariffId ?? ""} onChange={e => setTariffId(e.target.value ? Number(e.target.value) : null)}>
+            <option value="">{companyId ? "Company default" : `Default${defaultTariff ? ` (${defaultTariff.name})` : ""}`}</option>
+            {tariffs.data?.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </div>
+        <div className="field grow">
+          <label htmlFor="payment">Payment</label>
+          <select id="payment" value={paymentTypeId ?? ""} onChange={e => setPaymentTypeId(e.target.value ? Number(e.target.value) : null)}>
+            <option value="">{companyId ? "Company default" : "Not set"}</option>
+            {paymentTypes.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </div>
+      </div>
+
+      {byType.length > 0 && (
+        <fieldset className="requests">
+          <legend>Special requests</legend>
+          {byType.map(([type, list]) => (
+            <div key={type} className="request-group">
+              <span className="muted small">{type}</span>
+              {list.map(c => (
+                <label key={c.id} className="check" title={c.description ?? undefined}>
+                  <input type="checkbox" checked={categoryIds.includes(c.id)}
+                    onChange={e => setCategoryIds(ids => e.target.checked ? [...ids, c.id] : ids.filter(x => x !== c.id))} />
+                  {c.name}
+                </label>
+              ))}
+            </div>
+          ))}
+        </fieldset>
+      )}
+
+      <div className="field">
+        <label htmlFor="note">Note for the driver</label>
+        <textarea id="note" rows={2} value={note} onChange={e => setNote(e.target.value)} />
+      </div>
+
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="actions">
+        <button className="primary" disabled={saving}>{saving ? "Saving…" : ride ? "Save changes" : "Order ride"}</button>
+        <button type="button" onClick={onClose}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+function groupByType(list: Category[]): [string, Category[]][] {
+  const map = new Map<string, Category[]>();
+  for (const c of list) map.set(c.type, [...(map.get(c.type) ?? []), c]);
+  return [...map.entries()];
+}

@@ -4,3 +4,5 @@
 .git/
 .claude/
 *.md
+**/node_modules/
+src/TaxiDispatch.Api/wwwroot/dispatch/
