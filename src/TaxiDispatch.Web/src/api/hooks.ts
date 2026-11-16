@@ -5,6 +5,7 @@ import type {
   AssignResult, Category, Driver, Estimate, GeoRoute, NearestUnit, Paged, PaymentType, Ride, RideRequest, Tariff, UnitsResponse,
 } from "./types";
 import { useToast } from "../components/Toast";
+import { isUpcomingPrebooking } from "../format";
 
 export const POLL_MS = 5000;
 
@@ -24,7 +25,9 @@ export const useNearest = (ride: Ride | undefined) =>
   useQuery({
     queryKey: keys.nearest(ride?.id ?? 0),
     queryFn: () => api<NearestUnit[]>(`/api/rides/${ride!.id}/nearest-units?limit=6`),
-    enabled: !!ride && (ride.status === "Ordered" || ride.status === "Assigned") && ride.pickupLat != null,
+    // not for pre-bookings far ahead: the free cars of now say nothing about tomorrow
+    enabled: !!ride && (ride.status === "Ordered" || ride.status === "Assigned") && ride.pickupLat != null
+      && !isUpcomingPrebooking(ride, Date.now()),
     refetchInterval: 10000,
   });
 

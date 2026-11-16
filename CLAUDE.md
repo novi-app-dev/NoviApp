@@ -77,6 +77,9 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   `src/sync.ts` BroadcastChannel "taxi-dispatch": call center sends `state` (selected ride id, nearest list, order draft,
   picking); map sends `select` / `pick` / `cancelPick`; `hello` / `bye` / `mapBye` for linking; `token` keeps login/logout
   in step (`auth.set(token, fromOtherWindow)`). Each window polls the API itself.
+  Pre-bookings: `isUpcomingPrebooking` (format.ts, pickup > `PREBOOK_LEAD_MIN` = 30 min ahead) puts ordered/assigned rides
+  in the board's "Pre-booked" group (by day), hides them from the map unless selected, and skips nearest cars for them;
+  edit / cancel / assign ahead work as for any open ride (rides are cancelled, never deleted).
   Admin page `/dispatch/admin` (`src/admin/`, `isAdminWindow()`): hash routing `#section/id|new` in `Admin.tsx`; shared
   `fields.tsx` (inputs, `EntityPicker`), `ListPane.tsx`, `useCrud.ts` (`can(level)` from the JWT role, `useWrite` →
   invalidates all queries), `DocumentsTable`, `CategoryChecks`, `OwnedNumbers`; one file per section in `admin/sections/`.

@@ -4,7 +4,7 @@ import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap, useM
 import { api } from "../api/client";
 import { useRoute } from "../api/hooks";
 import type { NearestUnit, Ride, Unit, UnitStatusName } from "../api/types";
-import { RIDE_STATUS_LABEL, rideWho, UNIT_STATUSES } from "../format";
+import { isUpcomingPrebooking, RIDE_STATUS_LABEL, rideWho, UNIT_STATUSES } from "../format";
 
 export type LatLng = [number, number];
 
@@ -77,7 +77,9 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
           </Marker>
         ))}
 
-        {rides.filter(r => r.pickupLat != null && r.status !== "PickedUp").map(r => (
+        {/* pre-bookings far ahead stay off the map until 30 min before pickup (or while selected) */}
+        {rides.filter(r => r.pickupLat != null && r.status !== "PickedUp"
+          && (r.id === selected?.id || !isUpcomingPrebooking(r, Date.now()))).map(r => (
           <Marker key={`ride-${r.id}`} position={[r.pickupLat!, r.pickupLng!]} icon={rideIcon(r, r.id === selected?.id)}
             zIndexOffset={r.id === selected?.id ? 1000 : 200} eventHandlers={{ click: () => onSelectRide(r.id) }}>
             <Tooltip direction="top" offset={[0, -26]}>#{r.id} {rideWho(r)} · {RIDE_STATUS_LABEL[r.status]}<br />{r.pickupAddress}</Tooltip>

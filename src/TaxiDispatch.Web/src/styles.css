@@ -70,6 +70,9 @@ header.top h1 { font-size: 16px; margin: 0; }
 .group .count { margin-left: auto; background: var(--panel); border-radius: 10px; padding: 0 8px; color: var(--text); }
 .pin-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--Ordered); }
 .pin-dot.Assigned { background: var(--Assigned); } .pin-dot.PickedUp { background: var(--PickedUp); }
+.pin-dot.prebook { background: #7c3aed; }
+.status.prebook { background: #7c3aed; }
+.group h3.day { font-size: 12px; font-weight: 600; color: var(--primary); margin: 8px 4px 4px; }
 .empty { margin: 0 4px 8px; font-size: 12px; }
 .card { display: block; width: 100%; text-align: left; white-space: normal; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; margin-bottom: 6px; }
 .card:hover:not(:disabled) { border-color: #b5bdc9; background: var(--panel); }

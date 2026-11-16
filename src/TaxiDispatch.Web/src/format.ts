@@ -31,6 +31,24 @@ export const rideWho = (r: Ride) =>
 export const isPrebooked = (r: Ride) =>
   r.pickupAt != null && new Date(r.pickupAt).getTime() - new Date(r.createdAt).getTime() > 15 * 60000;
 
+/** A pre-booking stays in the pre-booked list until this many minutes before pickup. */
+export const PREBOOK_LEAD_MIN = 30;
+
+/** Ordered / assigned ride whose pickup is more than PREBOOK_LEAD_MIN minutes away. */
+export const isUpcomingPrebooking = (r: Ride, now: number) =>
+  (r.status === "Ordered" || r.status === "Assigned") && r.pickupAt != null
+  && new Date(r.pickupAt).getTime() - now > PREBOOK_LEAD_MIN * 60000;
+
+/** "Today", "Tomorrow" or e.g. "Wed 18. 11." for the pre-booked list. */
+export function dayLabel(iso: string, now: number) {
+  const d = new Date(iso), today = new Date(now);
+  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+    - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86400000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  return d.toLocaleDateString("en-GB", { weekday: "short" }) + " " + d.toLocaleDateString("sl-SI", { day: "numeric", month: "numeric" });
+}
+
 /** datetime-local input value (local time) ⇄ ISO string. */
 export const toLocalInput = (iso: string | null) => {
   if (!iso) return "";

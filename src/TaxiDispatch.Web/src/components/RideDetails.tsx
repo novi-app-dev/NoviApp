@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import { refreshAll, rideApi, useDriverSearch, useRideAction } from "../api/hooks";
 import type { NearestUnit, Ride } from "../api/types";
 import { useDebounced } from "./AddressInput";
-import { dateTime, money, priceRange, RIDE_STATUS_LABEL, time } from "../format";
+import { dateTime, isUpcomingPrebooking, money, PREBOOK_LEAD_MIN, priceRange, RIDE_STATUS_LABEL, time } from "../format";
 import { useToast } from "./Toast";
 
 interface Props {
@@ -22,11 +22,14 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
   const [dialog, setDialog] = useState<Dialog>("none");
   const run = (path: string, body?: unknown) => action.mutate({ path: `/api/rides/${r.id}/${path}`, body });
   const canAssign = r.status === "Ordered" || r.status === "Assigned";
+  // pre-booking more than 30 min ahead: edit / cancel / assign ahead; pickup, no-show and nearest cars come later
+  const upcoming = isUpcomingPrebooking(r, Date.now());
 
   return (
     <div className="panel">
       <div className="panel-head">
-        <h2>Ride #{r.id} <span className={`status ${r.status}`}>{RIDE_STATUS_LABEL[r.status]}</span></h2>
+        <h2>Ride #{r.id} <span className={`status ${r.status}`}>{RIDE_STATUS_LABEL[r.status]}</span>
+          {upcoming && <span className="status prebook">Pre-booked</span>}</h2>
         <button className="icon" onClick={onClose} aria-label="Close">×</button>
       </div>
 
@@ -46,18 +49,19 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
       </dl>
 
       <div className="actions wrap">
-        {r.status === "Assigned" && <button className="primary" disabled={action.isPending} onClick={() => run("pickup")}>Picked up</button>}
+        {r.status === "Assigned" && !upcoming && <button className="primary" disabled={action.isPending} onClick={() => run("pickup")}>Picked up</button>}
         {r.status === "PickedUp" && <button className="primary" onClick={() => setDialog("complete")}>Complete…</button>}
-        {canAssign && <button onClick={onEdit}>Edit</button>}
+        {canAssign && <button className={upcoming ? "primary" : ""} onClick={onEdit}>Edit</button>}
         {r.status === "Assigned" && <button disabled={action.isPending} onClick={() => run("assign", { driverId: null })}>Unassign</button>}
-        {r.status === "Assigned" && <button disabled={action.isPending} onClick={() => run("no-show")}>No-show</button>}
+        {r.status === "Assigned" && !upcoming && <button disabled={action.isPending} onClick={() => run("no-show")}>No-show</button>}
         {canAssign && <button className="danger" onClick={() => setDialog("cancel")}>Cancel ride…</button>}
       </div>
 
       {dialog === "cancel" && <CancelForm onCancel={() => setDialog("none")} onSubmit={reason => { run("cancel", { reason }); setDialog("none"); }} />}
       {dialog === "complete" && <CompleteForm ride={r} onCancel={() => setDialog("none")} onDone={onClose} />}
 
-      {canAssign && <NearestList ride={r} nearest={nearest} />}
+      {canAssign && !upcoming && <NearestList ride={r} nearest={nearest} />}
+      {upcoming && <p className="muted small">Nearest free cars show from {PREBOOK_LEAD_MIN} minutes before pickup. You can assign a driver ahead below.</p>}
       {canAssign && <DriverAssign ride={r} />}
     </div>
   );
