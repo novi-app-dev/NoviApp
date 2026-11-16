@@ -41,6 +41,14 @@ export function useSync(handler: (m: SyncMessage) => void) {
 export const MAP_PATH = `${import.meta.env.BASE_URL}map`;
 export const isMapWindow = () => location.pathname.replace(/\/$/, "").endsWith("/map");
 
+export const ADMIN_PATH = `${import.meta.env.BASE_URL}admin`;
+export const isAdminWindow = () => location.pathname.replace(/\/$/, "").endsWith("/admin");
+
+/** Opens the admin page in its own tab (dispatch keeps running), or brings it forward. */
+export function openAdmin() {
+  window.open(ADMIN_PATH, "taxi-dispatch-admin")?.focus();
+}
+
 /** Opens the map window, or brings it forward if it is already open (same window name). */
 export function openMapWindow() {
   const w = window.open(MAP_PATH, "taxi-dispatch-map", "popup,width=1400,height=900");

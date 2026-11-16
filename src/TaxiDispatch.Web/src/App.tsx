@@ -9,7 +9,8 @@ import type { Draft, LatLng } from "./components/DispatchMap";
 import { MapWindow } from "./components/MapWindow";
 import { OrderForm } from "./components/OrderForm";
 import { RideDetails } from "./components/RideDetails";
-import { isMapWindow, openMapWindow, send, useSync, type DispatchState } from "./sync";
+import { isAdminWindow, isMapWindow, openAdmin, openMapWindow, send, useSync, type DispatchState } from "./sync";
+import { Admin } from "./admin/Admin";
 
 export type Drawer =
   | { kind: "none" }
@@ -27,6 +28,7 @@ export function App() {
   useEffect(() => { if (!token && isMapWindow()) send({ type: "hello" }); }, [token]);
 
   if (!token) return <Login />;
+  if (isAdminWindow()) return <Admin />;
   return isMapWindow() ? <MapWindow /> : <CallCenter />;
 }
 
@@ -99,6 +101,7 @@ function CallCenter() {
         <button onClick={openMapWindow} title="Open the map on the other monitor">
           🗺 Map window{mapLinked ? <i className="linked" title="Map window connected" /> : null}
         </button>
+        <button onClick={openAdmin} title="Drivers, vehicles, companies, tariffs, users… (new tab)">⚙ Admin</button>
       </Header>
       <aside className="board">
         <RideBoard rides={rides.data} loading={rides.isLoading} error={rides.error} selectedId={selectedId} onSelect={selectRide} />

@@ -146,6 +146,28 @@ cd src/TaxiDispatch.Web && npm install && npm run dev
 then open http://localhost:5173/dispatch/ and http://localhost:5173/dispatch/map (`/api` is proxied to http://localhost:8080; set `API_URL` for another API).
 Without Docker, `npm run build` writes the files into `src/TaxiDispatch.Api/wwwroot/dispatch` for `dotnet run`.
 
+## Admin page
+**http://localhost:8080/dispatch/admin** (or **⚙ Admin** in the call center header, opens a new tab): master data,
+with a searchable list on the left and the record on the right. Links work per record, e.g. `/dispatch/admin#drivers/12`.
+
+| Section | What you can do | Who can change it |
+|---|---|---|
+| Companies | defaults (tariff, payment type, discount, signature, invoice, tax), special requests, phone numbers, its clients | Supervisor |
+| Clients | name, company, address (used as pickup), notes, VIP / blocked, phone numbers | any staff |
+| Phone numbers | label, owner (client **or** company), call counters; add by hand | any staff |
+| Drivers | details, app password, company, default vehicle, blocked; categories; documents; payment info (Supervisor only); deactivate | Supervisor |
+| Vehicles | details, car number (links the car on the map), company, blocked; categories; documents; deactivate | Supervisor |
+| Tariffs | prices with a 10 km example (same formula as the API), default tariff | Admin |
+| Payment types | code, name, call center / app | Admin |
+| Categories | driver / vehicle categories (special requests) | Admin |
+| Users | create, role, reset password, disable / enable (logged out at once); hidden for dispatchers | Admin (Supervisor reads) |
+
+- Forms the role can't change are shown read-only; the API enforces the same rules (403).
+- Documents: expired = red, expiring within 30 days = amber; old ones stay as history.
+- "Add number" on a client or company links a number that has called before when nobody owns it yet, and says who owns
+  it otherwise.
+- Changes reach the call center at once (it reloads tariffs, payment types, categories and callers on its next refresh).
+
 ## Car map (live positions)
 Open **http://localhost:8080/map** and log in with a staff user. The page shows every car from the fleet system's
 position feed, refreshed every 5 s: an arrow in the driving direction with the car number, colored by status. Click a car

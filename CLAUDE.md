@@ -9,7 +9,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   DB on host port 5433, user `postgres`, dev password `taxi_dev`. Migrations apply on API startup.
 - Maps: external volumes `taxi-osrm` / `taxi-nominatim` must exist (`docker volume create`, already done on this machine);
   first start downloads + imports Slovenia (OSRM ~1 min, Nominatim ~5 min here). Host ports: OSRM 127.0.0.1:5000, Nominatim 127.0.0.1:8081.
-- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 167 passed (feed + nearest-car checks are skipped if the outside position feed is down).
+- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 168 passed (feed + nearest-car checks are skipped if the outside position feed is down).
   `down -v` keeps the map volumes (external). e2e sends bodies via stdin because Windows argv mangles UTF-8 (š, č, ž).
   If Docker isn't running: start `C:\Users\bostj\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe`.
 - In Git Bash, prefix curl loops with `MSYS_NO_PATHCONV=1` or paths like `/api/roles` get mangled.
@@ -76,7 +76,11 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   `/dispatch/map` = map (`components/MapWindow.tsx`, chosen by `isMapWindow()` from the path; no router).
   `src/sync.ts` BroadcastChannel "taxi-dispatch": call center sends `state` (selected ride id, nearest list, order draft,
   picking); map sends `select` / `pick` / `cancelPick`; `hello` / `bye` / `mapBye` for linking; `token` keeps login/logout
-  in step (`auth.set(token, fromOtherWindow)`). Each window polls the API itself. Backend for it: `GET /api/rides/{id}/nearest-units`
+  in step (`auth.set(token, fromOtherWindow)`). Each window polls the API itself.
+  Admin page `/dispatch/admin` (`src/admin/`, `isAdminWindow()`): hash routing `#section/id|new` in `Admin.tsx`; shared
+  `fields.tsx` (inputs, `EntityPicker`), `ListPane.tsx`, `useCrud.ts` (`can(level)` from the JWT role, `useWrite` →
+  invalidates all queries), `DocumentsTable`, `CategoryChecks`, `OwnedNumbers`; one file per section in `admin/sections/`.
+  Write levels mirror `Policies.cs` (UI read-only otherwise). No backend changes were needed for it. Backend for it: `GET /api/rides/{id}/nearest-units`
   (free units, 15 nearest by air → `OsrmClient.TableAsync`), `POST /api/rides/estimate` (same tariff choice as create via
   `TariffAsync`), `GET /api/geo/route?shape=true`. Payment types URL is `/api/paymenttypes` (no dash).
 
@@ -107,8 +111,12 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
 6. ~~Dispatcher front end~~ first version done (board, order form, rides on the map, nearest free car + assign).
    Possible later: admin screens (clients, companies, drivers, vehicles, tariffs), ride search / history view,
    SignalR push instead of polling (with item 4), front-end tests.
+7. ~~Admin screens~~ done (`/dispatch/admin`). Possible later: document expiry warnings in the call center, ride search /
+   history view, audit log of admin changes.
 
 ## Decisions (dispatcher screen)
 - First version scope: board + new order form + rides on the map + nearest free car (user picked all four).
 - React + Vite (user's choice over plain HTML/JS), UI in English (user's choice). Phone system integration is the last step.
 - Map and call center are separate windows: map on one monitor, call center on the other (user's request).
+- Admin screens on their own page `/dispatch/admin` (user's choice), first version with companies, clients, phone numbers,
+  drivers, vehicles, tariffs, payment types, categories and users (user picked all).
