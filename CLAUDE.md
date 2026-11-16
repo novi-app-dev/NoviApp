@@ -9,7 +9,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   DB on host port 5433, user `postgres`, dev password `taxi_dev`. Migrations apply on API startup.
 - Maps: external volumes `taxi-osrm` / `taxi-nominatim` must exist (`docker volume create`, already done on this machine);
   first start downloads + imports Slovenia (OSRM ~1 min, Nominatim ~5 min here). Host ports: OSRM 127.0.0.1:5000, Nominatim 127.0.0.1:8081.
-- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 166 passed (feed + nearest-car checks are skipped if the outside position feed is down).
+- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 167 passed (feed + nearest-car checks are skipped if the outside position feed is down).
   `down -v` keeps the map volumes (external). e2e sends bodies via stdin because Windows argv mangles UTF-8 (š, č, ž).
   If Docker isn't running: start `C:\Users\bostj\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe`.
 - In Git Bash, prefix curl loops with `MSYS_NO_PATHCONV=1` or paths like `/api/roles` get mangled.
@@ -71,7 +71,12 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   ignores the trailing slash, it looped). Build output `src/TaxiDispatch.Api/wwwroot/dispatch` is gitignored; the Dockerfile
   has a `node:22-alpine` stage that builds it. Dev: `.claude/launch.json` "dispatch-web" = Vite on 5173, `/api` proxied to 8080,
   open `/dispatch/`. The container serves the build baked into the image, so UI changes need `docker compose up -d --build`.
-  Polls `/api/rides/open` + `/api/units` every 5 s (SignalR later). Backend for it: `GET /api/rides/{id}/nearest-units`
+  Polls `/api/rides/open` + `/api/units` every 5 s (SignalR later).
+  Two windows (two monitors): `/dispatch/` = call center (board + order/ride panel, no map, `CallCenter` in App.tsx),
+  `/dispatch/map` = map (`components/MapWindow.tsx`, chosen by `isMapWindow()` from the path; no router).
+  `src/sync.ts` BroadcastChannel "taxi-dispatch": call center sends `state` (selected ride id, nearest list, order draft,
+  picking); map sends `select` / `pick` / `cancelPick`; `hello` / `bye` / `mapBye` for linking; `token` keeps login/logout
+  in step (`auth.set(token, fromOtherWindow)`). Each window polls the API itself. Backend for it: `GET /api/rides/{id}/nearest-units`
   (free units, 15 nearest by air → `OsrmClient.TableAsync`), `POST /api/rides/estimate` (same tariff choice as create via
   `TariffAsync`), `GET /api/geo/route?shape=true`. Payment types URL is `/api/paymenttypes` (no dash).
 
@@ -106,3 +111,4 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
 ## Decisions (dispatcher screen)
 - First version scope: board + new order form + rides on the map + nearest free car (user picked all four).
 - React + Vite (user's choice over plain HTML/JS), UI in English (user's choice). Phone system integration is the last step.
+- Map and call center are separate windows: map on one monitor, call center on the other (user's request).

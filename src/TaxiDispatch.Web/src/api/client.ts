@@ -1,4 +1,5 @@
 // Fetch wrapper: JWT from sessionStorage (same key as /map), ProblemDetails → ApiError, 401 → back to login.
+import { send } from "../sync";
 
 const TOKEN_KEY = "taxi.token";
 
@@ -11,9 +12,12 @@ const listeners = new Set<() => void>();
 
 export const auth = {
   get token() { return token; },
-  set(value: string | null) {
+  /** Logs in / out here and, unless the change came from it, in the other window (call center ⇄ map). */
+  set(value: string | null, fromOtherWindow = false) {
+    if (value === token) return;
     token = value;
     try { value ? sessionStorage.setItem(TOKEN_KEY, value) : sessionStorage.removeItem(TOKEN_KEY); } catch { /* private mode */ }
+    if (!fromOtherWindow) send({ type: "token", token: value });
     listeners.forEach(l => l());
   },
   subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },

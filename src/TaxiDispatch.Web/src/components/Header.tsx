@@ -1,8 +1,15 @@
+import type { ReactNode } from "react";
 import { auth } from "../api/client";
 import type { UnitsResponse } from "../api/types";
 import { time, UNIT_STATUSES } from "../format";
 
-export function Header({ units, onNewOrder }: { units: UnitsResponse | undefined; onNewOrder: () => void }) {
+interface Props {
+  units: UnitsResponse | undefined;
+  onNewOrder?: () => void; // call center window only
+  children?: ReactNode;    // window-specific buttons / status
+}
+
+export function Header({ units, onNewOrder, children }: Props) {
   const user = auth.user();
   const counts: Record<string, number> = {};
   for (const u of units?.units ?? []) counts[u.statusName] = (counts[u.statusName] ?? 0) + 1;
@@ -14,7 +21,8 @@ export function Header({ units, onNewOrder }: { units: UnitsResponse | undefined
   return (
     <header className="top">
       <h1>TaxiDispatch</h1>
-      <button className="primary" onClick={onNewOrder} title="F2">+ New order <kbd>F2</kbd></button>
+      {onNewOrder && <button className="primary" onClick={onNewOrder} title="F2">+ New order <kbd>F2</kbd></button>}
+      {children}
       <div className="counts">
         {UNIT_STATUSES.filter(([s]) => s !== "unknown" || counts[s]).map(([s, label]) => (
           <span key={s} title={label}><i className={`dot ${s}`} />{label} <b>{counts[s] ?? 0}</b></span>

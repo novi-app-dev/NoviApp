@@ -315,6 +315,7 @@ fi
 echo "Dispatcher app"
 page() { CODE=$(curl -s -o /tmp/e2e_body -w '%{http_code}' "${BASE%/api}$1"); BODY=$(cat /tmp/e2e_body); }
 page /dispatch/;            check "dispatcher app at /dispatch/ without login" 200 '<div id="root">'
+page /dispatch/map;         check "map window (second monitor) serves the app" 200 '<div id="root">'
 page /dispatch/rides/42;    check "deep link serves the app" 200 '<div id="root">'
 page /dispatch;             check "/dispatch without slash serves the app" 200 '<div id="root">'
 

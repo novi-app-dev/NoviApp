@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { auth } from "./api/client";
 import { useNearest, useOpenRides, useUnits } from "./api/hooks";
 import { Login } from "./components/Login";
 import { Header } from "./components/Header";
 import { RideBoard } from "./components/RideBoard";
-import { DispatchMap, type Draft, type LatLng } from "./components/DispatchMap";
+import type { Draft, LatLng } from "./components/DispatchMap";
+import { MapWindow } from "./components/MapWindow";
 import { OrderForm } from "./components/OrderForm";
 import { RideDetails } from "./components/RideDetails";
+import { isMapWindow, openMapWindow, send, useSync, type DispatchState } from "./sync";
 
 export type Drawer =
   | { kind: "none" }
@@ -19,25 +21,69 @@ export function App() {
   const token = useSyncExternalStore(auth.subscribe, () => auth.token);
   const qc = useQueryClient();
   useEffect(() => { if (!token) qc.clear(); }, [token, qc]);
-  return token ? <Dispatch /> : <Login />;
+  // login / logout in the other window applies here too
+  useSync(m => { if (m.type === "token") auth.set(m.token, true); });
+  // a map window opened by hand (not from the call center) asks the call center window for its login
+  useEffect(() => { if (!token && isMapWindow()) send({ type: "hello" }); }, [token]);
+
+  if (!token) return <Login />;
+  return isMapWindow() ? <MapWindow /> : <CallCenter />;
 }
 
-function Dispatch() {
+/** Call center window: rides board + order form / ride details. The map runs in its own window (other monitor). */
+function CallCenter() {
   const rides = useOpenRides();
   const units = useUnits();
   const [drawer, setDrawer] = useState<Drawer>({ kind: "none" });
   const [draft, setDraft] = useState<Draft | null>(null);
   const [pick, setPick] = useState<((p: LatLng) => void) | null>(null);
+  const [mapLinked, setMapLinked] = useState(false);
 
   const selectedId = drawer.kind === "ride" || drawer.kind === "edit" ? drawer.rideId : null;
   const selected = useMemo(() => rides.data?.find(r => r.id === selectedId), [rides.data, selectedId]);
   const nearest = useNearest(drawer.kind === "ride" ? selected : undefined);
 
-  const openNew = useCallback(() => setDrawer({ kind: "new" }), []);
+  const openNew = useCallback(() => { setDrawer({ kind: "new" }); setPick(null); }, []);
   const close = useCallback(() => { setDrawer({ kind: "none" }); setDraft(null); setPick(null); }, []);
   const selectRide = useCallback((id: number) => { setDrawer({ kind: "ride", rideId: id }); setDraft(null); setPick(null); }, []);
+  const startPick = useCallback((cb: (p: LatLng) => void) => {
+    setPick(() => cb);
+    if (!mapLinked) openMapWindow();
+  }, [mapLinked]);
 
-  // F2 = new order, Esc = cancel picking on the map, else close the drawer
+  // tell the map window what to show
+  const state: DispatchState = useMemo(() => ({
+    selectedRideId: drawer.kind === "ride" ? selectedId : null,
+    nearest: drawer.kind === "ride" ? nearest.data ?? null : null,
+    draft,
+    picking: !!pick,
+  }), [drawer.kind, selectedId, nearest.data, draft, pick]);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  useEffect(() => { send({ type: "state", state }); }, [state]);
+
+  useSync(m => {
+    switch (m.type) {
+      case "hello":
+        setMapLinked(true);
+        send({ type: "token", token: auth.token });
+        send({ type: "state", state: stateRef.current });
+        break;
+      case "mapBye": setMapLinked(false); setPick(null); break;
+      case "select": selectRide(m.rideId); break;
+      case "pick": pick?.(m.point); setPick(null); break;
+      case "cancelPick": setPick(null); break;
+    }
+  });
+  // "bye" on close; on start it makes an already open map window say hello again (e.g. after reloading this one)
+  useEffect(() => {
+    const bye = () => send({ type: "bye" });
+    window.addEventListener("beforeunload", bye);
+    send({ type: "bye" }); // asks an open map window to say hello again
+    return () => window.removeEventListener("beforeunload", bye);
+  }, []);
+
+  // F2 = new order, Esc = cancel picking on the map, else close the ride
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "F2") { e.preventDefault(); openNew(); }
@@ -48,39 +94,39 @@ function Dispatch() {
   }, [openNew, close, pick, drawer.kind]);
 
   return (
-    <div className={`layout${drawer.kind === "none" ? "" : " with-drawer"}`}>
-      <Header units={units.data} onNewOrder={openNew} />
+    <div className="layout call-center">
+      <Header units={units.data} onNewOrder={openNew}>
+        <button onClick={openMapWindow} title="Open the map on the other monitor">
+          🗺 Map window{mapLinked ? <i className="linked" title="Map window connected" /> : null}
+        </button>
+      </Header>
       <aside className="board">
         <RideBoard rides={rides.data} loading={rides.isLoading} error={rides.error} selectedId={selectedId} onSelect={selectRide} />
       </aside>
-      <main className="map-area">
-        <DispatchMap
-          units={units.data?.units ?? []}
-          rides={rides.data ?? []}
-          selected={drawer.kind === "ride" ? selected : undefined}
-          nearest={drawer.kind === "ride" ? nearest.data : undefined}
-          draft={draft}
-          picking={!!pick}
-          onPick={p => { pick?.(p); setPick(null); }}
-          onSelectRide={selectRide}
-        />
-      </main>
-      {drawer.kind !== "none" && (
-        <section className="drawer">
-          {drawer.kind === "new" && (
-            <OrderForm key="new" onDraft={setDraft} onPickOnMap={cb => setPick(() => cb)} picking={!!pick}
-              onSaved={selectRide} onClose={close} />
-          )}
-          {drawer.kind === "edit" && (selected
-            ? <OrderForm key={`edit-${selected.id}`} ride={selected} onDraft={setDraft} onPickOnMap={cb => setPick(() => cb)}
-                picking={!!pick} onSaved={selectRide} onClose={() => selectRide(selected.id)} />
-            : <Gone onClose={close} />)}
-          {drawer.kind === "ride" && (selected
-            ? <RideDetails ride={selected} nearest={nearest} onEdit={() => setDrawer({ kind: "edit", rideId: selected.id })}
-                onClose={close} />
-            : rides.isLoading ? null : <Gone onClose={close} />)}
-        </section>
-      )}
+      <section className="drawer">
+        {pick && <p className="pick-banner">Click the address on the map screen · Esc to cancel</p>}
+        {drawer.kind === "none" && <Idle onNewOrder={openNew} />}
+        {drawer.kind === "new" && (
+          <OrderForm key="new" onDraft={setDraft} onPickOnMap={startPick} picking={!!pick} onSaved={selectRide} onClose={close} />
+        )}
+        {drawer.kind === "edit" && (selected
+          ? <OrderForm key={`edit-${selected.id}`} ride={selected} onDraft={setDraft} onPickOnMap={startPick}
+              picking={!!pick} onSaved={selectRide} onClose={() => selectRide(selected.id)} />
+          : <Gone onClose={close} />)}
+        {drawer.kind === "ride" && (selected
+          ? <RideDetails ride={selected} nearest={nearest} onEdit={() => setDrawer({ kind: "edit", rideId: selected.id })}
+              onClose={close} />
+          : rides.isLoading ? null : <Gone onClose={close} />)}
+      </section>
+    </div>
+  );
+}
+
+function Idle({ onNewOrder }: { onNewOrder: () => void }) {
+  return (
+    <div className="panel idle">
+      <p>Select a ride on the left or on the map, or</p>
+      <button className="primary" onClick={onNewOrder}>+ New order <kbd>F2</kbd></button>
     </div>
   );
 }

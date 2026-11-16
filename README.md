@@ -119,15 +119,23 @@ Calls older than one month are deleted by `CallRetentionService` (at startup and
   (Supervisor, max one year), `POST /api/rides/archive-now?afterDays=` (Admin).
 
 ## Dispatcher screen
-Open **http://localhost:8080/dispatch** and log in with a staff user.
-- **Board** (left): open rides in three groups: waiting for a car (minutes waiting, red after 5; pre-booked show their
+Two windows, one per monitor, in the same browser:
+- **Call center window** — **http://localhost:8080/dispatch** (log in with a staff user): rides board and the order /
+  ride panel. **🗺 Map window** opens the map (a green dot = the map window is connected); drag it to the other monitor.
+- **Map window** — **http://localhost:8080/dispatch/map**: live cars, open ride pickups as numbered pins, and what the
+  call center window is working on: the selected ride with its route and dashed lines to the nearest free cars, the
+  order being typed (A / B and route). Clicking a ride pin opens that ride in the call center window.
+
+The windows talk over the browser's BroadcastChannel (same browser, same address; nothing goes through the server).
+Logging in or out in one window does the same in the other; a map window opened by hand takes the login of the open call
+center window. Each window reads the API itself, so the map also works alone (e.g. on a wall screen).
+
+- **Board**: open rides in three columns: waiting for a car (minutes waiting, red after 5; pre-booked show their
   time), car on the way, with passenger. Refreshed every 5 s (push with SignalR comes with the phone system integration).
-- **Map** (middle): live cars as on /map, open ride pickups as numbered pins; the selected ride shows its route and
-  dashed lines to the nearest free cars.
 - **New order** (button or **F2**): the phone number is looked up on leaving the field (client / company, VIP / blocked,
   company tariff, payment type, special requests and address filled in); pickup and destination with address search or
-  📍 to click on the map; live km / minutes / price estimate.
-- **Ride** (click a card or pin): details, Picked up / Complete / Edit / Unassign / No-show / Cancel, **nearest free
+  📍 then a click on the map window (opens it if it isn't open; Esc cancels); live km / minutes / price estimate.
+- **Ride** (click a card, or a pin in the map window): details, Picked up / Complete / Edit / Unassign / No-show / Cancel, **nearest free
   cars** with one-click Assign (warns about missing special requests), and assigning any driver by name.
 
 Source: `src/TaxiDispatch.Web` (Vite + React + TypeScript, react-leaflet, TanStack Query). The Dockerfile builds it into
@@ -135,7 +143,7 @@ the API's `wwwroot/dispatch`. Development with hot reload against the API in Doc
 ```bash
 cd src/TaxiDispatch.Web && npm install && npm run dev
 ```
-then open http://localhost:5173/dispatch/ (`/api` is proxied to http://localhost:8080; set `API_URL` for another API).
+then open http://localhost:5173/dispatch/ and http://localhost:5173/dispatch/map (`/api` is proxied to http://localhost:8080; set `API_URL` for another API).
 Without Docker, `npm run build` writes the files into `src/TaxiDispatch.Api/wwwroot/dispatch` for `dotnet run`.
 
 ## Car map (live positions)
