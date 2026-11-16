@@ -20,32 +20,37 @@ interface Props {
 export function RideBoard({ rides, loading, error, selectedId, onSelect }: Props) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(t); }, []);
+  // one search text per list
+  const [search, setSearch] = useState<Record<string, string>>({});
+  const setFor = (key: string) => (text: string) => setSearch(s => ({ ...s, [key]: text }));
 
   if (loading) return <p className="muted pad">Loading rides…</p>;
   if (error && !rides) return <p className="error pad">{error.message}</p>;
 
   const all = rides ?? [];
-  const upcoming = all.filter(r => isUpcomingPrebooking(r, now))
+  const upcomingAll = all.filter(r => isUpcomingPrebooking(r, now))
     .sort((a, b) => a.pickupAt!.localeCompare(b.pickupAt!));
+  const upcoming = upcomingAll.filter(r => matches(r, search.prebooked ?? ""));
   const current = all.filter(r => !isUpcomingPrebooking(r, now));
 
   return (
     <>
       {GROUPS.map(([status, title]) => {
-        const list = current.filter(r => r.status === status);
+        const listAll = current.filter(r => r.status === status);
+        const text = search[status] ?? "";
+        const list = listAll.filter(r => matches(r, text));
         return (
           <section key={status} className="group">
-            <h2><span className={`pin-dot ${status}`} />{title} <span className="count">{list.length}</span></h2>
-            {list.length === 0 && <p className="muted empty">None</p>}
+            <GroupHead title={title} dot={status} shown={list.length} total={listAll.length} text={text} onText={setFor(status)} />
+            {list.length === 0 && <p className="muted empty">{text ? "No match" : "None"}</p>}
             {list.map(r => <RideCard key={r.id} ride={r} now={now} selected={r.id === selectedId} onSelect={onSelect} />)}
           </section>
         );
       })}
       <section className="group prebooked-group">
-        <h2 title={`Shown here until ${PREBOOK_LEAD_MIN} minutes before pickup`}>
-          <span className="pin-dot prebook" />Pre-booked <span className="count">{upcoming.length}</span>
-        </h2>
-        {upcoming.length === 0 && <p className="muted empty">None</p>}
+        <GroupHead title="Pre-booked" dot="prebook" shown={upcoming.length} total={upcomingAll.length} text={search.prebooked ?? ""}
+          onText={setFor("prebooked")} hint={`Shown here until ${PREBOOK_LEAD_MIN} minutes before pickup`} />
+        {upcoming.length === 0 && <p className="muted empty">{search.prebooked ? "No match" : "None"}</p>}
         {upcoming.map((r, i) => {
           const day = dayLabel(r.pickupAt!, now);
           const newDay = i === 0 || dayLabel(upcoming[i - 1].pickupAt!, now) !== day;
@@ -59,6 +64,38 @@ export function RideBoard({ rides, loading, error, selectedId, onSelect }: Props
       </section>
     </>
   );
+}
+
+/** List heading with its count and a search field; both stay on top while the list scrolls. */
+function GroupHead({ title, dot, shown, total, text, onText, hint }: {
+  title: string; dot: string; shown: number; total: number; text: string; onText: (t: string) => void; hint?: string;
+}) {
+  return (
+    <div className="group-head">
+      <h2 title={hint}>
+        <span className={`pin-dot ${dot}`} />{title}
+        <span className="count">{text ? `${shown} / ${total}` : total}</span>
+      </h2>
+      <input type="search" className="group-search" placeholder="Search…" value={text} aria-label={`Search ${title}`}
+        onChange={e => onText(e.target.value)} onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); onText(""); } }} />
+    </div>
+  );
+}
+
+/**
+ * Every word must appear somewhere in the ride: number, passenger, client, company, phone, addresses, car, driver,
+ * special requests, note. Digits also match the phone in local form (041 123 456 ⇄ +38641123456).
+ */
+function matches(r: Ride, text: string) {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = [`#${r.id}`, r.passengerName, r.client, r.company, r.passengerPhone, r.pickupAddress, r.destinationAddress,
+    r.driver, r.driverNumber, r.vehicle, r.note, ...r.specialRequests.map(c => c.name)].filter(Boolean).join(" ").toLowerCase();
+  const digits = (r.passengerPhone ?? "").replace(/\D/g, "");
+  const localDigits = digits.replace(/^386/, "0");
+  const phoneQuery = text.replace(/\D/g, "");
+  if (phoneQuery.length >= 3 && /^[\d\s+/()-]+$/.test(text.trim()) && (digits.includes(phoneQuery) || localDigits.includes(phoneQuery))) return true;
+  return words.every(w => hay.includes(w));
 }
 
 function RideCard({ ride: r, now, selected, onSelect }: { ride: Ride; now: number; selected: boolean; onSelect: (id: number) => void }) {

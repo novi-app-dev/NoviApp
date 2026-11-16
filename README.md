@@ -129,7 +129,8 @@ Two windows, one per monitor, in the same browser:
   only with its own Cancel / × or by saving; ride details also close with Esc or a click beside the dialog). The order
   dialog is wide: the fields on the left, map, estimate and nearest cars on the right. After the phone lookup it shows
   when the number last called and its last ride with its status (an active ride first, with **Open ride**).
-  Each board list (waiting, on the way, with passenger, pre-booked) scrolls on its own.
+  Each board list (waiting, on the way, with passenger, pre-booked) scrolls on its own and has a search field (ride
+  number, passenger, company, phone in any format, addresses, car, driver, special requests; Esc clears it).
   **🗺 Map window** opens the map (a green dot = the map window is connected); drag it to the other monitor.
 - **Map window** — **http://localhost:8080/dispatch/map**: live cars, open ride pickups as numbered pins, and what the
   call center window is working on: the selected ride with its route and dashed lines to the nearest free cars, the

@@ -60,7 +60,9 @@ header.top h1 { font-size: 16px; margin: 0; }
 
 /* ---- board ---- */
 .board .group { overflow-y: auto; min-height: 0; padding: 0 4px 8px 0; scrollbar-gutter: stable; }
-.board .group h2 { position: sticky; top: 0; z-index: 1; background: var(--bg); margin: 0 0 6px; padding: 4px; }
+.board .group .group-head { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 0 0 6px; }
+.group-head h2 { margin: 0 0 4px; padding: 4px 4px 0; }
+.group-search { padding: 4px 8px; font-size: 13px; }
 .group { margin-bottom: 12px; }
 .group h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin: 4px 4px 6px; display: flex; align-items: center; gap: 6px; }
 .group .count { margin-left: auto; background: var(--panel); border-radius: 10px; padding: 0 8px; color: var(--text); }
