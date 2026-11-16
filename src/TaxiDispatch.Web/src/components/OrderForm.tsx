@@ -9,6 +9,7 @@ import type { CallerInfo, Category, GeoPlace, Ride, RideRequest } from "../api/t
 import { fromLocalInput, priceRange, toLocalInput } from "../format";
 import { AddressInput, emptyAddr, shortPlace, type Addr } from "./AddressInput";
 import { CompanyInput } from "./CompanyInput";
+import { CallerHistory } from "./CallerHistory";
 import type { Draft, LatLng } from "./DispatchMap";
 import { useToast } from "./Toast";
 
@@ -19,11 +20,13 @@ interface Props {
   picking: boolean;
   onSaved: (rideId: number) => void;
   onClose: () => void;
+  /** Opens one of the caller's open rides instead (the call is about a ride already ordered). */
+  onOpenRide: (rideId: number) => void;
 }
 
 type Caller = { state: "none" } | { state: "loading" } | { state: "unknown" } | { state: "known"; info: CallerInfo };
 
-export function OrderForm({ ride, onDraft, onPickOnMap, picking, onSaved, onClose }: Props) {
+export function OrderForm({ ride, onDraft, onPickOnMap, picking, onSaved, onClose, onOpenRide }: Props) {
   const toast = useToast();
   const qc = useQueryClient();
   const tariffs = useTariffs();
@@ -215,28 +218,12 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onSaved, onClos
           <button type="button" className="link" onClick={clearCaller}>Not this caller</button>
         </div>
       )}
+      {/* when this number last called and its recent rides, active ones first */}
+      <CallerHistory phone={lookedUp} lastCallAt={info?.lastCallAt ?? null} exceptRideId={ride?.id} onOpenRide={onOpenRide} />
 
-      <AddressInput label="Pickup" value={pickup} onChange={setPickup} required autoFocus={!!ride}
-        onPickOnMap={pickFor(setPickup)} picking={picking} />
-      <AddressInput label="Destination" value={destination} onChange={setDestination}
-        onPickOnMap={pickFor(setDestination)} picking={picking} />
-
-      <div className="field">
-        <label htmlFor="note">Note for the driver</label>
-        <textarea id="note" rows={2} value={note} onChange={e => setNote(e.target.value)} />
-      </div>
-
-      {/* external partner companies; the caller's company is picked by the phone lookup */}
-      <CompanyInput companies={partners.data ?? []} selectedId={companyId} selectedName={companyName} onChoose={chooseCompany} />
-      {selectedCompany && (selectedCompany.notes || selectedCompany.signatureRequired || selectedCompany.delayedPayment || selectedCompany.discountPercent) && (
-        <div className="company-info">
-          {selectedCompany.signatureRequired && <span className="chip">Signature</span>}
-          {selectedCompany.delayedPayment && <span className="chip">Invoice</span>}
-          {selectedCompany.discountPercent ? <span className="chip">−{selectedCompany.discountPercent}%</span> : null}
-          {selectedCompany.notes && <p className="small">{selectedCompany.notes}</p>}
-        </div>
-      )}
-
+      {/* the fields on the left; map, estimate and nearest cars on the right (CSS order) */}
+      <div className="order-body">
+      <aside className="order-side">
       {pickup.lat != null && destination.lat != null && (
         <p className="estimate">
           {estimate.isFetching && !est ? "Calculating…"
@@ -264,6 +251,29 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onSaved, onClos
         {showCars && pickupPoint && wantedNames.length > 0 && cars.data && cars.data.length > 0 &&
           <p className="muted small">Only cars with: {wantedNames.join(", ")}</p>}
       </section>
+      </aside>
+
+      <div className="order-fields">
+      <AddressInput label="Pickup" value={pickup} onChange={setPickup} required autoFocus={!!ride}
+        onPickOnMap={pickFor(setPickup)} picking={picking} />
+      <AddressInput label="Destination" value={destination} onChange={setDestination}
+        onPickOnMap={pickFor(setDestination)} picking={picking} />
+
+      <div className="field">
+        <label htmlFor="note">Note for the driver</label>
+        <textarea id="note" rows={2} value={note} onChange={e => setNote(e.target.value)} />
+      </div>
+
+      {/* external partner companies; the caller's company is picked by the phone lookup */}
+      <CompanyInput companies={partners.data ?? []} selectedId={companyId} selectedName={companyName} onChoose={chooseCompany} />
+      {selectedCompany && (selectedCompany.notes || selectedCompany.signatureRequired || selectedCompany.delayedPayment || selectedCompany.discountPercent) && (
+        <div className="company-info">
+          {selectedCompany.signatureRequired && <span className="chip">Signature</span>}
+          {selectedCompany.delayedPayment && <span className="chip">Invoice</span>}
+          {selectedCompany.discountPercent ? <span className="chip">−{selectedCompany.discountPercent}%</span> : null}
+          {selectedCompany.notes && <p className="small">{selectedCompany.notes}</p>}
+        </div>
+      )}
 
       <div className="field">
         <label>Pickup time</label>
@@ -312,6 +322,8 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onSaved, onClos
       <div className="actions">
         <button className="primary" disabled={saving}>{saving ? "Saving…" : ride ? "Save changes" : "Order ride"}</button>
         <button type="button" onClick={onClose}>Cancel</button>
+      </div>
+      </div>
       </div>
     </form>
   );

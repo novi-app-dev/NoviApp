@@ -34,11 +34,9 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border-radius: 3px; ba
 .dot.to_customer { background: var(--to_customer); } .dot.with_customer { background: var(--with_customer); } .dot.unknown { background: var(--unknown); }
 
 /* ---- layout ---- */
-/* call center window: board | panel; map window: map only */
+/* call center window: full-width board (order / ride in a dialog); map window: map only */
 .layout { display: grid; height: 100%; grid-template-rows: auto 1fr; }
-.layout.call-center { grid-template-columns: 1fr minmax(420px, 34%); grid-template-areas: "top top" "board drawer"; }
-.layout.call-center.panel-left { grid-template-columns: minmax(420px, 34%) 1fr; grid-template-areas: "top top" "drawer board"; }
-.layout.call-center.panel-left .drawer { border-left: none; border-right: 1px solid var(--border); }
+.layout.call-center { grid-template-columns: 1fr; grid-template-areas: "top" "board"; }
 .layout.map-window { grid-template-columns: 1fr; grid-template-areas: "top" "map"; }
 header.top { grid-area: top; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
 header.top h1 { font-size: 16px; margin: 0; }
@@ -47,24 +45,22 @@ header.top h1 { font-size: 16px; margin: 0; }
 .feed { margin-left: auto; color: var(--muted); font-size: 12px; }
 .feed.down { color: #fff; background: var(--danger); padding: 2px 8px; border-radius: 4px; }
 .user { font-weight: 600; }
-/* the three ride groups side by side when there is room */
-.board { grid-area: board; overflow-y: auto; background: var(--bg); padding: 8px; min-height: 0;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 10px; align-content: start; }
+/* four lists side by side, each with its own scrollbar (heading stays on top) */
+.board { grid-area: board; overflow-x: auto; overflow-y: hidden; background: var(--bg); padding: 8px; min-height: 0;
+  display: grid; grid-template-columns: repeat(4, minmax(240px, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 0 10px; }
 .linked { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-left: 6px; vertical-align: 1px; }
 .link-state { font-size: 12px; color: var(--warn); }
 .link-state.on { color: var(--ok); }
 .pick-banner { margin: 0; padding: 8px 16px; background: var(--text); color: #fff; font-weight: 600; position: sticky; top: 0; z-index: 5; }
-.idle { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 60%; color: var(--muted); }
 .map-area { grid-area: map; position: relative; min-height: 0; }
-.drawer { grid-area: drawer; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--border); min-height: 0; }
 
 @media (max-width: 800px) {
-  .layout.call-center, .layout.call-center.panel-left { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; grid-template-areas: "top" "drawer" "board"; }
-  .layout.call-center .drawer { border-left: none; border-right: none; border-bottom: 1px solid var(--border); max-height: 70vh; }
   .counts { display: none; }
 }
 
 /* ---- board ---- */
+.board .group { overflow-y: auto; min-height: 0; padding: 0 4px 8px 0; scrollbar-gutter: stable; }
+.board .group h2 { position: sticky; top: 0; z-index: 1; background: var(--bg); margin: 0 0 6px; padding: 4px; }
 .group { margin-bottom: 12px; }
 .group h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin: 4px 4px 6px; display: flex; align-items: center; gap: 6px; }
 .group .count { margin-left: auto; background: var(--panel); border-radius: 10px; padding: 0 8px; color: var(--text); }
@@ -298,4 +294,48 @@ fieldset.owner legend { font-size: 12px; font-weight: 600; color: var(--muted); 
   .dash-main { padding: 10px; }
   .table-toggle { margin-left: 0; }
   .top-nav a { padding: 5px 8px; }
+}
+
+/* ---- call center dialog (new order, ride details) over the full-width board ---- */
+.dialog-backdrop { position: fixed; inset: 0; z-index: 2000; background: rgba(20, 24, 33, .45); display: flex; align-items: flex-start;
+  justify-content: center; padding: 4vh 16px; }
+.dialog-box { background: var(--panel); border-radius: 12px; width: min(720px, 100%); max-height: 92vh; overflow-y: auto;
+  box-shadow: 0 20px 50px rgba(0,0,0,.3); outline: none; position: relative; }
+.dialog-box .panel { padding: 16px 22px 22px; }
+.dialog-box .pick-banner { border-radius: 12px 12px 0 0; }
+@media (max-width: 700px) {
+  .dialog-backdrop { padding: 0; }
+  .dialog-box { width: 100%; max-height: 100vh; height: 100%; border-radius: 0; }
+}
+
+/* order form in the wide dialog: fields left, map column right */
+.dialog-box.wide { width: min(1180px, 100%); }
+.order-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 22px; align-items: start; }
+.order-side { position: sticky; top: 0; padding-top: 2px; order: 2; } /* map on the right, fields on the left */
+.order-side .order-map { height: 380px; }
+.order-side .order-cars { margin-bottom: 0; }
+.order-fields { min-width: 0; }
+@media (max-width: 900px) {
+  .order-body { grid-template-columns: 1fr; }
+  .order-side { position: static; }
+  .order-side .order-map { height: 240px; }
+}
+
+/* caller history at the top of the order form */
+.caller-history { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin: -2px 0 12px; }
+.caller-history-head { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 13px; }
+.caller-history .active-chip { background: #dbe7fe; color: #1d4ed8; font-weight: 600; }
+.caller-history ul { list-style: none; padding: 0; margin: 6px 0 0; }
+.caller-history li { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-top: 1px solid var(--border); font-size: 13px; }
+.caller-history li.active { background: #eef3fe; border-radius: 4px; border-top-color: transparent; }
+.caller-history li .status { flex: none; font-size: 11px; padding: 0 7px; }
+.caller-history li .status.Completed { background: var(--ok); }
+.caller-history li .status.Cancelled, .caller-history li .status.NoShow { background: #8a8f98; }
+.caller-history .when { flex: none; color: var(--muted); font-size: 12px; width: 92px; }
+.caller-history .route { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.caller-history li button { flex: none; padding: 3px 10px; font-size: 12px; }
+@media (max-width: 700px) {
+  /* phones: one list under the other, the whole board scrolls */
+  .board { grid-template-columns: 1fr; grid-template-rows: none; overflow-y: auto; }
+  .board .group { overflow: visible; }
 }

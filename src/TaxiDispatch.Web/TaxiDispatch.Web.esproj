@@ -1,0 +1,15 @@
+<!--
+  Dispatcher front end (Vite + React + TypeScript) as a Visual Studio JavaScript project, so it shows in the solution.
+  Build = npm run build (writes into ../TaxiDispatch.Api/wwwroot/dispatch, served by the API at /dispatch).
+  Start = npm run dev (Vite on http://localhost:5173/dispatch/, /api proxied to http://localhost:8080).
+  The Docker image builds the front end itself (Dockerfile "web" stage); this file is only for Visual Studio.
+-->
+<Project Sdk="Microsoft.VisualStudio.JavaScript.Sdk/1.0.7204101">
+  <PropertyGroup>
+    <StartupCommand>npm run dev</StartupCommand>
+    <BuildCommand>npm run build</BuildCommand>
+    <!-- vite.config.ts writes the build into the API project -->
+    <BuildOutputFolder>$(MSBuildProjectDirectory)\..\TaxiDispatch.Api\wwwroot\dispatch</BuildOutputFolder>
+    <ShouldRunNpmInstall>true</ShouldRunNpmInstall>
+  </PropertyGroup>
+</Project>

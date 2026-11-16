@@ -1,5 +1,8 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/TaxiDispatch.Api/TaxiDispatch.Api.csproj" />
+    <Project Path="src/TaxiDispatch.Web/TaxiDispatch.Web.esproj" Type="54a90642-561a-4bb1-a94e-469adee60c69">
+      <Build />
+    </Project>
   </Folder>
 </Solution>

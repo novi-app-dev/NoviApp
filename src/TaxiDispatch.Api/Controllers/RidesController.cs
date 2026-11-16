@@ -20,9 +20,10 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
     NearestUnitFinder nearest, UnitTracker tracker)
     : ApiControllerBase(db)
 {
+    /// <param name="phone">A caller's rides, any format: rides from that number's calls or with it as passenger phone.</param>
     [HttpGet]
     public async Task<PagedResult<RideDto>> GetAll(RideStatus? status, DateTime? from, DateTime? to, int? driverId,
-        int? companyId, int? clientId, int? phoneNumberId, int page = 1, int pageSize = 50)
+        int? companyId, int? clientId, int? phoneNumberId, string? phone, int page = 1, int pageSize = 50)
     {
         pageSize = Math.Clamp(pageSize, 1, 500);
         page = Math.Max(page, 1);
@@ -34,6 +35,12 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         if (companyId is not null) q = q.Where(r => r.CompanyId == companyId);
         if (clientId is not null) q = q.Where(r => r.ClientId == clientId);
         if (phoneNumberId is not null) q = q.Where(r => r.PhoneNumberId == phoneNumberId);
+        // a caller's rides: ordered from their number (call) or with it as passenger phone (typed in)
+        if (!string.IsNullOrWhiteSpace(phone))
+        {
+            var p = phones.Normalize(phone);
+            q = p is null ? q.Where(_ => false) : q.Where(r => r.PassengerPhone == p || r.PhoneNumber!.Phone == p);
+        }
         var total = await q.CountAsync();
         var items = await q.OrderByDescending(r => r.CreatedAt).Skip((page - 1) * pageSize).Take(pageSize)
             .Select(RideDto.Projection).ToListAsync();

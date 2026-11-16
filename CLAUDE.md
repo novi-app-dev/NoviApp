@@ -9,7 +9,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   DB on host port 5433, user `postgres`, dev password `taxi_dev`. Migrations apply on API startup.
 - Maps: external volumes `taxi-osrm` / `taxi-nominatim` must exist (`docker volume create`, already done on this machine);
   first start downloads + imports Slovenia (OSRM ~1 min, Nominatim ~5 min here). Host ports: OSRM 127.0.0.1:5000, Nominatim 127.0.0.1:8081.
-- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 197 passed (feed + nearest-car checks are skipped if the outside position feed is down).
+- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 199 passed (feed + nearest-car checks are skipped if the outside position feed is down).
   `down -v` keeps the map volumes (external). e2e sends bodies via stdin because Windows argv mangles UTF-8 (š, č, ž).
   If Docker isn't running: start `C:\Users\bostj\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe`.
 - In Git Bash, prefix curl loops with `MSYS_NO_PATHCONV=1` or paths like `/api/roles` get mangled.
@@ -68,13 +68,14 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   Static files are served before auth (page anonymous, data needs the JWT). Leaflet 1.9.4 from cdnjs, OSM tiles (`Map:TileUrl`).
   `Services/Units/UnitMatcher.cs` = unit → vehicle → ride/driver matching, shared by `/api/units` and nearest-units.
   Demo cars D1, D2, D6 are free (status 0); demo cars are only added while the real feed is up.
-- Dispatcher screen (`src/TaxiDispatch.Web`, Vite + React 18 + TS, react-leaflet 4, TanStack Query 5; no UI kit, plain CSS):
+- Dispatcher screen (`src/TaxiDispatch.Web`, Vite + React 18 + TS, react-leaflet 4, TanStack Query 5; no UI kit, plain CSS;
+  in `TaxiDispatch.slnx` as `TaxiDispatch.Web.esproj`, Microsoft.VisualStudio.JavaScript.Sdk, built with the solution):
   served at `/dispatch` via `MapFallbackToFile("/dispatch/{*path:nonfile}")` (no separate `/dispatch` redirect: routing
   ignores the trailing slash, it looped). Build output `src/TaxiDispatch.Api/wwwroot/dispatch` is gitignored; the Dockerfile
   has a `node:22-alpine` stage that builds it. Dev: `.claude/launch.json` "dispatch-web" = Vite on 5173, `/api` proxied to 8080,
   open `/dispatch/`. The container serves the build baked into the image, so UI changes need `docker compose up -d --build`.
   Polls `/api/rides/open` + `/api/units` every 5 s (SignalR later).
-  Two windows (two monitors): `/dispatch/` = call center (board + order/ride panel, no map, `CallCenter` in App.tsx),
+  Two windows (two monitors): `/dispatch/` = call center (full-width board; new order / edit / ride details in `components/Dialog.tsx` over it, driven by the same `drawer` state; no side panel any more; order form = wide dialog, fields left (`.order-fields`) + map column right (`.order-side`, CSS order 2), `components/CallerHistory.tsx` on top = last call + the one most relevant ride from `GET /api/rides?phone=` (an active one, else the latest) with "Open ride"; board lists scroll separately (`.board .group` overflow, sticky headings); `CallCenter` in App.tsx),
   `/dispatch/map` = map (`components/MapWindow.tsx`, chosen by `isMapWindow()` from the path; no router).
   `src/sync.ts` BroadcastChannel "taxi-dispatch": call center sends `state` (selected ride id, nearest list, order draft,
   picking); map sends `select` / `pick` / `cancelPick`; `hello` / `bye` / `mapBye` for linking; `token` keeps login/logout
@@ -150,3 +151,5 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   commission % (global default + per-driver override, frozen on completion); trip outcomes as above, no "Deleted";
   hours active from the car track; booking channels = our ride sources; pickup radius uses success rate (no driver
   accept / decline yet), no Direct dispatch / Auction toggle.
+- Call center: no side panel; F2 / New order and ride details open in a dialog over the full-width board (user's
+  choice: in-page dialog, not a browser window). Incoming calls will open it once the phone system is connected.

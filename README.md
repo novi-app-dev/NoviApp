@@ -124,8 +124,13 @@ Calls older than one month are deleted by `CallRetentionService` (at startup and
 
 ## Dispatcher screen
 Two windows, one per monitor, in the same browser:
-- **Call center window** — **http://localhost:8080/dispatch** (log in with a staff user): rides board and the order /
-  ride panel. **🗺 Map window** opens the map (a green dot = the map window is connected); drag it to the other monitor.
+- **Call center window** — **http://localhost:8080/dispatch** (log in with a staff user): the rides board over the full
+  width. **F2** / **+ New order** and a click on a ride open a **dialog** over the board (an order being typed closes
+  only with its own Cancel / × or by saving; ride details also close with Esc or a click beside the dialog). The order
+  dialog is wide: the fields on the left, map, estimate and nearest cars on the right. After the phone lookup it shows
+  when the number last called and its last ride with its status (an active ride first, with **Open ride**).
+  Each board list (waiting, on the way, with passenger, pre-booked) scrolls on its own.
+  **🗺 Map window** opens the map (a green dot = the map window is connected); drag it to the other monitor.
 - **Map window** — **http://localhost:8080/dispatch/map**: live cars, open ride pickups as numbered pins, and what the
   call center window is working on: the selected ride with its route and dashed lines to the nearest free cars, the
   order being typed (A / B and route). Clicking a ride pin opens that ride in the call center window.
@@ -134,8 +139,8 @@ The windows talk over the browser's BroadcastChannel (same browser, same address
 Logging in or out in one window does the same in the other; a map window opened by hand takes the login of the open call
 center window. Each window reads the API itself, so the map also works alone (e.g. on a wall screen).
 
-- **Board**: open rides in three columns: waiting for a car (minutes waiting, red after 5; pre-booked show their
-  time), car on the way, with passenger. Refreshed every 5 s (push with SignalR comes with the phone system integration).
+- **Board**: open rides in four columns: waiting for a car (minutes waiting, red after 5; pre-booked show their
+  time), car on the way, with passenger, pre-booked. Refreshed every 5 s (push with SignalR comes with the phone system integration).
 - **New order** (button or **F2**): the phone number is looked up on leaving the field (client / company, VIP / blocked,
   company tariff, payment type, special requests and address filled in); pickup and destination with address search or
   📍 then a click on the map window (opens it if it isn't open; Esc cancels); company type-ahead (external partners);
@@ -144,7 +149,9 @@ center window. Each window reads the API itself, so the map also works alone (e.
 - **Ride** (click a card, or a pin in the map window): details, Picked up / Complete / Edit / Unassign / No-show / Cancel, **nearest free
   cars** with one-click Assign (warns about missing special requests), and assigning any driver by name.
 
-Source: `src/TaxiDispatch.Web` (Vite + React + TypeScript, react-leaflet, TanStack Query). The Dockerfile builds it into
+Source: `src/TaxiDispatch.Web` (Vite + React + TypeScript, react-leaflet, TanStack Query), in the solution as the
+JavaScript project `TaxiDispatch.Web.esproj` (Visual Studio: build = `npm run build` into the API's wwwroot, start = the
+Vite dev server; needs the "ASP.NET and web development" or "Node.js development" workload). The Dockerfile builds it into
 the API's `wwwroot/dispatch`. Development with hot reload against the API in Docker:
 ```bash
 cd src/TaxiDispatch.Web && npm install && npm run dev
@@ -238,6 +245,7 @@ must be an active vehicle and may be shared,
 `/api/vehicles` (deactivate/activate, which also clears it as drivers' default; filters `search` (registration in any format,
 make, model or vehicle number), `companyId`, `categoryId`, `minSeats`, `includeInactive`) with `/{id}/categories` and
 `/{id}/documents` (registration, insurance, technical inspection, taxi licence),
+`/api/rides?phone=` (a caller's rides: from their calls or with it as passenger phone),
 `/api/stats/dashboard`, `/api/settings/commission` (see Dashboard),
 `/api/rides` (see Rides; no delete) with `/open`, `/estimate`, `/{id}/nearest-units`, `/{id}/categories`, `/history`,
 `/api/geo` and `/api/units` (see Car map).

@@ -9,13 +9,12 @@ import type { Draft, LatLng } from "./components/DispatchMap";
 import { MapWindow } from "./components/MapWindow";
 import { OrderForm } from "./components/OrderForm";
 import { RideDetails } from "./components/RideDetails";
+import { Dialog } from "./components/Dialog";
 import { isAdminWindow, isDashboardWindow, isMapWindow, openMapWindow, send, useSync, type DispatchState } from "./sync";
 import { TopNav } from "./components/TopNav";
 // charts (recharts) are only loaded on the dashboard, keeping the call center bundle small
 const Dashboard = lazy(() => import("./components/Dashboard").then(m => ({ default: m.Dashboard })));
 import { Admin } from "./admin/Admin";
-
-const PANEL_KEY = "taxi.dispatch.panelSide";
 
 export type Drawer =
   | { kind: "none" }
@@ -38,7 +37,10 @@ export function App() {
   return isMapWindow() ? <MapWindow /> : <CallCenter />;
 }
 
-/** Call center window: rides board + order form / ride details. The map runs in its own window (other monitor). */
+/**
+ * Call center window: full-width rides board; new order (F2) and ride details open in a dialog over it.
+ * The map runs in its own window (other monitor).
+ */
 function CallCenter() {
   const rides = useOpenRides();
   const units = useUnits();
@@ -46,12 +48,6 @@ function CallCenter() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [pick, setPick] = useState<((p: LatLng) => void) | null>(null);
   const [mapLinked, setMapLinked] = useState(false);
-  // order / ride panel on the left or right, remembered per browser
-  const [panelLeft, setPanelLeft] = useState(() => { try { return localStorage.getItem(PANEL_KEY) === "left"; } catch { return false; } });
-  const togglePanel = () => setPanelLeft(left => {
-    try { localStorage.setItem(PANEL_KEY, left ? "right" : "left"); } catch { /* private mode */ }
-    return !left;
-  });
 
   const selectedId = drawer.kind === "ride" || drawer.kind === "edit" ? drawer.rideId : null;
   const selected = useMemo(() => rides.data?.find(r => r.id === selectedId), [rides.data, selectedId]);
@@ -108,11 +104,8 @@ function CallCenter() {
   }, [openNew, close, pick, drawer.kind]);
 
   return (
-    <div className={`layout call-center${panelLeft ? " panel-left" : ""}`}>
+    <div className="layout call-center">
       <Header units={units.data} onNewOrder={openNew}>
-        <button onClick={togglePanel} title={panelLeft ? "Move the order panel to the right" : "Move the order panel to the left"}>
-          {panelLeft ? "Panel ⇥ right" : "⇤ Panel left"}
-        </button>
         <button onClick={openMapWindow} title="Open the map on the other monitor">
           🗺 Map window{mapLinked ? <i className="linked" title="Map window connected" /> : null}
         </button>
@@ -121,30 +114,25 @@ function CallCenter() {
       <aside className="board">
         <RideBoard rides={rides.data} loading={rides.isLoading} error={rides.error} selectedId={selectedId} onSelect={selectRide} />
       </aside>
-      <section className="drawer">
-        {pick && <p className="pick-banner">Click the address on the map screen · Esc to cancel</p>}
-        {drawer.kind === "none" && <Idle onNewOrder={openNew} />}
-        {drawer.kind === "new" && (
-          <OrderForm key="new" onDraft={setDraft} onPickOnMap={startPick} picking={!!pick} onSaved={selectRide} onClose={close} />
-        )}
-        {drawer.kind === "edit" && (selected
-          ? <OrderForm key={`edit-${selected.id}`} ride={selected} onDraft={setDraft} onPickOnMap={startPick}
-              picking={!!pick} onSaved={selectRide} onClose={() => selectRide(selected.id)} />
-          : <Gone onClose={close} />)}
-        {drawer.kind === "ride" && (selected
-          ? <RideDetails ride={selected} nearest={nearest} onEdit={() => setDrawer({ kind: "edit", rideId: selected.id })}
-              onClose={close} />
-          : rides.isLoading ? null : <Gone onClose={close} />)}
-      </section>
-    </div>
-  );
-}
-
-function Idle({ onNewOrder }: { onNewOrder: () => void }) {
-  return (
-    <div className="panel idle">
-      <p>Select a ride on the left or on the map, or</p>
-      <button className="primary" onClick={onNewOrder}>+ New order <kbd>F2</kbd></button>
+      {/* new order / ride details in a dialog over the full-width board; an order being typed only closes via its own buttons */}
+      {drawer.kind !== "none" && (
+        <Dialog label={drawer.kind === "new" ? "New order" : drawer.kind === "edit" ? "Edit ride" : "Ride details"}
+          onBackdrop={drawer.kind === "ride" && !pick ? close : undefined} wide={drawer.kind !== "ride"}>
+          {pick && <p className="pick-banner">Click the address on the map screen · Esc to cancel</p>}
+          {drawer.kind === "new" && (
+            <OrderForm key="new" onDraft={setDraft} onPickOnMap={startPick} picking={!!pick} onSaved={selectRide} onClose={close}
+              onOpenRide={selectRide} />
+          )}
+          {drawer.kind === "edit" && (selected
+            ? <OrderForm key={`edit-${selected.id}`} ride={selected} onDraft={setDraft} onPickOnMap={startPick} onOpenRide={selectRide}
+                picking={!!pick} onSaved={selectRide} onClose={() => selectRide(selected.id)} />
+            : <Gone onClose={close} />)}
+          {drawer.kind === "ride" && (selected
+            ? <RideDetails ride={selected} nearest={nearest} onEdit={() => setDrawer({ kind: "edit", rideId: selected.id })}
+                onClose={close} />
+            : rides.isLoading ? null : <Gone onClose={close} />)}
+        </Dialog>
+      )}
     </div>
   );
 }

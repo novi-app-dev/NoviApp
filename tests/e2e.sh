@@ -237,6 +237,8 @@ check "company special requests" 201 '"name":"Speaks German"'
 check_re "pickup geocoded" 201 '"pickupLat":46\.05'
 check_re "route distance from OSRM" 201 '"routeDistanceKm":(2[0-9]|3[0-5])\.'
 RIDE_A=$(field id); KM=$(field routeDistanceKm); COMPANY=$(field companyId); PRICE_A=$(field estimatedPriceMin)
+call GET "/rides?phone=041%20123%20456" '' "$MAJA";  check "rides by caller phone (order form history)" 200 "\"id\":$RIDE_A,"
+call GET "/rides?phone=031%20000%20000" '' "$MAJA";  check "no rides for another number" 200 '"total":0'
 check_near "estimate = (2.5 + km * 1.2) - 10%" "$PRICE_A" "$(awk -v k="$KM" 'BEGIN { print (2.5 + k * 1.2) * 0.9 }')"
 ESTIMATE='"pickupLat":46.0514,"pickupLng":14.5060,"destinationLat":46.2237,"destinationLng":14.4576'
 call POST /rides/estimate "{$ESTIMATE,\"companyId\":$COMPANY}" "$MAJA"
