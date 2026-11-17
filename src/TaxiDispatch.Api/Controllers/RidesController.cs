@@ -17,32 +17,60 @@ namespace TaxiDispatch.Api.Controllers;
 /// Rides are never deleted; finished ones move to the history database after RideArchive:AfterDays.
 /// </summary>
 public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmClient osrm, PhoneNormalizer phones,
-    NearestUnitFinder nearest, UnitTracker tracker)
+    NearestUnitFinder nearest, UnitTracker tracker, DispatchNotifier notify, DocumentExpiry documents)
     : ApiControllerBase(db)
 {
     /// <param name="phone">A caller's rides, any format: rides from that number's calls or with it as passenger phone.</param>
+    /// <param name="search">Text in the pickup / destination address, passenger, client, company or note; "#123" or "123" = ride id.</param>
+    /// <param name="byPickup">from / to (and the order) by pickup time (order time for as-soon-as-possible rides) instead of order time.</param>
     [HttpGet]
     public async Task<PagedResult<RideDto>> GetAll(RideStatus? status, DateTime? from, DateTime? to, int? driverId,
-        int? companyId, int? clientId, int? phoneNumberId, string? phone, int page = 1, int pageSize = 50)
+        int? companyId, int? clientId, int? phoneNumberId, string? phone, int? paymentTypeId, string? search,
+        bool byPickup = false, int page = 1, int pageSize = 50)
     {
         pageSize = Math.Clamp(pageSize, 1, 500);
         page = Math.Max(page, 1);
         var q = Db.Rides.AsQueryable();
         if (status is not null) q = q.Where(r => r.Status == status);
-        if (from is not null) q = q.Where(r => r.CreatedAt >= from.Value.ToUniversalTime());
-        if (to is not null) q = q.Where(r => r.CreatedAt < to.Value.ToUniversalTime());
+        if (byPickup)
+        {
+            if (from is not null) q = q.Where(r => (r.PickupAt ?? r.CreatedAt) >= from.Value.ToUniversalTime());
+            if (to is not null) q = q.Where(r => (r.PickupAt ?? r.CreatedAt) < to.Value.ToUniversalTime());
+        }
+        else
+        {
+            if (from is not null) q = q.Where(r => r.CreatedAt >= from.Value.ToUniversalTime());
+            if (to is not null) q = q.Where(r => r.CreatedAt < to.Value.ToUniversalTime());
+        }
         if (driverId is not null) q = q.Where(r => r.DriverId == driverId);
         if (companyId is not null) q = q.Where(r => r.CompanyId == companyId);
         if (clientId is not null) q = q.Where(r => r.ClientId == clientId);
         if (phoneNumberId is not null) q = q.Where(r => r.PhoneNumberId == phoneNumberId);
+        if (paymentTypeId is not null) q = q.Where(r => r.PaymentTypeId == paymentTypeId);
         // a caller's rides: ordered from their number (call) or with it as passenger phone (typed in)
         if (!string.IsNullOrWhiteSpace(phone))
         {
             var p = phones.Normalize(phone);
             q = p is null ? q.Where(_ => false) : q.Where(r => r.PassengerPhone == p || r.PhoneNumber!.Phone == p);
         }
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim();
+            if (long.TryParse(s.TrimStart('#'), out var rideId)) q = q.Where(r => r.Id == rideId);
+            else
+            {
+                var like = SearchText.Like(s);
+                q = q.Where(r => EF.Functions.ILike(r.PickupAddress, like, "\\")
+                    || EF.Functions.ILike(r.DestinationAddress ?? "", like, "\\")
+                    || EF.Functions.ILike(r.PassengerName ?? "", like, "\\")
+                    || EF.Functions.ILike(r.Note ?? "", like, "\\")
+                    || (r.Client != null && EF.Functions.ILike(r.Client.Name, like, "\\"))
+                    || (r.Company != null && EF.Functions.ILike(r.Company.Name, like, "\\")));
+            }
+        }
         var total = await q.CountAsync();
-        var items = await q.OrderByDescending(r => r.CreatedAt).Skip((page - 1) * pageSize).Take(pageSize)
+        var ordered = byPickup ? q.OrderByDescending(r => r.PickupAt ?? r.CreatedAt) : q.OrderByDescending(r => r.CreatedAt);
+        var items = await ordered.ThenByDescending(r => r.Id).Skip((page - 1) * pageSize).Take(pageSize)
             .Select(RideDto.Projection).ToListAsync();
         return new(items, total, page, pageSize);
     }
@@ -87,6 +115,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
 
         Db.Rides.Add(r);
         await Db.SaveChangesAsync();
+        await notify.RideChanged(r.Id);
         return CreatedAtAction(nameof(Get), new { id = r.Id }, (await Get(r.Id)).Value);
     }
 
@@ -102,6 +131,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         r.UpdatedById = userId;
         r.UpdatedAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();
+        await notify.RideChanged(r.Id);
         return NoContent();
     }
 
@@ -110,6 +140,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
     /// <summary>
     /// Assigns a driver (and vehicle, default = the driver's default vehicle). driverId null while assigned = unassign.
     /// Special requests the driver/vehicle don't meet are returned as a warning; the assignment still happens.
+    /// So are expired driver / vehicle documents.
     /// </summary>
     [HttpPost("{id:long}/assign")]
     public async Task<ActionResult<AssignResult>> Assign(long id, AssignRequest req)
@@ -127,7 +158,8 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
             r.AssignedAt = null;
             r.AssignDistanceM = null;
             await Db.SaveChangesAsync();
-            return new AssignResult([]);
+            await notify.RideChanged(r.Id);
+            return new AssignResult([], []);
         }
 
         var driver = await Db.Drivers.Where(d => d.Id == req.DriverId)
@@ -145,9 +177,12 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         r.AssignedAt = DateTime.UtcNow;
         r.AssignDistanceM = await AssignDistanceAsync(r, vehicleId);
         await Db.SaveChangesAsync();
+        await notify.RideChanged(r.Id);
 
         var missing = await MissingSpecialRequestsAsync(id, [(req.DriverId, vehicleId)]);
-        return new AssignResult(missing[(req.DriverId, vehicleId)]);
+        // expired documents of this driver / car: a warning like the special requests, the assignment still happens
+        var expired = (await documents.FindAsync(-1, req.DriverId, vehicleId ?? 0)).ToList();
+        return new AssignResult(missing[(req.DriverId, vehicleId)], expired);
     }
 
     /// <summary>
@@ -201,6 +236,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         r.Status = RideStatus.PickedUp;
         r.PickedUpAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();
+        await notify.RideChanged(r.Id);
         return NoContent();
     }
 
@@ -223,6 +259,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         r.CommissionPercent = await Db.Drivers.Where(d => d.Id == r.DriverId).Select(d => d.CommissionPercent).FirstOrDefaultAsync()
             ?? await SettingsController.CommissionPercentAsync(Db);
         await Db.SaveChangesAsync();
+        await notify.RideChanged(r.Id);
         return (await Get(id)).Value!;
     }
 
@@ -239,6 +276,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         r.CancelledById = userId;
         r.CancelReason = req.Reason;
         await Db.SaveChangesAsync();
+        await notify.RideChanged(r.Id);
         return NoContent();
     }
 
@@ -255,6 +293,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         r.CancelledById = userId;
         r.CancelReason = "No show";
         await Db.SaveChangesAsync();
+        await notify.RideChanged(r.Id);
         return NoContent();
     }
 
@@ -273,6 +312,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         r.UpdatedById = userId;
         r.UpdatedAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();
+        await notify.RideChanged(r.Id);
         return NoContent();
     }
 
@@ -295,6 +335,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         if (!Ride.OpenStatuses.Contains(r.Status)) return WrongState(r, "changed");
         if (await SetCategoriesAsync(r, categoryIds, userId) is { } error) return error;
         await Db.SaveChangesAsync();
+        await notify.RideChanged(r.Id);
         return NoContent();
     }
 
@@ -521,7 +562,8 @@ public record RideRequest(
 public record AssignRequest(int? DriverId, int? VehicleId);
 
 /// <param name="MissingSpecialRequests">Ride categories the assigned driver / vehicle don't have (a warning).</param>
-public record AssignResult(List<CategoryDto> MissingSpecialRequests);
+/// <param name="ExpiredDocuments">Expired current documents of the assigned driver and vehicle (warning only).</param>
+public record AssignResult(List<CategoryDto> MissingSpecialRequests, List<ExpiringDocumentDto> ExpiredDocuments);
 
 /// <param name="DistanceKm">Driving km to the pickup (straight line when ByRoad = false).</param>
 /// <param name="EtaMin">Driving minutes to the pickup; null when routing is down or found no route.</param>

@@ -6,6 +6,7 @@ import {
 } from "../api/hooks";
 import { OrderMap } from "./OrderMap";
 import type { CallerInfo, Category, GeoPlace, Ride, RideRequest } from "../api/types";
+import type { LiveCall } from "../api/live";
 import { fromLocalInput, priceRange, toLocalInput } from "../format";
 import { AddressInput, emptyAddr, shortPlace, type Addr } from "./AddressInput";
 import { CompanyInput } from "./CompanyInput";
@@ -23,11 +24,13 @@ interface Props {
   onClose: () => void;
   /** Opens one of the caller's open rides instead (the call is about a ride already ordered). */
   onOpenRide: (rideId: number) => void;
+  /** New order for a phone call (phone system): caller already looked up; the ride is linked to the call. */
+  call?: LiveCall;
 }
 
 type Caller = { state: "none" } | { state: "loading" } | { state: "unknown" } | { state: "known"; info: CallerInfo };
 
-export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSaved, onClose, onOpenRide }: Props) {
+export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSaved, onClose, onOpenRide, call }: Props) {
   const toast = useToast();
   const qc = useQueryClient();
   const tariffs = useTariffs();
@@ -35,8 +38,9 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
   const categories = useCategories();
   const partners = usePartnerCompanies();
 
-  const [phone, setPhone] = useState(ride?.passengerPhone ?? "");
-  const [lookedUp, setLookedUp] = useState(ride?.passengerPhone ?? "");
+  const callPhone = call && call.caller.phone !== "ANONYMOUS" ? call.caller.phone : "";
+  const [phone, setPhone] = useState(ride?.passengerPhone ?? callPhone);
+  const [lookedUp, setLookedUp] = useState(ride?.passengerPhone ?? callPhone);
   const [caller, setCaller] = useState<Caller>({ state: "none" });
   const [clientId, setClientId] = useState(ride?.clientId ?? null);
   const [companyId, setCompanyId] = useState(ride?.companyId ?? null);
@@ -76,6 +80,15 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
     });
   }, [pickup.lat, pickup.lng, destination.lat, destination.lng, estimate.data, onDraft]);
   useEffect(() => () => onDraft(null), [onDraft]);
+
+  // order for a phone call: the API already looked the caller up
+  useEffect(() => {
+    if (!call || ride) return;
+    setCaller(call.caller.isKnown ? { state: "known", info: call.caller } : { state: "unknown" });
+    if (call.caller.isKnown) void applyCaller(call.caller);
+    // once, for the call the form was opened with
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [call?.callId]);
 
   async function lookup() {
     const p = phone.trim();
@@ -160,6 +173,7 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
       destinationLng: destination.text.trim() ? destination.lng : null,
       pickupAt: asap ? null : fromLocalInput(pickupAt),
       tariffId, paymentTypeId, categoryIds, note: note.trim() || null,
+      callId: ride ? undefined : call?.callId ?? null,
     };
     try {
       let id: number;

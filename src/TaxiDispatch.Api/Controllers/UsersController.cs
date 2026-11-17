@@ -48,6 +48,7 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
             Username = req.Username,
             FullName = req.FullName,
             RoleId = req.RoleId,
+            Extension = CleanExtension(req.Extension),
             CreatedById = actingUserId,
             CreatedAt = DateTime.UtcNow
         };
@@ -57,7 +58,7 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
         return CreatedAtAction(nameof(Get), new { id = user.Id }, (await Get(user.Id)).Value);
     }
 
-    /// <summary>Password is changed only when a new one is sent.</summary>
+    /// <summary>Password is changed only when a new one is sent; the extension only when sent ("" = remove it).</summary>
     [Authorize(Policy = Policies.Admin)]
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, UpdateUserRequest req)
@@ -68,11 +69,16 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
         user.Username = req.Username;
         user.FullName = req.FullName;
         user.RoleId = req.RoleId;
+        // extension left out = unchanged (older clients / scripts); "" clears it
+        if (req.Extension is not null) user.Extension = CleanExtension(req.Extension);
         if (!string.IsNullOrEmpty(req.NewPassword))
             user.PasswordHash = hasher.HashPassword(user, req.NewPassword);
         await Db.SaveChangesAsync();
         return NoContent();
     }
+
+    /// <summary>Extension as the PBX sends it: trimmed, empty = none.</summary>
+    internal static string? CleanExtension(string? ext) => string.IsNullOrWhiteSpace(ext) ? null : ext.Trim();
 
     [Authorize(Policy = Policies.Admin)]
     [HttpPost("{id:int}/disable")]
@@ -106,21 +112,23 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
 }
 
 public record UserDto(int Id, string Username, string FullName, int RoleId, string Role,
-    int? CreatedById, DateTime CreatedAt, int? DisabledById, DateTime? DisabledAt, bool IsActive)
+    int? CreatedById, DateTime CreatedAt, int? DisabledById, DateTime? DisabledAt, bool IsActive, string? Extension)
 {
     public static readonly System.Linq.Expressions.Expression<Func<User, UserDto>> Projection =
         u => new UserDto(u.Id, u.Username, u.FullName, u.RoleId, u.Role.Name,
-            u.CreatedById, u.CreatedAt, u.DisabledById, u.DisabledAt, u.DisabledAt == null);
+            u.CreatedById, u.CreatedAt, u.DisabledById, u.DisabledAt, u.DisabledAt == null, u.Extension);
 }
 
 public record CreateUserRequest(
     [Required, MaxLength(50)] string Username,
     [Required, MaxLength(200)] string FullName,
     [Required, MinLength(8)] string Password,
-    [Range(1, int.MaxValue)] int RoleId);
+    [Range(1, int.MaxValue)] int RoleId,
+    [MaxLength(20)] string? Extension = null);
 
 public record UpdateUserRequest(
     [Required, MaxLength(50)] string Username,
     [Required, MaxLength(200)] string FullName,
     [Range(1, int.MaxValue)] int RoleId,
-    [MinLength(8)] string? NewPassword);
+    [MinLength(8)] string? NewPassword,
+    [MaxLength(20)] string? Extension = null);

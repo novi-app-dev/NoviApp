@@ -41,6 +41,23 @@ services:
         condition: service_healthy
       # not on the map services: rides work without them (no distance / estimate)
 
+  # --- phone system: Asterisk / FreePBX AMI → API (docs/asterisk.md). Off by default: docker compose --profile pbx up -d ---
+  pbx-bridge:
+    profiles: [pbx]
+    build:
+      context: .
+      dockerfile: src/TaxiDispatch.PbxBridge/Dockerfile
+    environment:
+      Ami__Host: "${AMI_HOST:-host.docker.internal}"
+      Ami__Port: "${AMI_PORT:-5038}"
+      Ami__User: "${AMI_USER:-taxidispatch}"
+      Ami__Secret: "${AMI_SECRET:-}"
+      Api__BaseUrl: "http://api:8080"
+      Api__Key: "${PBX_API_KEY:-dev-pbx-key}"
+    depends_on:
+      - api
+    restart: unless-stopped
+
   # --- maps: Slovenia extract from Geofabrik, downloaded once into the taxi-osrm volume ---
   map-download:
     image: curlimages/curl:8.11.1

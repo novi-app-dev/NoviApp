@@ -12,7 +12,7 @@ namespace TaxiDispatch.Api.Controllers;
 /// Call flow: POST incoming (from the phone system) → POST {id}/answer (dispatcher) → POST {id}/end.
 /// Only the last month of calls is kept.
 /// </summary>
-public class CallsController(TaxiDbContext db, PhoneNormalizer phones, CallerInfoService callers)
+public class CallsController(TaxiDbContext db, PhoneNormalizer phones, CallerInfoService callers, DispatchNotifier notify)
     : ApiControllerBase(db)
 {
     [HttpGet]
@@ -66,7 +66,26 @@ public class CallsController(TaxiDbContext db, PhoneNormalizer phones, CallerInf
         await tx.CommitAsync();
 
         var caller = (await callers.GetAsync(phoneNumberId))!;
-        return CreatedAtAction(nameof(Get), new { id = call.Id }, new IncomingCallResponse(call.Id, caller));
+        var response = new IncomingCallResponse(call.Id, caller);
+        await notify.IncomingCall(await UsersWithExtensionsAsync(req.Extensions), response);
+        return CreatedAtAction(nameof(Get), new { id = call.Id }, response);
+    }
+
+    /// <summary>
+    /// More extensions started ringing for a call already reported (e.g. a ring group). Their dispatchers get the
+    /// incoming-call pop-up too; nothing is stored.
+    /// </summary>
+    [Authorize(Policy = Policies.PhoneSystemOnly)]
+    [HttpPost("{id:long}/ringing")]
+    public async Task<IActionResult> Ringing(long id, RingingRequest req)
+    {
+        var call = await Db.Calls.Where(c => c.Id == id)
+            .Select(c => new { c.PhoneNumberId, c.AnsweredAt, c.EndedAt }).FirstOrDefaultAsync();
+        if (call is null) return NotFound();
+        var userIds = await UsersWithExtensionsAsync(req.Extensions);
+        if (call.AnsweredAt is null && call.EndedAt is null && userIds.Count > 0)
+            await notify.IncomingCall(userIds, new IncomingCallResponse(id, (await callers.GetAsync(call.PhoneNumberId))!));
+        return NoContent();
     }
 
     /// <summary>The logged-in dispatcher picks up. A second answer of the same call is ignored.</summary>
@@ -75,11 +94,49 @@ public class CallsController(TaxiDbContext db, PhoneNormalizer phones, CallerInf
     {
         if (await ActingUserIdAsync() is not int userId) return NoActingUser();
         if (!await Db.Calls.AnyAsync(c => c.Id == id)) return NotFound();
-        await Db.Calls.Where(c => c.Id == id && c.AnsweredAt == null)
+        var taken = await Db.Calls.Where(c => c.Id == id && c.AnsweredAt == null)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(c => c.AnsweredAt, DateTime.UtcNow)
                 .SetProperty(c => c.AnsweredById, userId));
+        if (taken == 1) await notify.CallTaken(id, userId);
         return NoContent();
+    }
+
+    /// <summary>
+    /// The phone system says which extension picked up. The dispatcher with that extension is stored as the one who
+    /// answered and their call center opens the order form for the caller. An unknown extension (not a dispatcher)
+    /// is ignored. Only the first answer counts.
+    /// </summary>
+    [Authorize(Policy = Policies.PhoneSystemOnly)]
+    [HttpPost("{id:long}/answered")]
+    public async Task<IActionResult> Answered(long id, AnsweredRequest req)
+    {
+        var call = await Db.Calls.Where(c => c.Id == id).Select(c => new { c.PhoneNumberId }).FirstOrDefaultAsync();
+        if (call is null) return NotFound();
+        var ext = UsersController.CleanExtension(req.Extension);
+        var userId = ext is null ? null
+            : await Db.Users.Where(u => u.Extension == ext && u.DisabledAt == null).Select(u => (int?)u.Id).FirstOrDefaultAsync();
+        if (userId is null) return NoContent();
+
+        var taken = await Db.Calls.Where(c => c.Id == id && c.AnsweredAt == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(c => c.AnsweredAt, DateTime.UtcNow)
+                .SetProperty(c => c.AnsweredById, userId));
+        if (taken == 1)
+        {
+            await notify.CallTaken(id, userId.Value);
+            await notify.CallAnswered(userId.Value, new IncomingCallResponse(id, (await callers.GetAsync(call.PhoneNumberId))!));
+        }
+        return NoContent();
+    }
+
+    /// <summary>Active users with one of these extensions; empty when none sent or none matches (= everyone is told).</summary>
+    private async Task<List<int>> UsersWithExtensionsAsync(IEnumerable<string>? extensions)
+    {
+        var list = (extensions ?? []).Select(UsersController.CleanExtension).OfType<string>().Distinct().ToList();
+        if (list.Count == 0) return [];
+        return await Db.Users.Where(u => u.Extension != null && list.Contains(u.Extension) && u.DisabledAt == null)
+            .Select(u => u.Id).ToListAsync();
     }
 
     /// <summary>
@@ -103,6 +160,7 @@ public class CallsController(TaxiDbContext db, PhoneNormalizer phones, CallerInf
             await Db.PhoneNumbers.Where(p => p.Id == phoneNumberId)
                 .ExecuteUpdateAsync(s => s.SetProperty(p => p.SuccessCount, p => p.SuccessCount + 1));
         await tx.CommitAsync();
+        if (ended == 1) await notify.CallEnded(id);
         return NoContent();
     }
 
@@ -124,8 +182,15 @@ public record CallDto(long Id, int PhoneNumberId, string Phone, DateTime CallAt,
             c.EndedAt, c.AnsweredById, c.IsSuccessful);
 }
 
-/// <summary>Phone = caller ID in any format; empty for a hidden number.</summary>
-public record IncomingCallRequest(string? Phone);
+/// <summary>
+/// Phone = caller ID in any format; empty for a hidden number. Extensions = the extensions ringing (optional): only
+/// their dispatchers get the pop-up; none sent or none known = every dispatcher.
+/// </summary>
+public record IncomingCallRequest(string? Phone, List<string>? Extensions = null);
+
+public record RingingRequest(List<string> Extensions);
+
+public record AnsweredRequest(string? Extension);
 
 public record IncomingCallResponse(long CallId, CallerInfo Caller);
 

@@ -75,3 +75,24 @@ async function problemText(res: Response): Promise<string> {
 
 export const q = (params: Record<string, string | number | boolean | null | undefined>) =>
   new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== "").map(([k, v]) => [k, String(v)])).toString();
+
+/** Downloads a file from the API (with the login token) and saves it under the server's or the given file name. */
+export async function download(path: string, fallbackName: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(path, { headers: token ? { Authorization: "Bearer " + token } : {} });
+  } catch {
+    throw new ApiError(0, "API not reachable");
+  }
+  if (res.status === 401) { auth.set(null); throw new ApiError(401, "Logged out"); }
+  if (!res.ok) throw new ApiError(res.status, await problemText(res));
+  const name = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get("Content-Disposition") ?? "")?.[1];
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name ? decodeURIComponent(name) : fallbackName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}

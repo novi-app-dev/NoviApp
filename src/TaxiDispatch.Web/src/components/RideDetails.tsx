@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import { refreshAll, rideApi, useDriverSearch, useRideAction } from "../api/hooks";
 import type { NearestUnit, Ride } from "../api/types";
 import { useDebounced } from "./AddressInput";
-import { dateTime, isUpcomingPrebooking, money, PREBOOK_LEAD_MIN, priceRange, RIDE_STATUS_LABEL, time } from "../format";
+import { dateTime, docLabel, isUpcomingPrebooking, money, PREBOOK_LEAD_MIN, priceRange, RIDE_STATUS_LABEL, time } from "../format";
 import { useToast } from "./Toast";
 
 interface Props {
@@ -84,6 +84,8 @@ function useAssign(ride: Ride) {
       toast(`Ride #${ride.id} assigned to ${label}`, "success");
       if (res.missingSpecialRequests.length)
         toast(`Missing special requests: ${res.missingSpecialRequests.map(c => c.name).join(", ")}`, "warning");
+      if (res.expiredDocuments.length)
+        toast(`Expired documents: ${res.expiredDocuments.map(d => `${d.ownerName} ${docLabel(d.documentType)}`).join(", ")}`, "warning");
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {

@@ -57,3 +57,10 @@ export const toLocalInput = (iso: string | null) => {
   return d.toISOString().slice(0, 16);
 };
 export const fromLocalInput = (value: string) => (value ? new Date(value).toISOString() : null);
+
+/** Driver / vehicle document types as the API names them. */
+export const DOCUMENT_LABEL: Record<string, string> = {
+  DrivingLicence: "driving licence", TaxiPermit: "taxi permit",
+  Registration: "registration", Insurance: "insurance", TechnicalInspection: "technical inspection", TaxiLicence: "taxi licence",
+};
+export const docLabel = (type: string) => DOCUMENT_LABEL[type] ?? type;

@@ -16,7 +16,7 @@ export function Users({ sel, go }: SectionProps) {
         localSearch={(u, s) => `${u.username} ${u.fullName}`.toLowerCase().includes(s)}
         row={u => ({
           title: <>{u.fullName} <span className="muted">({u.username})</span></>,
-          sub: u.role,
+          sub: u.extension ? `${u.role} · ext. ${u.extension}` : u.role,
           badge: u.isActive ? null : <Badge kind="muted">disabled</Badge>,
           dim: !u.isActive,
         })}
@@ -33,6 +33,7 @@ function UserForm({ user: u, canWrite, onSaved }: { user: AdminUser | null; canW
   const roles = useList<Role>(["roles"], "/api/roles");
   const { values: v, set, setValues } = useForm({
     username: u?.username ?? "", fullName: u?.fullName ?? "", roleId: u?.roleId ?? null as number | null, password: "",
+    extension: u?.extension ?? "",
   });
   const self = u != null && auth.user()?.name === u.username;
 
@@ -41,11 +42,13 @@ function UserForm({ user: u, canWrite, onSaved }: { user: AdminUser | null; canW
     try {
       if (u) {
         await write.run(`/api/users/${u.id}`, "PUT",
-          { username: v.username.trim(), fullName: v.fullName.trim(), roleId: v.roleId, newPassword: v.password || null }, "User saved");
+          { username: v.username.trim(), fullName: v.fullName.trim(), roleId: v.roleId, newPassword: v.password || null,
+            extension: v.extension.trim() }, "User saved");
         setValues(s => ({ ...s, password: "" }));
       } else {
         onSaved((await write.run<AdminUser>("/api/users", "POST",
-          { username: v.username.trim(), fullName: v.fullName.trim(), roleId: v.roleId, password: v.password }, "User created")).id);
+          { username: v.username.trim(), fullName: v.fullName.trim(), roleId: v.roleId, password: v.password,
+            extension: v.extension.trim() || null }, "User created")).id);
       }
     } catch { /* toast shown */ }
   }
@@ -62,6 +65,8 @@ function UserForm({ user: u, canWrite, onSaved }: { user: AdminUser | null; canW
         <TextField label="Full name" value={v.fullName} onChange={set("fullName")} required maxLength={200} disabled={ro} />
         <SelectField label="Role" value={v.roleId} onChange={set("roleId")} required disabled={ro}
           options={(roles.data?.items ?? []).map(r => [r.id, r.role])} />
+        <TextField label="Phone extension" value={v.extension} onChange={set("extension")} maxLength={20} disabled={ro}
+          hint="Calls ringing on this extension pop up on this user's call center" />
         {!ro && <TextField label={u ? "New password" : "Password"} value={v.password} onChange={set("password")} type="password"
           autoComplete="new-password" required={!u} hint={u ? "At least 8 characters · leave empty to keep" : "At least 8 characters"} />}
       </div>

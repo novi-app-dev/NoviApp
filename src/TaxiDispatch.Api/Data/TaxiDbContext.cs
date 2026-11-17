@@ -32,6 +32,8 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
     public DbSet<RideCategory> RideCategories => Set<RideCategory>();
     public DbSet<UnitPosition> UnitPositions => Set<UnitPosition>();
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
+    public DbSet<Zone> Zones => Set<Zone>();
+    public DbSet<Stand> Stands => Set<Stand>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -52,6 +54,8 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.Property(x => x.PasswordHash).HasMaxLength(255);
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
             e.HasIndex(x => x.Username).IsUnique();
+            e.Property(x => x.Extension).HasMaxLength(20);
+            e.HasIndex(x => x.Extension).IsUnique();
             e.HasOne(x => x.Role).WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.DisabledById).OnDelete(DeleteBehavior.Restrict);
@@ -378,6 +382,48 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.Property(x => x.Value).HasMaxLength(200);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
             e.HasData(new AppSetting { Key = AppSetting.CommissionPercent, Value = "0" });
+        });
+
+        b.Entity<Zone>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(100);
+            e.HasIndex(x => x.Title).IsUnique();
+            e.Property(x => x.Polygon).HasPolygon();
+            e.Property(x => x.BackupZone1Id).HasColumnName("backup_zone_1_id");
+            e.Property(x => x.BackupZone2Id).HasColumnName("backup_zone_2_id");
+            e.Property(x => x.BackupZone3Id).HasColumnName("backup_zone_3_id");
+            e.Property(x => x.BackupZone4Id).HasColumnName("backup_zone_4_id");
+            e.Property(x => x.BackupZone5Id).HasColumnName("backup_zone_5_id");
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
+            // deleting a zone just drops it from the other zones' backup lists
+            e.HasOne<Zone>().WithMany().HasForeignKey(x => x.BackupZone1Id).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Zone>().WithMany().HasForeignKey(x => x.BackupZone2Id).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Zone>().WithMany().HasForeignKey(x => x.BackupZone3Id).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Zone>().WithMany().HasForeignKey(x => x.BackupZone4Id).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Zone>().WithMany().HasForeignKey(x => x.BackupZone5Id).OnDelete(DeleteBehavior.SetNull);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("chk_zones_limits",
+                    "(autodispatch_distance_limit IS NULL OR autodispatch_distance_limit >= 0) AND " +
+                    "(driver_pickup_maximum_minutes IS NULL OR driver_pickup_maximum_minutes >= 0)");
+                t.HasCheckConstraint("chk_zones_polygon", "jsonb_array_length(polygon) >= 3");
+            });
+        });
+
+        b.Entity<Stand>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(100);
+            e.HasIndex(x => x.Title).IsUnique();
+            e.Property(x => x.LocationPolygon).HasPolygon();
+            e.Property(x => x.AddressPolygon).HasPolygon();
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Stand>().WithMany().HasForeignKey(x => x.BackupStandId).OnDelete(DeleteBehavior.SetNull);
+            e.ToTable(t => t.HasCheckConstraint("chk_stands_polygons",
+                "jsonb_array_length(location_polygon) >= 3 AND jsonb_array_length(address_polygon) >= 3"));
         });
 
         // created PARTITION BY RANGE (recorded_at) in the AddUnitPositions migration's raw SQL;

@@ -2,6 +2,9 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useS
 import { useQueryClient } from "@tanstack/react-query";
 import { auth } from "./api/client";
 import { useNearest, useOpenRides, useUnits } from "./api/hooks";
+import { useLive, type LiveCall } from "./api/live";
+import { IncomingCalls } from "./components/IncomingCalls";
+import { DocumentWarnings } from "./components/DocumentWarnings";
 import { Login } from "./components/Login";
 import { Header } from "./components/Header";
 import { RideBoard } from "./components/RideBoard";
@@ -10,15 +13,20 @@ import { MapWindow } from "./components/MapWindow";
 import { OrderForm } from "./components/OrderForm";
 import { RideDetails } from "./components/RideDetails";
 import { Dialog } from "./components/Dialog";
-import { isAdminWindow, isDashboardWindow, isMapWindow, openMapWindow, send, useSync, type DispatchState } from "./sync";
+import {
+  isAdminWindow, isDashboardWindow, isMapWindow, isRidesWindow, isStatementsWindow, openMapWindow, send, useSync, type DispatchState,
+} from "./sync";
 import { TopNav } from "./components/TopNav";
 // charts (recharts) are only loaded on the dashboard, keeping the call center bundle small
 const Dashboard = lazy(() => import("./components/Dashboard").then(m => ({ default: m.Dashboard })));
+// ride search and company statements are separate pages, loaded only there
+const RideSearch = lazy(() => import("./components/RideSearch").then(m => ({ default: m.RideSearch })));
+const Statements = lazy(() => import("./components/Statements").then(m => ({ default: m.Statements })));
 import { Admin } from "./admin/Admin";
 
 export type Drawer =
   | { kind: "none" }
-  | { kind: "new" }
+  | { kind: "new"; call?: LiveCall }
   | { kind: "edit"; rideId: number }
   | { kind: "ride"; rideId: number };
 
@@ -26,6 +34,7 @@ export function App() {
   const token = useSyncExternalStore(auth.subscribe, () => auth.token);
   const qc = useQueryClient();
   useEffect(() => { if (!token) qc.clear(); }, [token, qc]);
+  useLive(qc);
   // login / logout in the other window applies here too
   useSync(m => { if (m.type === "token") auth.set(m.token, true); });
   // a map window opened by hand (not from the call center) asks the call center window for its login
@@ -34,6 +43,8 @@ export function App() {
   if (!token) return <Login />;
   if (isAdminWindow()) return <Admin />;
   if (isDashboardWindow()) return <Suspense fallback={<p className="pad muted">Loading dashboard…</p>}><Dashboard /></Suspense>;
+  if (isRidesWindow()) return <Suspense fallback={<p className="pad muted">Loading…</p>}><RideSearch /></Suspense>;
+  if (isStatementsWindow()) return <Suspense fallback={<p className="pad muted">Loading…</p>}><Statements /></Suspense>;
   return isMapWindow() ? <MapWindow /> : <CallCenter />;
 }
 
@@ -54,6 +65,14 @@ function CallCenter() {
   const nearest = useNearest(drawer.kind === "ride" ? selected : undefined);
 
   const openNew = useCallback(() => { setDrawer({ kind: "new" }); setPick(null); }, []);
+  // a phone call opens the order form unless an order is being typed or edited (that one is never thrown away)
+  const drawerRef = useRef(drawer);
+  drawerRef.current = drawer;
+  const openCall = useCallback((call: LiveCall) => {
+    if (drawerRef.current.kind === "new" || drawerRef.current.kind === "edit") return false;
+    setDrawer({ kind: "new", call }); setPick(null);
+    return true;
+  }, []);
   const close = useCallback(() => { setDrawer({ kind: "none" }); setDraft(null); setPick(null); }, []);
   const selectRide = useCallback((id: number) => { setDrawer({ kind: "ride", rideId: id }); setDraft(null); setPick(null); }, []);
   // a click on the order form's own map while picking (same as a click on the map screen)
@@ -109,8 +128,10 @@ function CallCenter() {
         <button onClick={openMapWindow} title="Open the map on the other monitor">
           🗺 Map window{mapLinked ? <i className="linked" title="Map window connected" /> : null}
         </button>
+        <DocumentWarnings />
         <TopNav showMap={false} />
       </Header>
+      <IncomingCalls onOpen={openCall} />
       <aside className="board">
         <RideBoard rides={rides.data} loading={rides.isLoading} error={rides.error} selectedId={selectedId} onSelect={selectRide} />
       </aside>
@@ -120,7 +141,7 @@ function CallCenter() {
           onBackdrop={drawer.kind === "ride" && !pick ? close : undefined} wide={drawer.kind !== "ride"}>
           {pick && <p className="pick-banner">Click the address on the map{mapLinked ? " (here or on the map screen)" : ""} · Esc to cancel</p>}
           {drawer.kind === "new" && (
-            <OrderForm key="new" onDraft={setDraft} onPickOnMap={startPick} picking={!!pick} onMapPick={mapPick} onSaved={selectRide} onClose={close}
+            <OrderForm key={`new-${drawer.call?.callId ?? 0}`} call={drawer.call} onDraft={setDraft} onPickOnMap={startPick} picking={!!pick} onMapPick={mapPick} onSaved={selectRide} onClose={close}
               onOpenRide={selectRide} />
           )}
           {drawer.kind === "edit" && (selected

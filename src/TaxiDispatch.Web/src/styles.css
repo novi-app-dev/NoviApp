@@ -44,6 +44,9 @@ header.top h1 { font-size: 16px; margin: 0; }
 .counts b { color: var(--text); }
 .feed { margin-left: auto; color: var(--muted); font-size: 12px; }
 .feed.down { color: #fff; background: var(--danger); padding: 2px 8px; border-radius: 4px; }
+.live { color: var(--muted); font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
+.live .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn, #eda100); display: inline-block; }
+.live.on .dot { background: var(--ok, #1baf7a); }
 .user { font-weight: 600; }
 /* four lists side by side, each with its own scrollbar (heading stays on top) */
 .board { grid-area: board; overflow-x: auto; overflow-y: hidden; background: var(--bg); padding: 8px; min-height: 0;
@@ -343,3 +346,64 @@ fieldset.owner legend { font-size: 12px; font-weight: 600; color: var(--muted); 
   .board { grid-template-columns: 1fr; grid-template-rows: none; overflow-y: auto; }
   .board .group { overflow: visible; }
 }
+
+/* incoming calls from the phone system (IncomingCalls.tsx), above dialogs */
+.incoming-calls { position: fixed; z-index: 2500; top: 56px; right: 16px; display: grid; gap: 8px; max-width: min(380px, calc(100% - 32px)); }
+.incoming-call { display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 10px 12px; border: 2px solid var(--ok);
+  background: var(--panel); border-radius: var(--radius); box-shadow: 0 6px 18px rgba(0,0,0,.18); cursor: pointer; }
+.incoming-call.mine { border-color: var(--primary); }
+.incoming-call .ring { font-size: 22px; animation: ring 1s ease-in-out infinite; }
+.chip.vip { background: #fff3c4; }
+.chip.danger { background: var(--danger); color: #fff; }
+@keyframes ring { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-15deg); } 75% { transform: rotate(15deg); } }
+@media (prefers-reduced-motion: reduce) { .incoming-call .ring { animation: none; } }
+
+/* call center: expiring documents badge (DocumentWarnings.tsx) */
+.doc-warn { position: relative; }
+.doc-warn > button.warn { color: var(--warn); border-color: #f3d19e; background: #fff8e6; }
+.doc-warn > button.danger { background: #fdecec; }
+.doc-warn-list { position: fixed; z-index: 2000; max-height: 60vh; overflow: auto;
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 8px; }
+
+/* ride search (RideSearch.tsx) and statements (Statements.tsx) pages */
+.search-filters { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; margin-bottom: 14px; }
+.search-filters label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); min-width: 140px; }
+.search-filters label.grow { flex: 1 1 240px; }
+.search-filters input, .search-filters select { width: 100%; }
+.table-scroll { overflow-x: auto; }
+table.grid tr.clickable { cursor: pointer; }
+table.grid tr.clickable:hover td, table.grid tr.clickable:focus td { background: var(--hover); }
+table.grid tr.selected td { background: #e6efff; }
+table.grid .num { text-align: right; white-space: nowrap; }
+table.grid .nowrap { white-space: nowrap; }
+.pager { display: flex; gap: 8px; align-items: center; }
+.status-badge { display: inline-block; padding: 0 7px; border-radius: 10px; font-size: 12px; background: #e8ecf2; white-space: nowrap; }
+.status-badge.Ordered { background: #fde2e2; } .status-badge.Assigned { background: #ffe8d1; } .status-badge.PickedUp { background: #dde8ff; }
+.status-badge.Completed { background: #dcf3e6; } .status-badge.Cancelled, .status-badge.NoShow { background: #eceef1; color: var(--muted); }
+dl.details { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+dl.details > div { display: contents; }
+dl.details dt { color: var(--muted); font-size: 13px; }
+dl.details dd { margin: 0; }
+.statements { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(0, 2.2fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .statements { grid-template-columns: 1fr; } }
+.chip.warn-chip { background: #fff4cc; color: var(--warn); }
+.warn { color: var(--warn); }
+
+/* admin: zones / stands polygon editor */
+.sub-head { font-size: 14px; margin: 14px 0 6px; }
+.poly-editor { margin-bottom: 8px; }
+.poly-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.poly-hint { margin: 4px 0 0; }
+.poly-tools .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.poly-tools .seg button { border: none; border-radius: 0; }
+.poly-tools .seg button + button { border-left: 1px solid var(--border); }
+.poly-tools .seg button.on { background: #e8f0fe; font-weight: 600; }
+.poly-tools .seg i, .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; }
+.legend { margin: 0 0 6px; }
+.poly-map { height: 480px; border: 1px solid var(--border); border-radius: var(--radius); }
+.poly-map.tall { height: calc(100vh - 170px); min-height: 360px; }
+.poly-map-wrap.drawing .poly-map, .poly-map-wrap.drawing .leaflet-interactive { cursor: crosshair !important; }
+.poly-vertex span, .poly-mid span { display: block; box-sizing: border-box; width: 100%; height: 100%; background: #fff; border: 3px solid; border-radius: 50%; }
+.poly-mid span { border-width: 2px; opacity: .75; }
+.poly-vertex, .poly-mid { cursor: move; }
+@media (max-width: 760px) { .poly-map { height: 340px; } }

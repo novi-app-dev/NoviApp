@@ -12,6 +12,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    proxy: { "/api": process.env.API_URL ?? "http://localhost:8080" },
+    // ws: the live-update hub (/api/hubs/dispatch) uses WebSockets
+    proxy: { "/api": { target: process.env.API_URL ?? "http://localhost:8080", ws: true } },
   },
 });

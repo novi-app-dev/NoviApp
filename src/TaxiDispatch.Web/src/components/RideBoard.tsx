@@ -86,7 +86,7 @@ function GroupHead({ title, dot, shown, total, text, onText, hint }: {
  * Every word must appear somewhere in the ride: number, passenger, client, company, phone, addresses, car, driver,
  * special requests, note. Digits also match the phone in local form (041 123 456 ⇄ +38641123456).
  */
-function matches(r: Ride, text: string) {
+export function matches(r: Ride, text: string) {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const hay = [`#${r.id}`, r.passengerName, r.client, r.company, r.passengerPhone, r.pickupAddress, r.destinationAddress,

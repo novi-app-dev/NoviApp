@@ -66,6 +66,22 @@ export interface CategoryRequest { typeId: number; name: string; description: st
 
 export interface AdminUser {
   id: number; username: string; fullName: string; roleId: number; role: string; createdAt: string;
-  disabledAt: string | null; isActive: boolean;
+  disabledAt: string | null; isActive: boolean; extension: string | null;
 }
 export interface Role { id: number; role: string; description: string | null }
+
+export type LatLonPair = [number, number];
+export interface AdminZone {
+  id: number; title: string; autodispatchDistanceLimit: number | null; driverPickupMaximumMinutes: number | null;
+  backupZone1Id: number | null; backupZone2Id: number | null; backupZone3Id: number | null; backupZone4Id: number | null;
+  backupZone5Id: number | null; orderValue: number; latCenter: number | null; lonCenter: number | null; polygon: LatLonPair[];
+}
+export interface ZoneRequest {
+  title: string; autodispatchDistanceLimit: number | null; driverPickupMaximumMinutes: number | null;
+  backupZoneIds: number[]; orderValue: number; polygon: LatLonPair[];
+}
+export interface AdminStand {
+  id: number; title: string; backupStandId: number | null; orderValue: number;
+  locationPolygon: LatLonPair[]; addressPolygon: LatLonPair[];
+}
+export type StandRequest = Omit<AdminStand, "id">;

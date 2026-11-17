@@ -36,4 +36,7 @@ public static class Policies
 
     /// <summary>The phone system (X-Api-Key) or any logged-in user.</summary>
     public const string PhoneSystem = "PhoneSystem";
+
+    /// <summary>Only the phone system (X-Api-Key): it alone knows which extension rang or picked up.</summary>
+    public const string PhoneSystemOnly = "PhoneSystemOnly";
 }

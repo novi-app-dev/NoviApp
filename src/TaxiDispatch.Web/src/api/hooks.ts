@@ -1,14 +1,20 @@
-// Data hooks. Board and cars poll every 5 s until the API pushes changes (SignalR, later).
+// Data hooks. Board and cars are refreshed by live push (live.ts); polling stays as a fallback: 5 s while the push
+// connection is down, 30 s while it is up.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, q } from "./client";
 import type {
-  AssignResult, Category, Driver, Estimate, GeoRoute, NearestUnit, Paged, PartnerCompany, PaymentType, Ride, RideRequest, Tariff,
+  AssignResult, Category, Driver, Estimate, ExpiringDocuments, GeoRoute, NearestUnit, Paged, PartnerCompany, PaymentType, Ride,
+  RideRequest, Tariff,
   UnitsResponse,
 } from "./types";
 import { useToast } from "../components/Toast";
+import { useLiveConnected } from "./live";
 import { isUpcomingPrebooking } from "../format";
 
 export const POLL_MS = 5000;
+export const LIVE_POLL_MS = 30000;
+
+const usePollMs = () => (useLiveConnected() ? LIVE_POLL_MS : POLL_MS);
 
 export const keys = {
   openRides: ["rides", "open"] as const,
@@ -16,11 +22,15 @@ export const keys = {
   nearest: (rideId: number) => ["nearest", rideId] as const,
 };
 
-export const useOpenRides = () =>
-  useQuery({ queryKey: keys.openRides, queryFn: () => api<Ride[]>("/api/rides/open"), refetchInterval: POLL_MS });
+export const useOpenRides = () => {
+  const refetchInterval = usePollMs();
+  return useQuery({ queryKey: keys.openRides, queryFn: () => api<Ride[]>("/api/rides/open"), refetchInterval });
+};
 
-export const useUnits = () =>
-  useQuery({ queryKey: keys.units, queryFn: () => api<UnitsResponse>("/api/units"), refetchInterval: POLL_MS });
+export const useUnits = () => {
+  const refetchInterval = usePollMs();
+  return useQuery({ queryKey: keys.units, queryFn: () => api<UnitsResponse>("/api/units"), refetchInterval });
+};
 
 export const useNearest = (ride: Ride | undefined) =>
   useQuery({
@@ -135,3 +145,21 @@ export const rideApi = {
   assign: (id: number, driverId: number | null, vehicleId?: number | null) =>
     api<AssignResult>(`/api/rides/${id}/assign`, { method: "POST", body: { driverId, vehicleId: vehicleId ?? null } }),
 };
+
+/** Days ahead to warn about documents (Admin → Settings, default 30). */
+export const useWarnDays = () =>
+  useQuery({
+    queryKey: ["settings", "documents"],
+    queryFn: () => api<{ warnDays: number }>("/api/settings/documents"),
+    staleTime: 300000,
+  }).data?.warnDays ?? 30;
+
+/** Expired / soon expiring driver and vehicle documents (call center warning). */
+export const useExpiringDocuments = () =>
+  useQuery({
+    queryKey: ["documents", "expiring"],
+    queryFn: () => api<ExpiringDocuments>("/api/documents/expiring"),
+    refetchInterval: 600000,
+    refetchOnWindowFocus: true,
+    staleTime: 60000,
+  });

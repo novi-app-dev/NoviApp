@@ -1268,6 +1268,79 @@ namespace TaxiDispatch.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.Stand", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AddressPolygon")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("address_polygon");
+
+                    b.Property<int?>("BackupStandId")
+                        .HasColumnType("integer")
+                        .HasColumnName("backup_stand_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int?>("CreatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<string>("LocationPolygon")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("location_polygon");
+
+                    b.Property<int>("OrderValue")
+                        .HasColumnType("integer")
+                        .HasColumnName("order_value");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_stands");
+
+                    b.HasIndex("BackupStandId")
+                        .HasDatabaseName("ix_stands_backup_stand_id");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_stands_created_by_id");
+
+                    b.HasIndex("Title")
+                        .IsUnique()
+                        .HasDatabaseName("ix_stands_title");
+
+                    b.HasIndex("UpdatedById")
+                        .HasDatabaseName("ix_stands_updated_by_id");
+
+                    b.ToTable("stands", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_stands_polygons", "jsonb_array_length(location_polygon) >= 3 AND jsonb_array_length(address_polygon) >= 3");
+                        });
+                });
+
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Tariff", b =>
                 {
                     b.Property<int>("Id")
@@ -1413,6 +1486,11 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("disabled_by_id");
 
+                    b.Property<string>("Extension")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("extension");
+
                     b.Property<string>("FullName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1443,6 +1521,10 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                     b.HasIndex("DisabledById")
                         .HasDatabaseName("ix_users_disabled_by_id");
+
+                    b.HasIndex("Extension")
+                        .IsUnique()
+                        .HasDatabaseName("ix_users_extension");
 
                     b.HasIndex("RoleId")
                         .HasDatabaseName("ix_users_role_id");
@@ -1698,6 +1780,120 @@ namespace TaxiDispatch.Api.Data.Migrations
                             t.HasCheckConstraint("chk_vehicle_documents_dates", "issued_on IS NULL OR issued_on <= valid_until");
 
                             t.HasCheckConstraint("chk_vehicle_documents_type", "document_type IN ('registration', 'insurance', 'technical_inspection', 'taxi_licence')");
+                        });
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.Zone", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AutodispatchDistanceLimit")
+                        .HasColumnType("integer")
+                        .HasColumnName("autodispatch_distance_limit");
+
+                    b.Property<int?>("BackupZone1Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("backup_zone_1_id");
+
+                    b.Property<int?>("BackupZone2Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("backup_zone_2_id");
+
+                    b.Property<int?>("BackupZone3Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("backup_zone_3_id");
+
+                    b.Property<int?>("BackupZone4Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("backup_zone_4_id");
+
+                    b.Property<int?>("BackupZone5Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("backup_zone_5_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int?>("CreatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<int?>("DriverPickupMaximumMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("driver_pickup_maximum_minutes");
+
+                    b.Property<double?>("LatCenter")
+                        .HasColumnType("double precision")
+                        .HasColumnName("lat_center");
+
+                    b.Property<double?>("LonCenter")
+                        .HasColumnType("double precision")
+                        .HasColumnName("lon_center");
+
+                    b.Property<int>("OrderValue")
+                        .HasColumnType("integer")
+                        .HasColumnName("order_value");
+
+                    b.Property<string>("Polygon")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("polygon");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_zones");
+
+                    b.HasIndex("BackupZone1Id")
+                        .HasDatabaseName("ix_zones_backup_zone_1_id");
+
+                    b.HasIndex("BackupZone2Id")
+                        .HasDatabaseName("ix_zones_backup_zone_2_id");
+
+                    b.HasIndex("BackupZone3Id")
+                        .HasDatabaseName("ix_zones_backup_zone_3_id");
+
+                    b.HasIndex("BackupZone4Id")
+                        .HasDatabaseName("ix_zones_backup_zone_4_id");
+
+                    b.HasIndex("BackupZone5Id")
+                        .HasDatabaseName("ix_zones_backup_zone_5_id");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_zones_created_by_id");
+
+                    b.HasIndex("Title")
+                        .IsUnique()
+                        .HasDatabaseName("ix_zones_title");
+
+                    b.HasIndex("UpdatedById")
+                        .HasDatabaseName("ix_zones_updated_by_id");
+
+                    b.ToTable("zones", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_zones_limits", "(autodispatch_distance_limit IS NULL OR autodispatch_distance_limit >= 0) AND (driver_pickup_maximum_minutes IS NULL OR driver_pickup_maximum_minutes >= 0)");
+
+                            t.HasCheckConstraint("chk_zones_polygon", "jsonb_array_length(polygon) >= 3");
                         });
                 });
 
@@ -2086,6 +2282,27 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.Navigation("Ride");
                 });
 
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.Stand", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.Stand", null)
+                        .WithMany()
+                        .HasForeignKey("BackupStandId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_stands_stands_backup_stand_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_stands_users_created_by_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_stands_users_updated_by_id");
+                });
+
             modelBuilder.Entity("TaxiDispatch.Api.Entities.User", b =>
                 {
                     b.HasOne("TaxiDispatch.Api.Entities.User", null)
@@ -2191,6 +2408,51 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasConstraintName("fk_vehicle_documents_vehicles_vehicle_id");
 
                     b.Navigation("Vehicle");
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.Zone", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.Zone", null)
+                        .WithMany()
+                        .HasForeignKey("BackupZone1Id")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_zones_zones_backup_zone_1_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.Zone", null)
+                        .WithMany()
+                        .HasForeignKey("BackupZone2Id")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_zones_zones_backup_zone_2_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.Zone", null)
+                        .WithMany()
+                        .HasForeignKey("BackupZone3Id")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_zones_zones_backup_zone_3_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.Zone", null)
+                        .WithMany()
+                        .HasForeignKey("BackupZone4Id")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_zones_zones_backup_zone_4_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.Zone", null)
+                        .WithMany()
+                        .HasForeignKey("BackupZone5Id")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_zones_zones_backup_zone_5_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_zones_users_created_by_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_zones_users_updated_by_id");
                 });
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Company", b =>

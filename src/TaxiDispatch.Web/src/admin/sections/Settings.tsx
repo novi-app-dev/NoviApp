@@ -5,7 +5,7 @@ import { can, useOne, useWrite } from "../useCrud";
 
 const EXAMPLE = 20;
 
-/** Company commission: the default share of ride prices; drivers can have their own % (Drivers → Commission %). */
+/** Settings: company commission (the default share of ride prices; drivers can have their own % (Drivers → Commission %)) and document warning days. */
 export function Settings(_: SectionProps) {
   const current = useOne<{ percent: number }>("/api/settings/commission");
   const write = useWrite();
@@ -36,6 +36,35 @@ export function Settings(_: SectionProps) {
         </p>
         <FormActions canWrite={canWrite} busy={write.busy} isNew={false} />
       </form>
+      <DocumentWarnForm />
     </div>
+  );
+}
+
+/** Days ahead the call center warns about driver / vehicle documents running out. */
+function DocumentWarnForm() {
+  const current = useOne<{ warnDays: number }>("/api/settings/documents");
+  const write = useWrite();
+  const canWrite = can("admin");
+  const [days, setDays] = useState<number | null>(null);
+  useEffect(() => { if (current.data) setDays(current.data.warnDays); }, [current.data]);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    write.run("/api/settings/documents", "PUT", { warnDays: days ?? 30 }, "Document warning saved").catch(() => {});
+  }
+
+  return (
+    <form className="record" onSubmit={submit}>
+      <div className="record-head"><h2>Document warnings</h2></div>
+      <p className="muted">
+        The call center shows a warning for driving licences, taxi permits and vehicle documents that expire within this
+        many days (and for expired ones). Assigning a driver or car with an expired document also shows a warning.
+      </p>
+      <div className="form-grid">
+        <NumberField label="Warn days ahead" value={days} onChange={setDays} min={0} max={365} step={1} required disabled={!canWrite} />
+      </div>
+      <FormActions canWrite={canWrite} busy={write.busy} isNew={false} />
+    </form>
   );
 }

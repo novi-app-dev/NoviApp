@@ -45,6 +45,12 @@ export const DASHBOARD_PATH = `${import.meta.env.BASE_URL}dashboard`;
 export const CALL_CENTER_PATH = import.meta.env.BASE_URL;
 export const isDashboardWindow = () => location.pathname.replace(/\/$/, "").endsWith("/dashboard");
 
+export const RIDES_PATH = `${import.meta.env.BASE_URL}rides`;
+export const isRidesWindow = () => location.pathname.replace(/\/$/, "").endsWith("/rides");
+
+export const STATEMENTS_PATH = `${import.meta.env.BASE_URL}statements`;
+export const isStatementsWindow = () => location.pathname.replace(/\/$/, "").endsWith("/statements");
+
 export const ADMIN_PATH = `${import.meta.env.BASE_URL}admin`;
 export const isAdminWindow = () => location.pathname.replace(/\/$/, "").endsWith("/admin");
 

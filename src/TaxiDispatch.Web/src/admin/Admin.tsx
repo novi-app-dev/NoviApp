@@ -12,6 +12,8 @@ import { Tariffs } from "./sections/Tariffs";
 import { PaymentTypes } from "./sections/PaymentTypes";
 import { Categories } from "./sections/Categories";
 import { Users } from "./sections/Users";
+import { Zones } from "./sections/Zones";
+import { Stands } from "./sections/Stands";
 
 /** Selected record: an id, "new", or nothing. */
 export type Sel = number | "new" | null;
@@ -25,11 +27,13 @@ const SECTIONS: SectionDef[] = [
   { key: "phone-numbers", label: "Phone numbers", component: PhoneNumbers, group: "Customers" },
   { key: "drivers", label: "Drivers", component: Drivers, group: "Fleet" },
   { key: "vehicles", label: "Vehicles", component: Vehicles, group: "Fleet" },
+  { key: "zones", label: "Zones", component: Zones, group: "Map areas" },
+  { key: "stands", label: "Stands", component: Stands, group: "Map areas" },
   { key: "tariffs", label: "Tariffs", component: Tariffs, group: "Settings" },
   { key: "payment-types", label: "Payment types", component: PaymentTypes, group: "Settings" },
   { key: "categories", label: "Categories", component: Categories, group: "Settings" },
   { key: "users", label: "Users", component: Users, group: "Settings", read: "supervisor" },
-  { key: "settings", label: "Commission", component: Settings, group: "Settings", read: "supervisor" },
+  { key: "settings", label: "Commission & warnings", component: Settings, group: "Settings", read: "supervisor" },
 ];
 
 /** "#drivers/12" → { section: "drivers", sel: 12 }; "#drivers/new" → sel "new". */

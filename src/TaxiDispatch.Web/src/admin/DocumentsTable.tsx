@@ -2,13 +2,15 @@ import { useState, type FormEvent } from "react";
 import type { AdminDocument } from "./types";
 import { useList, useWrite } from "./useCrud";
 import { confirmDelete, DateField, SelectField, TextField } from "./fields";
+import { useWarnDays } from "../api/hooks";
 
-const SOON_DAYS = 30;
+/** Default warning period; the real one is the DocumentWarnDays setting (Admin → Settings). */
+export const DEFAULT_WARN_DAYS = 30;
 
-export function documentState(validUntil: string, now = new Date()): "expired" | "soon" | "ok" {
+export function documentState(validUntil: string, warnDays = DEFAULT_WARN_DAYS, now = new Date()): "expired" | "soon" | "ok" {
   const until = new Date(validUntil + "T23:59:59");
   if (until < now) return "expired";
-  return until.getTime() - now.getTime() < SOON_DAYS * 86400000 ? "soon" : "ok";
+  return until.getTime() - now.getTime() < warnDays * 86400000 ? "soon" : "ok";
 }
 
 interface Props {
@@ -18,9 +20,10 @@ interface Props {
   canWrite: boolean;
 }
 
-/** Documents of a driver or vehicle; old ones stay as history. Expired = red, expiring within 30 days = amber. */
+/** Documents of a driver or vehicle; old ones stay as history. Expired = red, expiring within the warning days (setting) = amber. */
 export function DocumentsTable({ baseUrl, types, licenceCategories, canWrite }: Props) {
   const list = useList<AdminDocument>(["docs"], baseUrl);
+  const warnDays = useWarnDays();
   const write = useWrite();
   const [editing, setEditing] = useState<AdminDocument | "new" | null>(null);
   const label = (t: string) => types.find(x => x[0] === t)?.[1] ?? t;
@@ -48,7 +51,7 @@ export function DocumentsTable({ baseUrl, types, licenceCategories, canWrite }: 
           <thead><tr><th>Type</th><th>Number</th>{licenceCategories && <th>Cat.</th>}<th>Valid until</th><th /></tr></thead>
           <tbody>
             {docs.map(d => {
-              const state = documentState(d.validUntil);
+              const state = documentState(d.validUntil, warnDays);
               return (
                 <tr key={d.id} className={state}>
                   <td>{label(d.documentType)}</td>

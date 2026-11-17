@@ -133,7 +133,15 @@ export interface NearestUnit {
   missingSpecialRequests: Category[];
 }
 
+export interface ExpiringDocument {
+  ownerKind: "Driver" | "Vehicle"; ownerId: number; ownerName: string; ownerNumber: string | null;
+  documentType: string; documentNumber: string; validUntil: string; daysLeft: number;
+}
+
+export interface ExpiringDocuments { days: number; today: string; items: ExpiringDocument[] }
+
 export interface AssignResult {
+  expiredDocuments: ExpiringDocument[];
   missingSpecialRequests: Category[];
 }
 

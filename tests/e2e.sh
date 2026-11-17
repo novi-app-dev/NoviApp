@@ -136,6 +136,27 @@ call GET /phone-numbers/1 '' "$MAJA";  check "updated_by set, created_by NULL (a
 call POST /calls/incoming '{"phone":""}' "$PBX";  check "hidden caller ID logged" 201 '"phone":"ANONYMOUS"'
 call DELETE /calls/1 '' "$MAJA";  check "dispatcher can't delete calls" 403
 
+
+echo "Phone extensions (calls pop up on the dispatcher whose extension rings)"
+call PUT /users/2 '{"username":"maja","fullName":"Maja","roleId":3,"extension":" 101 "}' "$ADMIN"
+check "admin sets maja's extension" 204
+call GET /users/2 '' "$ADMIN";  check "extension stored trimmed" 200 '"extension":"101"'
+call PUT /users/2 '{"username":"maja","fullName":"Maja K","roleId":3}' "$ADMIN"
+check "edit without the extension field" 204
+call GET /users/2 '' "$ADMIN";  check "...keeps the extension" 200 '"extension":"101"'
+call POST /users '{"username":"dup","fullName":"Dup","password":"e2e-test-pw","roleId":3,"extension":"101"}' "$ADMIN"
+check "same extension twice -> 409" 409
+call POST /calls/incoming '{"phone":"051 555 111","extensions":["101","102"]}' "$PBX"
+check "incoming with ringing extensions" 201 '"callId":'; EXT_CALL=$(field callId)
+call POST /calls/$EXT_CALL/ringing '{"extensions":["103"]}' "$PBX";  check "more extensions ringing" 204
+call POST /calls/999999/ringing '{"extensions":["103"]}' "$PBX";     check "ringing for unknown call -> 404" 404
+call POST /calls/$EXT_CALL/answered '{"extension":"999"}' "$PBX";    check "answered on an extension no user has" 204
+call GET /calls/$EXT_CALL '' "$MAJA";  check "...is not stored as answered" 200 '"answeredAt":null'
+call POST /calls/$EXT_CALL/answered '{"extension":"101"}' "$PBX";    check "answered on maja's extension" 204
+call GET /calls/$EXT_CALL '' "$MAJA";  check "answered by maja (from the extension)" 200 '"answeredById":2'
+call POST /calls/$EXT_CALL/answered '{"extension":"101"}' '';         check "answered without API key -> 401" 401
+call POST /calls/$EXT_CALL/answered '{"extension":"101"}' "$MAJA";   check "dispatcher can't report answers (phone system only)" 401
+call POST /calls/$EXT_CALL/end '{"isSuccessful":true}' "$PBX";       check "extension call ends" 204
 echo "Rules"
 call POST /phone-numbers '{"phone":"041 999 999","clientId":1,"companyId":1}' "$MAJA"
 check "client AND company rejected" 400
@@ -207,6 +228,19 @@ call POST /drivers '{"name":"Bor","surname":"Zupan","phone":"040 999 000","defau
 check "inactive default vehicle -> 400" 400
 call POST /vehicles/1/activate '' "$ADMIN";    check "activate vehicle" 204
 
+
+echo "Document warnings"
+call GET /settings/documents '' "$MAJA";                  check "default warning 30 days (any staff reads it)" 200 '"warnDays":30'
+call PUT /settings/documents '{"warnDays":45}' "$MAJA";   check "dispatcher can't change it" 403
+call PUT /settings/documents '{"warnDays":400}' "$ADMIN"; check "over 365 days -> 400" 400
+call PUT /settings/documents '{"warnDays":45}' "$ADMIN";  check "admin sets 45 days" 204
+call GET /documents/expiring '' "$MAJA";  check "expired taxi permit listed" 200 '"documentNumber":"E2E-P-1"'
+check "expired technical inspection listed" 200 '"documentNumber":"E2E-TP-1"'
+check "uses the setting" 200 '"days":45'
+check_absent "licence valid for years not listed" 'E2E-L-1'
+call POST /drivers/1/documents '{"documentType":"TaxiPermit","documentNumber":"E2E-P-3","issuedOn":"2026-01-01","validUntil":"2099-01-01"}' "$ADMIN"
+check "new taxi permit added" 201
+call GET /documents/expiring '' "$MAJA";  check_absent "old permit replaced by the new one: no warning" 'E2E-P-1'
 echo "Geo (Nominatim + OSRM)"
 call GET '/geo/search?q=Pre%C5%A1ernov%20trg%2C%20Ljubljana' '' "$MAJA";  check "address search finds Ljubljana" 200 'Ljubljana'
 call GET '/geo/route?fromLat=46.0514&fromLng=14.5060&toLat=46.2237&toLng=14.4576' '' "$MAJA"
@@ -261,6 +295,7 @@ call POST /rides/$RIDE_A/assign "{\"driverId\":$ANA,\"vehicleId\":1}" "$MAJA"
 check "driver without the category: warning" 200 '"name":"Speaks German"'
 check_absent "vehicle has Station wagon: no warning for it" 'Station wagon'
 call POST /rides/$RIDE_A/assign '{"driverId":1,"vehicleId":1}' "$MAJA";  check "reassign to Janez: no warnings" 200 '"missingSpecialRequests":[]'
+check "assign warns about the car's expired technical inspection" 200 '"documentNumber":"E2E-TP-1"'
 call GET /rides/open '' "$MAJA";  check "open board shows the ride" 200 "\"id\":$RIDE_A,\"status\""
 call POST /rides/$RIDE_A/pickup '' "$MAJA";  check "pickup" 204
 call POST /rides/$RIDE_A/pickup '' "$MAJA";  check "pickup twice -> 409" 409
@@ -281,6 +316,16 @@ call POST /rides/$RIDE_B/cancel '{"reason":"Client called back"}' "$MAJA";  chec
 call POST /rides/$RIDE_B/cancel '{"reason":"again"}' "$MAJA";               check "cancel twice -> 409" 409
 call GET /rides/open '' "$MAJA";  check_absent "finished rides leave the board" "\"id\":$RIDE_A,\"status\""
 
+
+echo "Ride search"
+call GET "/rides?search=Letali" '' "$MAJA";         check "text search in destination" 200 "\"id\":$RIDE_B,"
+check_absent "ride with another destination not found" "\"id\":$RIDE_A,\"status\""
+call GET "/rides?search=%23$RIDE_A" '' "$MAJA";     check "#id finds the ride" 200 '"total":1'
+call GET "/rides?search=50%25_x" '' "$MAJA";        check "% and _ are matched literally" 200 '"total":0'
+call GET "/rides?paymentTypeId=3" '' "$MAJA";       check "filter by payment type (invoice)" 200 "\"id\":$RIDE_A,"
+check_absent "...not the other one" "\"id\":$RIDE_B,\"status\""
+call GET "/rides?byPickup=true&status=Cancelled&from=$(date -u -d '-1 day' +%Y-%m-%d)" '' "$MAJA"
+check "by pickup time + status" 200 '"total":1'
 echo "Ride history (taxi_history database)"
 call POST '/rides/archive-now?afterDays=0' '' "$MAJA";   check "dispatcher can't run archiving" 403
 call POST '/rides/archive-now?afterDays=0' '' "$ADMIN";  check "finished rides archived" 200 '"archived":2'
@@ -293,6 +338,26 @@ check "names kept: vehicle, company" 200 '"vehicleRegistration":"LJAB123"'
 check "special requests kept as names" 200 'Speaks German'
 call GET "/rides/history?from=2020-01-01&to=2026-01-01" '' "$ADMIN";  check "history range over a year -> 400" 400
 call POST '/rides/archive-now?afterDays=0' '' "$ADMIN";  check "archiving again moves nothing" 200 '"archived":0'
+call GET "/rides/history?from=$FROM&to=$TO&status=Cancelled" '' "$ADMIN";  check "history: filter by status" 200 '"total":1'
+call GET "/rides/history?from=$FROM&to=$TO&search=BTC" '' "$ADMIN";        check "history: text search" 200 '"total":1'
+
+echo "Company statements (live + archived rides)"
+MONTH=$(date +%Y-%m)
+call GET "/statements?month=$MONTH" '' "$MAJA";   check "dispatcher can't see statements" 403
+call GET "/statements?month=13-2026" '' "$ADMIN"; check "bad month -> 400" 400
+call GET "/statements?month=$MONTH" '' "$ADMIN";  check "hotel: 1 completed ride (archived)" 200 '"rides":1,'
+check_re "total = corrected final price" 200 '"total":30(\.0+)?[,}]'
+call GET "/statements?month=$MONTH&delayedOnly=true" '' "$ADMIN";  check "hotel pays monthly" 200 '"delayedPayment":true'
+call GET "/statements/$COMPANY?month=$MONTH" '' "$ADMIN";  check "statement lines" 200 "\"rideId\":$RIDE_A,"
+check "archived line marked" 200 '"archived":true'
+call GET "/statements/999?month=$MONTH" '' "$ADMIN";  check "unknown company -> 404" 404
+for XLSX in "/statements/$COMPANY/xlsx?month=$MONTH" "/statements/xlsx?month=$MONTH"; do
+  OUT=$(curl -s -o /tmp/e2e.xlsx -w '%{http_code} %{content_type} %{size_download}' "$BASE$XLSX" -H "Authorization: Bearer $ADMIN")
+  read -r XCODE XTYPE XSIZE <<<"$OUT"
+  if [ "$XCODE" = 200 ] && [[ "$XTYPE" == *spreadsheetml* ]] && [ "$XSIZE" -gt 2000 ] && [ "$(head -c 2 /tmp/e2e.xlsx)" = PK ]; then
+    PASS=$((PASS + 1)); echo "  ok   Excel $XLSX"
+  else FAIL=$((FAIL + 1)); echo "  FAIL Excel $XLSX - got $OUT"; fi
+done
 
 echo "Dashboard (live + archived rides)"
 # RIDE_A: completed, final price corrected to 30, commission frozen at 20 %; RIDE_B: cancelled with no car = unhandled

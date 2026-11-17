@@ -8,6 +8,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using TaxiDispatch.Api.Data;
 using TaxiDispatch.Api.Entities;
+using TaxiDispatch.Api.Hubs;
 using TaxiDispatch.Api.Infrastructure;
 using TaxiDispatch.Api.Services;
 using TaxiDispatch.Api.Services.Geo;
@@ -32,6 +33,11 @@ builder.Services.AddHostedService<CallRetentionService>();
 builder.Services.AddScoped<RideArchiver>();
 builder.Services.AddHostedService<RideArchiveService>();
 
+// --- Live push to the dispatcher screens (Hubs/DispatchHub.cs); the screens still poll slowly as a fallback ---
+builder.Services.AddSignalR()
+    .AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddSingleton<DispatchNotifier>();
+
 // --- Maps: self-hosted Nominatim (addresses) and OSRM (routes). Empty base URL = that service is off. ---
 static void MapClient(HttpClient c, string? baseUrl)
 {
@@ -53,6 +59,8 @@ builder.Services.AddHttpClient<UnitFeedClient>(c =>
 builder.Services.AddSingleton<UnitTracker>();
 builder.Services.AddScoped<NearestUnitFinder>();
 builder.Services.AddScoped<DashboardStats>();
+builder.Services.AddScoped<DocumentExpiry>();
+builder.Services.AddScoped<CompanyStatements>();
 builder.Services.AddHostedService<UnitPollingService>();
 
 // --- Authentication: JWT for people (POST /api/auth/login), X-Api-Key for the phone system ---
@@ -75,6 +83,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
         o.Events = new JwtBearerEvents
         {
+            // browsers can't send headers on a WebSocket: the hub gets the token as ?access_token=
+            OnMessageReceived = ctx =>
+            {
+                if (ctx.HttpContext.Request.Path.StartsWithSegments("/api/hubs")
+                    && ctx.Request.Query["access_token"] is { Count: > 0 } t)
+                    ctx.Token = t;
+                return Task.CompletedTask;
+            },
             // a disabled user is locked out at once, not only when the token expires
             OnTokenValidated = async ctx =>
             {
@@ -95,7 +111,10 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policies.Admin, p => p.RequireRole(Roles.Administrator))
     .AddPolicy(Policies.PhoneSystem, p => p
         .AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme, ApiKeyAuthenticationHandler.SchemeName)
-        .RequireRole([Roles.PhoneSystem, .. Roles.Staff]));
+        .RequireRole([Roles.PhoneSystem, .. Roles.Staff]))
+    .AddPolicy(Policies.PhoneSystemOnly, p => p
+        .AddAuthenticationSchemes(ApiKeyAuthenticationHandler.SchemeName)
+        .RequireRole(Roles.PhoneSystem));
 
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DbConflictExceptionHandler>();
@@ -162,5 +181,9 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<DispatchHub>(DispatchHub.Path);
 
 app.Run();
+
+/// <summary>Lets the test project start the API with WebApplicationFactory.</summary>
+public partial class Program;

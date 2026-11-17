@@ -9,7 +9,15 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   DB on host port 5433, user `postgres`, dev password `taxi_dev`. Migrations apply on API startup.
 - Maps: external volumes `taxi-osrm` / `taxi-nominatim` must exist (`docker volume create`, already done on this machine);
   first start downloads + imports Slovenia (OSRM ~1 min, Nominatim ~5 min here). Host ports: OSRM 127.0.0.1:5000, Nominatim 127.0.0.1:8081.
-- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 199 passed (feed + nearest-car checks are skipped if the outside position feed is down).
+- Test (needs empty DB): `docker compose down -v && docker compose up -d --build && bash tests/e2e.sh` → expect 241 passed (feed + nearest-car checks are skipped if the outside position feed is down).
+- Unit / integration tests: `tests/TaxiDispatch.Api.Tests` (xUnit + Testcontainers postgres:18 + SignalR client, `ApiFactory`
+  = WebApplicationFactory with maps / feed / daily jobs off, one shared DB per run → tests use unique data via `Data.cs`;
+  archive-now archives ALL finished rides, so search tests only use open rides) and `tests/TaxiDispatch.PbxBridge.Tests`
+  (fake AMI socket + fake API). Front end: `npm test` (vitest). CI: `.github/workflows/ci.yml` (tests the csproj files,
+  not the slnx, because of the esproj). Locally Application Control blocks the test DLLs → run in the SDK container:
+  copy `src/TaxiDispatch.Api`, `src/TaxiDispatch.PbxBridge`, `tests/*` (without bin/obj) + `dotnet-tools.json` to the
+  scratchpad, then `docker run -v <copy>:/repo -v //var/run/docker.sock:/var/run/docker.sock -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal --add-host host.docker.internal:host-gateway -w /repo mcr.microsoft.com/dotnet/sdk:10.0 dotnet test tests/...`
+  (`MSYS_NO_PATHCONV=1` in Git Bash). The test project pins EF Core Relational 10.0.14 (else Npgsql's 10.0.4 wins there).
   `down -v` keeps the map volumes (external). e2e sends bodies via stdin because Windows argv mangles UTF-8 (š, č, ž).
   If Docker isn't running: start `C:\Users\bostj\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe`.
 - In Git Bash, prefix curl loops with `MSYS_NO_PATHCONV=1` or paths like `/api/roles` get mangled.
@@ -74,7 +82,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   ignores the trailing slash, it looped). Build output `src/TaxiDispatch.Api/wwwroot/dispatch` is gitignored; the Dockerfile
   has a `node:22-alpine` stage that builds it. Dev: `.claude/launch.json` "dispatch-web" = Vite on 5173, `/api` proxied to 8080,
   open `/dispatch/`. The container serves the build baked into the image, so UI changes need `docker compose up -d --build`.
-  Polls `/api/rides/open` + `/api/units` every 5 s (SignalR later).
+  Refreshed by live push (SignalR, see below); polls `/api/rides/open` + `/api/units` as fallback.
   Two windows (two monitors): `/dispatch/` = call center (full-width board; new order / edit / ride details in `components/Dialog.tsx` over it, driven by the same `drawer` state; no side panel any more; order form = wide dialog, fields left (`.order-fields`) + map column right (`.order-side`, CSS order 2), `components/CallerHistory.tsx` on top = last call + the one most relevant ride from `GET /api/rides?phone=` (an active one, else the latest) with "Open ride"; board lists scroll separately (`.board .group` overflow, sticky `.group-head` with a per-list search, `matches()` in RideBoard.tsx); `CallCenter` in App.tsx),
   `/dispatch/map` = map (`components/MapWindow.tsx`, chosen by `isMapWindow()` from the path; no router).
   `src/sync.ts` BroadcastChannel "taxi-dispatch": call center sends `state` (selected ride id, nearest list, order draft,
@@ -106,9 +114,47 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   Admin page `/dispatch/admin` (`src/admin/`, `isAdminWindow()`): hash routing `#section/id|new` in `Admin.tsx`; shared
   `fields.tsx` (inputs, `EntityPicker`), `ListPane.tsx`, `useCrud.ts` (`can(level)` from the JWT role, `useWrite` →
   invalidates all queries), `DocumentsTable`, `CategoryChecks`, `OwnedNumbers`; one file per section in `admin/sections/`.
+- Live push (SignalR): `Hubs/DispatchHub.cs` at `/api/hubs/dispatch` (under /api so the Vite proxy covers it, `ws: true`;
+  token via `?access_token=` in `OnMessageReceived`), groups `user:{id}`. `Services/DispatchNotifier.cs` (singleton, a failed
+  push only logs): `rideChanged` after every ride save in RidesController, `unitsChanged` after each feed poll,
+  `incomingCall` / `callTaken` / `callAnswered` / `callEnded`. Front end `api/live.ts` (one connection per window,
+  invalidates `["rides"]`, `["nearest"]`, `["units"]`); polling stays as fallback: 5 s while down, 30 s while live
+  (`usePollMs` in hooks.ts); "Live / Polling" dot in the Header. `wwwroot/map.html` still polls.
+- Phone system: `users.extension` (unique, admin Users form). `POST calls/incoming {phone, extensions[]}` pops up on the
+  users with those extensions (none / unknown → everyone); `POST calls/{id}/ringing {extensions}`, `POST calls/{id}/answered
+  {extension}` (PhoneSystem key; sets answered_by from the extension, pushes `callAnswered` → that call center opens the
+  order form prefilled, `OrderForm` prop `call`, ride saved with `callId`). `components/IncomingCalls.tsx` = ringing cards
+  (click = `/answer` + open); an order being typed is never replaced. Bridge `src/TaxiDispatch.PbxBridge` (worker, hand-written
+  AMI client, `CallTracker` groups by Linkedid: Newchannel in `Ami:InboundContexts` → debounce → incoming, DialBegin →
+  ringing, BridgeEnter / AgentConnect → answered, Hangup of the caller → end). docker-compose service `pbx-bridge` under
+  `profiles: [pbx]`; setup in `docs/asterisk.md`. `dotnet sln add` drops the esproj's Type GUID: edit the slnx by hand.
+- Document warnings: `Services/DocumentExpiry.cs` = current document per (owner, type) (latest valid_until, active owners),
+  local days (Stats:TimeZone). `GET /api/documents/expiring?days=` (any staff), setting `DocumentWarnDays` (default 30,
+  `GET/PUT /api/settings/documents`, read any staff / write Admin, admin "Commission & warnings" page). Header badge
+  `components/DocumentWarnings.tsx`; `Assign` also returns `expiredDocuments` (warning toast, not blocking);
+  `DocumentsTable` uses the setting.
+- Ride search page `/dispatch/rides` (`components/RideSearch.tsx`, lazy, all staff; Archive tab = supervisors):
+  `GET /api/rides` got `search` (ILIKE via `Infrastructure/SearchText.Like`, "#id" = ride id), `paymentTypeId`, `byPickup`;
+  `GET /api/rides/history` got `status`, `paymentTypeId`, `search`. `components/PageShell.tsx` = header + TopNav for pages.
+- Company statements page `/dispatch/statements` (`components/Statements.tsx`, Supervisor): `Services/CompanyStatements.cs`
+  = completed rides with a company in a local month (pickup else order time), rides + ride_history, amount = final_price;
+  `GET /api/statements?month=yyyy-MM&delayedOnly`, `/{companyId}`, `/{companyId}/xlsx`, `/xlsx` (summary + sheet per
+  company, ClosedXML 0.105). `download()` in `api/client.ts` = authenticated file download. Not invoices (user's choice).
   Write levels mirror `Policies.cs` (UI read-only otherwise). No backend changes were needed for it. Backend for it: `GET /api/rides/{id}/nearest-units`
   (free units, 15 nearest by air → `OsrmClient.TableAsync`), `POST /api/rides/estimate` (same tariff choice as create via
   `TariffAsync`), `GET /api/geo/route?shape=true`. Payment types URL is `/api/paymenttypes` (no dash).
+- Zones + stands (`Entities/Zone.cs`, `Controllers/ZonesController.cs` / `StandsController.cs`; read any staff, write
+  Supervisor): columns follow the old system's Metro.xlsx. Polygons = jsonb `[[lat, lon], ...]`, not closed
+  (`Infrastructure/PolygonColumn.cs`: `HasPolygon()` converter, `Polygons.Clean` (≥ 3 corners, drops repeats / closing
+  corner, 7 decimals), `Center`, `Contains` = point-in-polygon in C#, no PostGIS). Zone: title, autodispatch distance (m),
+  driver pickup max minutes, `backup_zone_1..5_id` (API takes `backupZoneIds[]`, SET NULL on delete), order_value,
+  lat/lon_center (average of corners, set on save); `id_internal_department` left out (no departments). Stand: title,
+  backup_stand_id, order_value, `location_polygon` (car inside = registered to the stand), `address_polygon` (pickups that
+  belong to it). `GET /api/zones/locate?lat&lon` → zone + stand (by address polygon). Migration `AddZonesAndStands` seeds
+  the 38 zones / 10 stands from Metro.xlsx (`*.Seed.cs`, ids kept, identity moved past them).
+  Admin "Map areas" group (`admin/sections/Zones.tsx`, `Stands.tsx`) on `admin/PolygonEditor.tsx` (own editor, no draw
+  plugin: click to add corners, click first corner / Finish to close, drag corners, click mid-points to add, right-click
+  to remove, Redraw, Undo; other areas drawn dashed; `AreasOverview` when nothing is selected). Not used by dispatch yet.
 
 ## Decisions already made by the user (don't re-ask)
 - Phone numbers may have no owner; owner is client OR company (never both). Counters live on `phone_numbers`.
@@ -132,15 +178,16 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
    matching company special requests against driver + vehicle categories when assigning a ride.
 3. ~~Rides/orders~~ done. Possible later: extra stops (ride_stops), auto-suggest nearest free driver (needs driver GPS),
    invoicing companies with delayed payment from completed rides + history.
-4. Phone system (PBX) integration calling `/api/calls/incoming`; real-time push to the dispatcher screen (SignalR).
-5. Automated test project (xUnit + Testcontainers) and CI; `tests/e2e.sh` is the current end-to-end check.
+4. ~~Phone system + SignalR~~ done (Asterisk AMI bridge, extensions, live push). Not tested against a real FreePBX yet.
+   Possible later: SignalR backplane if the API ever runs on more than one instance, map.html on the hub.
+5. ~~Automated tests + CI~~ done (xUnit + Testcontainers, vitest, GitHub Actions). `tests/e2e.sh` stays local (needs maps).
 6. ~~Dispatcher front end~~ first version done (board, order form, rides on the map, nearest free car + assign).
    Possible later: admin screens (clients, companies, drivers, vehicles, tariffs), ride search / history view,
    SignalR push instead of polling (with item 4), front-end tests.
 8. ~~Dashboard~~ done (admin + supervisor). Possible later: street pickup / kiosk / Viber channels and driver accept /
    decline (real acceptance rate), auction dispatch, invoicing per company, export to Excel.
-7. ~~Admin screens~~ done (`/dispatch/admin`). Possible later: document expiry warnings in the call center, ride search /
-   history view, audit log of admin changes.
+7. ~~Admin screens~~ done (`/dispatch/admin`). ~~Document warnings, ride search / history view, company statements~~ done.
+   Possible later: audit log of admin changes, real invoices (numbering, VAT, PDF) if they leave the accounting program.
 
 ## Decisions (dispatcher screen)
 - First version scope: board + new order form + rides on the map + nearest free car (user picked all four).
@@ -153,4 +200,6 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   hours active from the car track; booking channels = our ride sources; pickup radius uses success rate (no driver
   accept / decline yet), no Direct dispatch / Auction toggle.
 - Call center: no side panel; F2 / New order and ride details open in a dialog over the full-width board (user's
-  choice: in-page dialog, not a browser window). Incoming calls will open it once the phone system is connected.
+  choice: in-page dialog, not a browser window). Incoming calls open it (phone system connected via the AMI bridge).
+- Phone system (user's choices): Asterisk / FreePBX; a call pops up for the dispatcher whose extension rings (extension per
+  user). Invoicing = monthly ride statement + Excel only (invoices stay in the accounting program). CI = GitHub Actions.

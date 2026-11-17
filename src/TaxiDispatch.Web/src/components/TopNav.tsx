@@ -1,11 +1,14 @@
 import { can } from "../admin/useCrud";
 import {
-  ADMIN_PATH, CALL_CENTER_PATH, DASHBOARD_PATH, isAdminWindow, isDashboardWindow, isMapWindow, openMapWindow,
+  ADMIN_PATH, CALL_CENTER_PATH, DASHBOARD_PATH, isAdminWindow, isDashboardWindow, isMapWindow, isRidesWindow,
+  isStatementsWindow, openMapWindow, RIDES_PATH, STATEMENTS_PATH,
 } from "../sync";
 
-type Page = "dashboard" | "callcenter" | "admin";
+type Page = "dashboard" | "callcenter" | "rides" | "statements" | "admin";
 
-const current = (): Page => (isDashboardWindow() ? "dashboard" : isAdminWindow() ? "admin" : "callcenter");
+const current = (): Page =>
+  isDashboardWindow() ? "dashboard" : isAdminWindow() ? "admin" : isRidesWindow() ? "rides"
+    : isStatementsWindow() ? "statements" : "callcenter";
 
 /**
  * Menu between the screens. Leaving the call center opens the other page in its own tab so dispatching keeps running;
@@ -17,6 +20,8 @@ export function TopNav({ showMap = true }: { showMap?: boolean }) {
   const items: { page: Page; label: string; href: string; target: string; show: boolean }[] = [
     { page: "dashboard", label: "Dashboard", href: DASHBOARD_PATH, target: "taxi-dispatch-dashboard", show: can("supervisor") },
     { page: "callcenter", label: "Call center", href: CALL_CENTER_PATH, target: "taxi-dispatch-callcenter", show: true },
+    { page: "rides", label: "Rides", href: RIDES_PATH, target: "taxi-dispatch-rides", show: true },
+    { page: "statements", label: "Statements", href: STATEMENTS_PATH, target: "taxi-dispatch-statements", show: can("supervisor") },
     { page: "admin", label: "Admin", href: ADMIN_PATH, target: "taxi-dispatch-admin", show: true },
   ];
   return (

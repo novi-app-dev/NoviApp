@@ -28,6 +28,14 @@ End-to-end test (needs an empty database, so start fresh; it waits for the map s
 docker compose down -v && docker compose up -d --build && bash tests/e2e.sh
 ```
 
+Automated tests (Docker must run: the API tests start a PostgreSQL 18 container):
+```bash
+dotnet test tests/TaxiDispatch.Api.Tests
+dotnet test tests/TaxiDispatch.PbxBridge.Tests
+cd src/TaxiDispatch.Web && npm test
+```
+GitHub Actions (`.github/workflows/ci.yml`) runs these on every push and pull request to `main`.
+
 ## First run (without Docker)
 
 1. Set the connection string with your PostgreSQL password (kept out of source control):
@@ -141,7 +149,13 @@ Logging in or out in one window does the same in the other; a map window opened 
 center window. Each window reads the API itself, so the map also works alone (e.g. on a wall screen).
 
 - **Board**: open rides in four columns: waiting for a car (minutes waiting, red after 5; pre-booked show their
-  time), car on the way, with passenger, pre-booked. Refreshed every 5 s (push with SignalR comes with the phone system integration).
+  time), car on the way, with passenger, pre-booked. Changes appear at once (live push, SignalR; "Live" in the header);
+  while the push connection is down the screens refresh every 5 s.
+- **Incoming calls** (phone system, see [docs/asterisk.md](docs/asterisk.md)): a ringing card shows on the call center of
+  the dispatcher whose extension rings (Admin → Users → Phone extension); when they pick up, the new order opens with the
+  caller already looked up. A click on the card does the same by hand.
+- **⚠ documents** in the header: driver and vehicle documents that expired or run out within the warning days
+  (Admin → Commission & warnings, default 30).
 - **New order** (button or **F2**): the phone number is looked up on leaving the field (client / company, VIP / blocked,
   company tariff, payment type, special requests and address filled in); pickup and destination with address search or
   📍 then a click on the form's own map (or on the map window, if open; Esc cancels); company type-ahead (external partners);
@@ -160,9 +174,17 @@ cd src/TaxiDispatch.Web && npm install && npm run dev
 then open http://localhost:5173/dispatch/ and http://localhost:5173/dispatch/map (`/api` is proxied to http://localhost:8080; set `API_URL` for another API).
 Without Docker, `npm run build` writes the files into `src/TaxiDispatch.Api/wwwroot/dispatch` for `dotnet run`.
 
+
+## Rides and statements
+- **Rides** — **http://localhost:8080/dispatch/rides** (everyone): search rides by date, status, phone, company, driver,
+  payment type and text (address, passenger, client, note, `#ride`). Supervisors also search the **Archive** (rides moved
+  to the history database after 90 days). Click a ride for all its details.
+- **Statements** — **http://localhost:8080/dispatch/statements** (supervisors, admins): completed rides per company for a
+  month (live and archived), totals, and Excel files per company or for all companies (a summary sheet plus one sheet per
+  company), to bill companies that pay at the end of the month. Invoices themselves are made in the accounting program.
 ## Dashboard (admins and supervisors)
 Admins and supervisors land on **http://localhost:8080/dispatch/dashboard** after logging in (dispatchers land on the
-call center and don't see it). The menu at the top of every page switches Dashboard / Call center / Admin / Map window;
+call center and don't see it). The menu at the top of every page switches Dashboard / Call center / Rides / Statements / Admin / Map window;
 from the call center the other pages open in their own tab so dispatching keeps running.
 
 - **Period:** Today, Yesterday, Last 7 days (default), This month, Last month, or any dates (at most 366 days); kept in
