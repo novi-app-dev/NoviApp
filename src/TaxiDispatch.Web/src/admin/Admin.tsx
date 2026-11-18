@@ -33,7 +33,7 @@ const SECTIONS: SectionDef[] = [
   { key: "payment-types", label: "Payment types", component: PaymentTypes, group: "Settings" },
   { key: "categories", label: "Categories", component: Categories, group: "Settings" },
   { key: "users", label: "Users", component: Users, group: "Settings", read: "supervisor" },
-  { key: "settings", label: "Commission & warnings", component: Settings, group: "Settings", read: "supervisor" },
+  { key: "settings", label: "System settings", component: Settings, group: "Settings", read: "supervisor" },
 ];
 
 /** "#drivers/12" → { section: "drivers", sel: 12 }; "#drivers/new" → sel "new". */

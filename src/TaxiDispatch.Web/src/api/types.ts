@@ -44,6 +44,10 @@ export interface Ride {
   finalPrice: number | null;
   finalDistanceKm: number | null;
   waitMinutes: number | null;
+  zoneId: number | null;
+  zone: string | null;
+  standId: number | null;
+  stand: string | null;
   driverId: number | null;
   driver: string | null;
   driverNumber: string | null;
@@ -79,6 +83,10 @@ export interface RideRequest {
   paymentTypeId: number | null;
   categoryIds: number[] | null;
   note: string | null;
+  /** null = the stand of the pickup address (worked out by the API), 0 = no stand. */
+  standId?: number | null;
+  /** null = the zone of the pickup address (worked out by the API), 0 = no zone. */
+  zoneId?: number | null;
 }
 
 export type UnitStatusName = "offline" | "free" | "assigning" | "to_customer" | "with_customer" | "unknown";
@@ -185,6 +193,8 @@ export interface CallerInfo {
   } | null;
   specialRequests: Category[];
   isKnown: boolean;
+  /** Completed rides from this number (incl. the archive). */
+  completedRides: number;
 }
 
 /** A company as listed by /api/companies, the fields the order form uses. */
@@ -223,3 +233,16 @@ export interface Paged<T> {
   items: T[];
   total: number;
 }
+
+/** GET /api/zones/locate: the zone and stand (by its address area) a point lies in. */
+export interface AreaHit { zoneId: number | null; zone: string | null; standId: number | null; stand: string | null }
+
+export interface QueuedCar {
+  position: number; feedId: number; title: string; since: string; waitingMin: number;
+  vehicle: UnitVehicle | null; driver: UnitDriver | null;
+}
+/** GET /api/stands/queues: every stand with its free cars, first in line first. */
+export interface StandQueue { standId: number; title: string; cars: QueuedCar[] }
+
+/** GET /api/stands (only what the screens need). */
+export interface StandArea { id: number; title: string; locationPolygon: [number, number][] }

@@ -4,6 +4,7 @@ import { auth } from "./api/client";
 import { useNearest, useOpenRides, useUnits } from "./api/hooks";
 import { useLive, type LiveCall } from "./api/live";
 import { IncomingCalls } from "./components/IncomingCalls";
+import { StandStrip } from "./components/StandStrip";
 import { DocumentWarnings } from "./components/DocumentWarnings";
 import { Login } from "./components/Login";
 import { Header } from "./components/Header";
@@ -132,6 +133,7 @@ function CallCenter() {
         <TopNav showMap={false} />
       </Header>
       <IncomingCalls onOpen={openCall} />
+      <StandStrip />
       <aside className="board">
         <RideBoard rides={rides.data} loading={rides.isLoading} error={rides.error} selectedId={selectedId} onSelect={selectRide} />
       </aside>

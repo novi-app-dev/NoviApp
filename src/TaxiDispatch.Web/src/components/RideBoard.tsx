@@ -90,7 +90,7 @@ export function matches(r: Ride, text: string) {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const hay = [`#${r.id}`, r.passengerName, r.client, r.company, r.passengerPhone, r.pickupAddress, r.destinationAddress,
-    r.driver, r.driverNumber, r.vehicle, r.note, ...r.specialRequests.map(c => c.name)].filter(Boolean).join(" ").toLowerCase();
+    r.driver, r.driverNumber, r.vehicle, r.note, r.zone, r.stand, ...r.specialRequests.map(c => c.name)].filter(Boolean).join(" ").toLowerCase();
   const digits = (r.passengerPhone ?? "").replace(/\D/g, "");
   const localDigits = digits.replace(/^386/, "0");
   const phoneQuery = text.replace(/\D/g, "");
@@ -123,6 +123,7 @@ function RideCard({ ride: r, now, selected, onSelect }: { ride: Ride; now: numbe
       <div className="card-bottom">
         {r.driver && <span className="car">{r.vehicle ?? "no car"} · {r.driver}</span>}
         {upcoming && !r.driver && <span className="car">no car yet</span>}
+        {r.zone && <span className="chip zone" title={r.stand ? `Stand ${r.stand}` : undefined}>{r.zone}</span>}
         {r.passengers > 1 && <span className="chip">{r.passengers} passengers</span>}
         {r.specialRequests.map(c => <span key={c.id} className="chip">{c.name}</span>)}
       </div>

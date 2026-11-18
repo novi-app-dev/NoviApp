@@ -17,7 +17,7 @@ namespace TaxiDispatch.Api.Controllers;
 /// Rides are never deleted; finished ones move to the history database after RideArchive:AfterDays.
 /// </summary>
 public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmClient osrm, PhoneNormalizer phones,
-    NearestUnitFinder nearest, UnitTracker tracker, DispatchNotifier notify, DocumentExpiry documents)
+    NearestUnitFinder nearest, UnitTracker tracker, DispatchNotifier notify, DocumentExpiry documents, MapAreas areas)
     : ApiControllerBase(db)
 {
     /// <param name="phone">A caller's rides, any format: rides from that number's calls or with it as passenger phone.</param>
@@ -395,6 +395,24 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
             var p = await LocateAsync(r.PickupAddress, req.PickupLat, req.PickupLng);
             if (p.Error is not null) return Problem(statusCode: 400, title: $"Pickup address not found: {r.PickupAddress}");
             (r.PickupLat, r.PickupLng) = (p.Lat, p.Lng);
+            var (zone, stand) = r is { PickupLat: { } zlat, PickupLng: { } zlng }
+                ? await areas.LocateAsync((double)zlat, (double)zlng)
+                : (null, null);
+            // no choice sent: zone and stand follow the pickup
+            if (req.ZoneId is null) r.ZoneId = zone?.Id;
+            if (req.StandId is null) r.StandId = stand?.Id;
+        }
+        // zone chosen in the order form: 0 = no zone, otherwise that zone (whatever the polygons say)
+        if (req.ZoneId is { } chosenZone)
+        {
+            if (chosenZone != 0 && !await Db.Zones.AnyAsync(x => x.Id == chosenZone)) return Problem(statusCode: 400, title: "Zone not found");
+            r.ZoneId = chosenZone == 0 ? null : chosenZone;
+        }
+        // stand chosen in the order form: 0 = no stand, otherwise that stand (whatever the polygons say)
+        if (req.StandId is { } chosen)
+        {
+            if (chosen != 0 && !await Db.Stands.AnyAsync(x => x.Id == chosen)) return Problem(statusCode: 400, title: "Stand not found");
+            r.StandId = chosen == 0 ? null : chosen;
         }
         if (destinationChanged)
         {
@@ -502,6 +520,7 @@ public record RideDto(
     int TariffId, string Tariff, int? PaymentTypeId, string? PaymentType, decimal? DiscountPercent, bool SignatureRequired,
     decimal? EstimatedPriceMin, decimal? EstimatedPriceMax, decimal? FinalPrice, decimal? FinalDistanceKm, int? WaitMinutes,
     decimal? CommissionPercent, int? AssignDistanceM,
+    int? ZoneId, string? Zone, int? StandId, string? Stand,
     int? DriverId, string? Driver, string? DriverNumber, int? VehicleId, string? Vehicle,
     DateTime? AssignedAt, DateTime? PickedUpAt, DateTime? CompletedAt,
     DateTime? CancelledAt, int? CancelledById, string? CancelReason, string? Note,
@@ -518,6 +537,7 @@ public record RideDto(
             r.TariffId, r.Tariff.Name, r.PaymentTypeId, r.PaymentType!.Name, r.DiscountPercent, r.SignatureRequired,
             r.EstimatedPriceMin, r.EstimatedPriceMax, r.FinalPrice, r.FinalDistanceKm, r.WaitMinutes,
             r.CommissionPercent, r.AssignDistanceM,
+            r.ZoneId, r.Zone!.Title, r.StandId, r.Stand!.Title,
             r.DriverId, r.Driver == null ? null : r.Driver.Name + " " + r.Driver.Surname, r.Driver!.DriverNumber,
             r.VehicleId, r.Vehicle!.Registration,
             r.AssignedAt, r.PickedUpAt, r.CompletedAt,
@@ -528,6 +548,9 @@ public record RideDto(
 }
 
 /// <param name="CategoryIds">Special requests. Null = take the company's (new ride or other company).</param>
+/// <param name="StandId">Stand picked in the order form. Null = the stand whose address area holds the pickup
+/// (re-checked when the pickup changes), 0 = no stand.</param>
+/// <param name="ZoneId">Zone picked in the order form; null = the zone polygon holding the pickup, 0 = no zone.</param>
 public record RideRequest(
     long? CallId,
     RideSource Source,
@@ -546,7 +569,9 @@ public record RideRequest(
     int? TariffId,
     int? PaymentTypeId,
     List<int>? CategoryIds,
-    string? Note) : IValidatableObject
+    string? Note,
+    int? StandId = null,
+    int? ZoneId = null) : IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext _)
     {

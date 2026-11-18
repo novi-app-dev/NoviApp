@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, q } from "../api/client";
 import {
-  refreshAll, rideApi, useCategories, useEstimate, useNearestToPoint, usePartnerCompanies, usePaymentTypes, useTariffs,
+  refreshAll, rideApi, useCategories, useEstimate, useLocate, useNearestToPoint, useOrderFormSetting, usePartnerCompanies, usePaymentTypes, useTariffs,
 } from "../api/hooks";
 import { OrderMap } from "./OrderMap";
 import type { CallerInfo, Category, GeoPlace, Ride, RideRequest } from "../api/types";
@@ -10,7 +10,10 @@ import type { LiveCall } from "../api/live";
 import { fromLocalInput, priceRange, toLocalInput } from "../format";
 import { AddressInput, emptyAddr, shortPlace, type Addr } from "./AddressInput";
 import { CompanyInput } from "./CompanyInput";
-import { CallerHistory } from "./CallerHistory";
+import { AreaFields, type AreaChoice } from "./PickupArea";
+import { focusFirstStop, handleFormKeys } from "./formKeys";
+import { effectiveTabOrder } from "../tabOrder";
+import { CallerSummary, type CallerState } from "./CallerHistory";
 import type { Draft, LatLng } from "./DispatchMap";
 import { useToast } from "./Toast";
 
@@ -28,7 +31,7 @@ interface Props {
   call?: LiveCall;
 }
 
-type Caller = { state: "none" } | { state: "loading" } | { state: "unknown" } | { state: "known"; info: CallerInfo };
+type Caller = CallerState;
 
 export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSaved, onClose, onOpenRide, call }: Props) {
   const toast = useToast();
@@ -66,6 +69,39 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
   const showCars = !ride || ride.status === "Ordered";
   const cars = useNearestToPoint(showCars ? pickupPoint : null, categoryIds, 3);
 
+  // zone + stand: filled in from the pickup point (zone polygon / stand address polygon holding it) until the
+  // dispatcher picks one; a new pickup point starts over. Editing a ride keeps its zone and stand until the pickup moves.
+  const pickupKey = pickupPoint ? `${pickupPoint[0]},${pickupPoint[1]}` : null;
+  const initialPickupKey = useRef(pickupKey);
+  const [zone, setZone] = useState<AreaChoice>({ id: ride?.zoneId ?? null, manual: false });
+  const [stand, setStand] = useState<AreaChoice>({ id: ride?.standId ?? null, manual: false });
+  const located = useLocate(pickupPoint);
+  useEffect(() => {
+    if (pickupKey === initialPickupKey.current) return;
+    initialPickupKey.current = "moved";          // from now on every change of the pickup counts
+    setZone(z => ({ id: pickupKey == null ? null : z.id, manual: false }));
+    setStand(s => ({ id: pickupKey == null ? null : s.id, manual: false }));
+  }, [pickupKey]);
+  useEffect(() => {
+    if (!located.data || initialPickupKey.current !== "moved") return;
+    const hit = located.data;
+    setZone(z => (z.manual ? z : { id: hit.zoneId, manual: false }));
+    setStand(s => (s.manual ? s : { id: hit.standId, manual: false }));
+  }, [located.data]);
+  // shown value (chosen or found) is sent as is, 0 = none; nothing found yet → null, the API decides after geocoding
+  const areaValue = (c: AreaChoice) => (c.manual || c.id != null ? c.id ?? 0 : null);
+
+  // keyboard: Tab / Enter follow the order set in System settings; the form starts on its first field
+  const formRef = useRef<HTMLFormElement>(null);
+  const orderSetting = useOrderFormSetting();
+  const tabOrder = useMemo(() => effectiveTabOrder(orderSetting.data?.tabOrder), [orderSetting.data]);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (focused.current || orderSetting.isPending || !formRef.current) return;
+    focused.current = true;
+    focusFirstStop(formRef.current, tabOrder);
+  }, [orderSetting.isPending, tabOrder]);
+
   const estimate = useEstimate(pickup.lat != null && destination.lat != null ? {
     pickupLat: pickup.lat, pickupLng: pickup.lng!, destinationLat: destination.lat, destinationLng: destination.lng!,
     tariffId, companyId, clientId,
@@ -84,7 +120,7 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
   // order for a phone call: the API already looked the caller up
   useEffect(() => {
     if (!call || ride) return;
-    setCaller(call.caller.isKnown ? { state: "known", info: call.caller } : { state: "unknown" });
+    setCaller(call.caller.isKnown ? { state: "known", info: call.caller } : { state: "unknown", info: call.caller });
     if (call.caller.isKnown) void applyCaller(call.caller);
     // once, for the call the form was opened with
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -173,6 +209,7 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
       destinationLng: destination.text.trim() ? destination.lng : null,
       pickupAt: asap ? null : fromLocalInput(pickupAt),
       tariffId, paymentTypeId, categoryIds, note: note.trim() || null,
+      zoneId: areaValue(zone), standId: areaValue(stand),
       callId: ride ? undefined : call?.callId ?? null,
     };
     try {
@@ -199,42 +236,31 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
   const wantedNames = (categories.data ?? []).filter(c => categoryIds.includes(c.id)).map(c => c.name);
 
   return (
-    <form className="panel order" onSubmit={submit}>
+    <form className="panel order" onSubmit={submit} ref={formRef} onKeyDown={e => handleFormKeys(e, tabOrder)}>
       <div className="panel-head">
         <h2>{ride ? `Edit ride #${ride.id}` : "New order"}</h2>
+        {/* who is calling, in the title row so the form below never moves */}
+        <CallerSummary phone={lookedUp} caller={caller} name={clientLabel || info?.company?.name || ""} exceptRideId={ride?.id}
+          onOpenRide={onOpenRide} onClear={clearCaller} />
         <button type="button" className="icon" onClick={onClose} aria-label="Close">×</button>
       </div>
 
       {/* phone, passenger name and passengers on one line; caller details below */}
       <div className="row">
-        <div className="field phone">
+        <div className="field phone" data-field="phone">
           <label htmlFor="phone">Phone</label>
           <input id="phone" value={phone} onChange={e => setPhone(e.target.value)} onBlur={lookup}
-            onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); lookup(); } }}
-            placeholder="041 123 456" inputMode="tel" autoFocus={!ride} />
+            placeholder="041 123 456" inputMode="tel" />
         </div>
-        <div className="field grow">
+        <div className="field grow" data-field="passengerName">
           <label htmlFor="pname">Passenger name</label>
           <input id="pname" value={passengerName} onChange={e => setPassengerName(e.target.value)} maxLength={200} />
         </div>
-        <div className="field narrow">
+        <div className="field narrow" data-field="passengers">
           <label htmlFor="pax">Passengers</label>
           <input id="pax" title="Number of passengers" type="number" min={1} max={20} value={passengers} onChange={e => setPassengers(Number(e.target.value) || 1)} />
         </div>
       </div>
-      {caller.state === "loading" && <p className="muted small">Looking up…</p>}
-      {caller.state === "unknown" && <p className="muted small">Unknown number</p>}
-      {info?.client?.isBlocked && <p className="banner danger">Client is BLOCKED{info.client.notes ? `: ${info.client.notes}` : ""}</p>}
-      {info?.client?.isVip && <p className="banner vip">VIP client</p>}
-      {(clientLabel || info?.company) && (
-        <div className="caller">
-          <b>{clientLabel || info?.company?.name}</b>
-          {info && <span className="muted small"> · {info.callCount} calls, {info.successCount} rides</span>}
-          <button type="button" className="link" onClick={clearCaller}>Not this caller</button>
-        </div>
-      )}
-      {/* when this number last called and its recent rides, active ones first */}
-      <CallerHistory phone={lookedUp} lastCallAt={info?.lastCallAt ?? null} exceptRideId={ride?.id} onOpenRide={onOpenRide} />
 
       {/* the fields on the left; map, estimate and nearest cars on the right (CSS order) */}
       <div className="order-body">
@@ -266,31 +292,10 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
         {showCars && pickupPoint && wantedNames.length > 0 && cars.data && cars.data.length > 0 &&
           <p className="muted small">Only cars with: {wantedNames.join(", ")}</p>}
       </section>
-      </aside>
 
-      <div className="order-fields">
-      <AddressInput label="Pickup" value={pickup} onChange={setPickup} required autoFocus={!!ride}
-        onPickOnMap={pickFor(setPickup)} picking={picking} />
-      <AddressInput label="Destination" value={destination} onChange={setDestination}
-        onPickOnMap={pickFor(setDestination)} picking={picking} />
-
-      <div className="field">
-        <label htmlFor="note">Note for the driver</label>
-        <textarea id="note" rows={2} value={note} onChange={e => setNote(e.target.value)} />
-      </div>
-
-      {/* external partner companies; the caller's company is picked by the phone lookup */}
-      <CompanyInput companies={partners.data ?? []} selectedId={companyId} selectedName={companyName} onChoose={chooseCompany} />
-      {selectedCompany && (selectedCompany.notes || selectedCompany.signatureRequired || selectedCompany.delayedPayment || selectedCompany.discountPercent) && (
-        <div className="company-info">
-          {selectedCompany.signatureRequired && <span className="chip">Signature</span>}
-          {selectedCompany.delayedPayment && <span className="chip">Invoice</span>}
-          {selectedCompany.discountPercent ? <span className="chip">−{selectedCompany.discountPercent}%</span> : null}
-          {selectedCompany.notes && <p className="small">{selectedCompany.notes}</p>}
-        </div>
-      )}
-
-      <div className="field">
+      {/* less used fields under the map, so the whole form fits on screen without scrolling */}
+      <section className="order-extra">
+      <div className="field" data-field="pickupTime">
         <label>Pickup time</label>
         <div className="row">
           <label className="check"><input type="checkbox" checked={asap} onChange={e => setAsap(e.target.checked)} /> As soon as possible</label>
@@ -299,14 +304,14 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
       </div>
 
       <div className="row">
-        <div className="field grow">
+        <div className="field grow" data-field="tariff">
           <label htmlFor="tariff">Tariff</label>
           <select id="tariff" value={tariffId ?? ""} onChange={e => setTariffId(e.target.value ? Number(e.target.value) : null)}>
             <option value="">{companyId ? "Company default" : `Default${defaultTariff ? ` (${defaultTariff.name})` : ""}`}</option>
             {tariffs.data?.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         </div>
-        <div className="field grow">
+        <div className="field grow" data-field="payment">
           <label htmlFor="payment">Payment</label>
           <select id="payment" value={paymentTypeId ?? ""} onChange={e => setPaymentTypeId(e.target.value ? Number(e.target.value) : null)}>
             <option value="">{companyId ? "Company default" : "Not set"}</option>
@@ -316,7 +321,7 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
       </div>
 
       {byType.length > 0 && (
-        <fieldset className="requests">
+        <fieldset className="requests" data-field="requests">
           <legend>Special requests</legend>
           {byType.map(([type, list]) => (
             <div key={type} className="request-group">
@@ -332,10 +337,46 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
           ))}
         </fieldset>
       )}
+      </section>
+      </aside>
+
+      <div className="order-fields">
+      <div className="tab-stop" data-field="pickup">
+      <AddressInput label="Pickup" value={pickup} onChange={setPickup} required
+        onPickOnMap={pickFor(setPickup)} picking={picking} />
+      </div>
+      <AreaFields located={pickupPoint != null} zone={zone} stand={stand}
+        onZone={id => setZone({ id, manual: true })} onStand={id => setStand({ id, manual: true })}
+        onReset={() => {
+          setZone({ id: located.data?.zoneId ?? null, manual: false });
+          setStand({ id: located.data?.standId ?? null, manual: false });
+        }} />
+      <div className="tab-stop" data-field="destination">
+      <AddressInput label="Destination" value={destination} onChange={setDestination}
+        onPickOnMap={pickFor(setDestination)} picking={picking} />
+      </div>
+
+      <div className="field" data-field="note">
+        <label htmlFor="note">Note for the driver</label>
+        <textarea id="note" rows={2} value={note} onChange={e => setNote(e.target.value)} />
+      </div>
+
+      {/* external partner companies; the caller's company is picked by the phone lookup */}
+      <div className="tab-stop" data-field="company">
+      <CompanyInput companies={partners.data ?? []} selectedId={companyId} selectedName={companyName} onChoose={chooseCompany} />
+      </div>
+      {selectedCompany && (selectedCompany.notes || selectedCompany.signatureRequired || selectedCompany.delayedPayment || selectedCompany.discountPercent) && (
+        <div className="company-info">
+          {selectedCompany.signatureRequired && <span className="chip">Signature</span>}
+          {selectedCompany.delayedPayment && <span className="chip">Invoice</span>}
+          {selectedCompany.discountPercent ? <span className="chip">−{selectedCompany.discountPercent}%</span> : null}
+          {selectedCompany.notes && <p className="small">{selectedCompany.notes}</p>}
+        </div>
+      )}
 
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
-        <button className="primary" disabled={saving}>{saving ? "Saving…" : ride ? "Save changes" : "Order ride"}</button>
+        <button className="primary" disabled={saving} data-field="submit">{saving ? "Saving…" : ride ? "Save changes" : "Order ride"}</button>
         <button type="button" onClick={onClose}>Cancel</button>
       </div>
       </div>

@@ -86,6 +86,35 @@ public class CallTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Caller_lookup_counts_completed_rides()
+    {
+        var admin = api.Client(api.AdminToken);
+        var phone = Data.Phone();
+        var call = await api.PhoneSystem().PostJsonAsync<JsonElement>("/api/calls/incoming", new { phone });
+        var lookup = $"/api/phone-numbers/lookup/{phone}";
+        Assert.Equal(0, (await admin.GetJsonAsync<JsonElement>(lookup)).GetProperty("completedRides").GetInt32());
+
+        // one ride from the call completed, one cancelled → 1 completed
+        var vehicle = await Data.VehicleAsync(admin);
+        var driver = await Data.DriverAsync(admin, vehicle.Id);
+        var done = await admin.PostJsonAsync<JsonElement>("/api/rides", new
+        {
+            callId = call.GetProperty("callId").GetInt64(), source = "Phone", pickupAddress = "Prešernov trg 1, Ljubljana",
+            pickupLat = 46.0514, pickupLng = 14.506,
+        });
+        await Data.CompleteAsync(admin, done.GetProperty("id").GetInt64(), driver.Id, vehicle.Id, 12m);
+        var cancelled = await admin.PostJsonAsync<JsonElement>("/api/rides", new
+        {
+            source = "Phone", passengerPhone = phone, pickupAddress = "Prešernov trg 1, Ljubljana", pickupLat = 46.0514, pickupLng = 14.506,
+        });
+        await admin.PostAsJsonAsync($"/api/rides/{cancelled.GetProperty("id").GetInt64()}/cancel", new { reason = "test" }).Ok();
+
+        var info = await admin.GetJsonAsync<JsonElement>(lookup);
+        Assert.Equal(1, info.GetProperty("completedRides").GetInt32());
+        Assert.Equal(1, info.GetProperty("callCount").GetInt32());
+    }
+
+    [Fact]
     public async Task Only_the_phone_system_reports_who_answered()
     {
         var ext = Data.Next().ToString();

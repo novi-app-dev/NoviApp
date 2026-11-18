@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Controllers;
 using TaxiDispatch.Api.Data;
+using TaxiDispatch.Api.Entities;
 
 namespace TaxiDispatch.Api.Services;
 
@@ -8,7 +9,8 @@ namespace TaxiDispatch.Api.Services;
 public record CallerInfo(
     int PhoneNumberId, string Phone, string? Label,
     int CallCount, int SuccessCount, DateTime? FirstCallAt, DateTime? LastCallAt,
-    CallerClient? Client, CallerCompany? Company, List<CategoryDto> SpecialRequests)
+    CallerClient? Client, CallerCompany? Company, List<CategoryDto> SpecialRequests,
+    int CompletedRides)
 {
     /// <summary>False = unknown caller, show "Add name / assign to company".</summary>
     public bool IsKnown => Client is not null || Company is not null;
@@ -20,7 +22,7 @@ public record CallerCompany(int Id, string Name, string? ShortName, string? Cate
     bool SignatureRequired, bool DelayedPayment, int? DefaultPaymentTypeId, string? DefaultPaymentType,
     int? DefaultTariffId, string? DefaultTariff, decimal? DiscountPercent);
 
-public class CallerInfoService(TaxiDbContext db)
+public class CallerInfoService(TaxiDbContext db, HistoryDbContext history)
 {
     public async Task<CallerInfo?> GetAsync(int phoneNumberId)
     {
@@ -51,7 +53,13 @@ public class CallerInfoService(TaxiDbContext db)
                 .Select(CategoryDto.Projection).ToListAsync();
         }
 
+        // completed rides from this number: ordered from it (call) or with it as passenger phone, plus the archive
+        // (by the caller's number, the indexed column there)
+        var completed = await db.Rides.CountAsync(r => r.Status == RideStatus.Completed
+            && (r.PhoneNumberId == p.Id || r.PassengerPhone == p.Phone));
+        completed += await history.Rides.CountAsync(r => r.Status == RideStatus.Completed && r.Phone == p.Phone);
+
         return new CallerInfo(p.Id, p.Phone, p.Label, p.CallCount, p.SuccessCount, p.FirstCallAt, p.LastCallAt,
-            p.Client, company, requests);
+            p.Client, company, requests, completed);
     }
 }

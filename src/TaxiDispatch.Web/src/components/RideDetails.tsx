@@ -40,6 +40,7 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
         {r.company && <Fact label="Company">{r.company}</Fact>}
         {r.passengerPhone && <Fact label="Phone"><a href={`tel:${r.passengerPhone}`}>{r.passengerPhone}</a></Fact>}
         <Fact label="Pickup">{r.pickupAddress}{r.pickupLat == null && <span className="warn"> (location unknown)</span>}</Fact>
+        <Fact label="Zone">{r.zone ?? <span className="muted">outside all zones</span>}{r.stand && <span className="muted"> · stand {r.stand}</span>}</Fact>
         {r.destinationAddress && <Fact label="Destination">{r.destinationAddress}</Fact>}
         <Fact label="When">{r.pickupAt ? dateTime(r.pickupAt) : "As soon as possible"} <span className="muted">· ordered {time(r.createdAt)}</span></Fact>
         {r.routeDistanceKm != null && <Fact label="Route">{r.routeDistanceKm} km · {r.routeDurationMin} min</Fact>}

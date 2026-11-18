@@ -12,6 +12,7 @@ interface ArchivedRide {
   id: number; rideAt: string; status: RideStatus; source: string; phone: string | null;
   clientName: string | null; companyName: string | null; passengerName: string | null; passengerPhone: string | null;
   passengers: number; pickupAddress: string; destinationAddress: string | null; pickupAt: string | null;
+  zoneName: string | null; standName: string | null;
   routeDistanceKm: number | null; tariffName: string; paymentTypeName: string | null; discountPercent: number | null;
   signatureRequired: boolean; estimatedPriceMin: number | null; estimatedPriceMax: number | null; finalPrice: number | null;
   finalDistanceKm: number | null; waitMinutes: number | null; driverName: string | null; driverNumber: string | null;
@@ -23,6 +24,7 @@ interface ArchivedRide {
 /** One table row, from either source. */
 interface Row {
   id: number; at: string; status: RideStatus; who: string; phone: string | null; pickup: string; destination: string | null;
+  zone: string | null;
   driver: string | null; payment: string | null; price: number | null; details: [string, string][];
 }
 
@@ -176,7 +178,7 @@ export function RideSearch() {
                       <td className="nowrap">{when(r.at)}</td>
                       <td><span className={`status-badge ${r.status}`}>{RIDE_STATUS_LABEL[r.status]}</span></td>
                       <td>{r.who}{r.phone && <div className="muted small">{r.phone}</div>}</td>
-                      <td>{r.pickup}{r.destination && <div className="muted small">→ {r.destination}</div>}</td>
+                      <td>{r.pickup}{r.zone && <span className="chip zone">{r.zone}</span>}{r.destination && <div className="muted small">→ {r.destination}</div>}</td>
                       <td>{r.driver ?? <span className="muted">–</span>}</td>
                       <td>{r.payment ?? <span className="muted">–</span>}</td>
                       <td className="num">{money(r.price)}</td>
@@ -213,14 +215,15 @@ function fromRide(r: Ride): Row {
   return {
     id: r.id, at: r.pickupAt ?? r.createdAt, status: r.status,
     who: r.client ?? r.company ?? r.passengerName ?? "", phone: r.passengerPhone,
-    pickup: r.pickupAddress, destination: r.destinationAddress,
+    pickup: r.pickupAddress, destination: r.destinationAddress, zone: r.zone,
     driver: r.driver ? `${r.driver}${r.driverNumber ? ` #${r.driverNumber}` : ""}` : null,
     payment: r.paymentType, price: r.finalPrice ?? r.estimatedPriceMax,
     details: [
       ["Ordered", when(r.createdAt)], ["Pickup time", r.pickupAt ? when(r.pickupAt) : "As soon as possible"],
       ["Source", r.source], ["Client", r.client ?? ""], ["Company", r.company ?? ""],
       ["Passenger", [r.passengerName, r.passengerPhone].filter(Boolean).join(" · ")], ["Passengers", String(r.passengers)],
-      ["Pickup", r.pickupAddress], ["Destination", r.destinationAddress ?? ""], ["Route", km(r.routeDistanceKm)],
+      ["Pickup", r.pickupAddress], ["Zone", r.zone ?? ""], ["Stand", r.stand ?? ""],
+      ["Destination", r.destinationAddress ?? ""], ["Route", km(r.routeDistanceKm)],
       ["Tariff", r.tariff], ["Payment", r.paymentType ?? ""],
       ["Discount", r.discountPercent ? `${r.discountPercent} %` : ""], ["Signature", yes(r.signatureRequired)],
       ["Estimate", r.estimatedPriceMin != null ? `${money(r.estimatedPriceMin)} – ${money(r.estimatedPriceMax)}` : ""],
@@ -239,14 +242,15 @@ function fromArchive(r: ArchivedRide): Row {
   return {
     id: r.id, at: r.rideAt, status: r.status,
     who: r.clientName ?? r.companyName ?? r.passengerName ?? "", phone: r.passengerPhone ?? r.phone,
-    pickup: r.pickupAddress, destination: r.destinationAddress,
+    pickup: r.pickupAddress, destination: r.destinationAddress, zone: r.zoneName,
     driver: r.driverName ? `${r.driverName}${r.driverNumber ? ` #${r.driverNumber}` : ""}` : null,
     payment: r.paymentTypeName, price: r.finalPrice ?? r.estimatedPriceMax,
     details: [
       ["Ordered", when(r.createdAt)], ["Pickup time", r.pickupAt ? when(r.pickupAt) : "As soon as possible"],
       ["Source", r.source], ["Caller", r.phone ?? ""], ["Client", r.clientName ?? ""], ["Company", r.companyName ?? ""],
       ["Passenger", [r.passengerName, r.passengerPhone].filter(Boolean).join(" · ")], ["Passengers", String(r.passengers)],
-      ["Pickup", r.pickupAddress], ["Destination", r.destinationAddress ?? ""], ["Route", km(r.routeDistanceKm)],
+      ["Pickup", r.pickupAddress], ["Zone", r.zoneName ?? ""], ["Stand", r.standName ?? ""],
+      ["Destination", r.destinationAddress ?? ""], ["Route", km(r.routeDistanceKm)],
       ["Tariff", r.tariffName], ["Payment", r.paymentTypeName ?? ""],
       ["Discount", r.discountPercent ? `${r.discountPercent} %` : ""], ["Signature", yes(r.signatureRequired)],
       ["Estimate", r.estimatedPriceMin != null ? `${money(r.estimatedPriceMin)} – ${money(r.estimatedPriceMax)}` : ""],

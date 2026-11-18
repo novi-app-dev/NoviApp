@@ -87,3 +87,17 @@ VALUES ('20261116132434_HistoryCommission', '10.0.14');
 
 COMMIT;
 
+START TRANSACTION;
+ALTER TABLE ride_history ADD stand_id integer;
+
+ALTER TABLE ride_history ADD stand_name character varying(100);
+
+ALTER TABLE ride_history ADD zone_id integer;
+
+ALTER TABLE ride_history ADD zone_name character varying(100);
+
+INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
+VALUES ('20261118075721_HistoryZones', '10.0.14');
+
+COMMIT;
+

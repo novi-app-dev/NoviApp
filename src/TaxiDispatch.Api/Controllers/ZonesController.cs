@@ -5,11 +5,12 @@ using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Data;
 using TaxiDispatch.Api.Entities;
 using TaxiDispatch.Api.Infrastructure;
+using TaxiDispatch.Api.Services;
 
 namespace TaxiDispatch.Api.Controllers;
 
 /// <summary>Dispatch zones drawn on the map. Read = any staff, write = Supervisor.</summary>
-public class ZonesController(TaxiDbContext db) : ApiControllerBase(db)
+public class ZonesController(TaxiDbContext db, MapAreas areas) : ApiControllerBase(db)
 {
     /// <summary>All zones with their polygons (a few dozen, small enough to send at once), in list order.</summary>
     [HttpGet]
@@ -22,12 +23,10 @@ public class ZonesController(TaxiDbContext db) : ApiControllerBase(db)
 
     /// <summary>Which zone and which stand (by its address polygon) a point lies in; null when none.</summary>
     [HttpGet("locate")]
-    public async Task<LocateResult> Locate([FromQuery, Range(-90, 90)] double lat, [FromQuery, Range(-180, 180)] double lon)
+    public async Task<LocateResult> Locate([FromQuery, Range(-90, 90)] double lat, [FromQuery, Range(-180, 180)] double lon,
+        CancellationToken ct)
     {
-        var zone = (await Db.Zones.AsNoTracking().OrderBy(z => z.OrderValue).ToListAsync())
-            .FirstOrDefault(z => Polygons.Contains(z.Polygon, lat, lon));
-        var stand = (await Db.Stands.AsNoTracking().OrderBy(s => s.OrderValue).ToListAsync())
-            .FirstOrDefault(s => Polygons.Contains(s.AddressPolygon, lat, lon));
+        var (zone, stand) = await areas.LocateAsync(lat, lon, ct);
         return new LocateResult(zone?.Id, zone?.Title, stand?.Id, stand?.Title);
     }
 
@@ -39,6 +38,7 @@ public class ZonesController(TaxiDbContext db) : ApiControllerBase(db)
         if (await req.ApplyToAsync(z, Db) is { } error) return Invalid(error);
         Db.Zones.Add(z);
         await Db.SaveChangesAsync();
+        areas.Invalidate();
         return CreatedAtAction(nameof(Get), new { id = z.Id }, z);
     }
 
@@ -52,14 +52,19 @@ public class ZonesController(TaxiDbContext db) : ApiControllerBase(db)
         z.UpdatedById = ActingUserId;
         z.UpdatedAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();
+        areas.Invalidate();
         return NoContent();
     }
 
     /// <summary>Other zones that used this one as a backup lose it (FK SET NULL).</summary>
     [Authorize(Policy = Policies.Supervisor)]
     [HttpDelete("{id:int}")]
-    public async Task<IActionResult> Delete(int id) =>
-        await Db.Zones.Where(z => z.Id == id).ExecuteDeleteAsync() == 0 ? NotFound() : NoContent();
+    public async Task<IActionResult> Delete(int id)
+    {
+        if (await Db.Zones.Where(z => z.Id == id).ExecuteDeleteAsync() == 0) return NotFound();
+        areas.Invalidate();
+        return NoContent();
+    }
 
     private ActionResult Invalid((string Field, string Message) e)
     {

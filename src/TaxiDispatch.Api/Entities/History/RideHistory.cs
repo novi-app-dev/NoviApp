@@ -56,6 +56,12 @@ public class RideHistory
     /// <summary>Straight-line metres from the car to the pickup at assignment.</summary>
     public int? AssignDistanceM { get; set; }
 
+    /// <summary>Pickup zone and stand (ids + titles as they were when archived).</summary>
+    public int? ZoneId { get; set; }
+    public string? ZoneName { get; set; }
+    public int? StandId { get; set; }
+    public string? StandName { get; set; }
+
     public int? DriverId { get; set; }
     public string? DriverName { get; set; }
     public string? DriverNumber { get; set; }

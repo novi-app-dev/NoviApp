@@ -57,6 +57,8 @@ builder.Services.AddHttpClient<UnitFeedClient>(c =>
     c.DefaultRequestHeaders.UserAgent.ParseAdd("TaxiDispatch/1.0");
 });
 builder.Services.AddSingleton<UnitTracker>();
+builder.Services.AddSingleton<MapAreas>();
+builder.Services.AddSingleton<StandQueue>();
 builder.Services.AddScoped<NearestUnitFinder>();
 builder.Services.AddScoped<DashboardStats>();
 builder.Services.AddScoped<DocumentExpiry>();

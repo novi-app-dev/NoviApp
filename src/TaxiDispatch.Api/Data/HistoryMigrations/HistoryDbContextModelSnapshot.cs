@@ -231,6 +231,15 @@ namespace TaxiDispatch.Api.Data.HistoryMigrations
                         .HasColumnType("text[]")
                         .HasColumnName("special_requests");
 
+                    b.Property<int?>("StandId")
+                        .HasColumnType("integer")
+                        .HasColumnName("stand_id");
+
+                    b.Property<string>("StandName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("stand_name");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -269,6 +278,15 @@ namespace TaxiDispatch.Api.Data.HistoryMigrations
                     b.Property<int?>("WaitMinutes")
                         .HasColumnType("integer")
                         .HasColumnName("wait_minutes");
+
+                    b.Property<int?>("ZoneId")
+                        .HasColumnType("integer")
+                        .HasColumnName("zone_id");
+
+                    b.Property<string>("ZoneName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("zone_name");
 
                     b.HasKey("Id", "RideAt")
                         .HasName("pk_ride_history");

@@ -87,6 +87,14 @@ public class Ride
     /// <summary>Straight-line metres from the car's live position to the pickup when the ride was assigned (NULL = no position).</summary>
     public int? AssignDistanceM { get; set; }
 
+    /// <summary>Zone the pickup lies in (set whenever the pickup is located; null = outside every zone / no coordinates).</summary>
+    public int? ZoneId { get; set; }
+    public Zone? Zone { get; set; }
+
+    /// <summary>Stand whose address area holds the pickup.</summary>
+    public int? StandId { get; set; }
+    public Stand? Stand { get; set; }
+
     public int? DriverId { get; set; }
     public Driver? Driver { get; set; }
     public int? VehicleId { get; set; }

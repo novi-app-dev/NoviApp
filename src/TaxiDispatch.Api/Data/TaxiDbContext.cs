@@ -340,6 +340,8 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.HasOne(x => x.PaymentType).WithMany().HasForeignKey(x => x.PaymentTypeId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Driver).WithMany().HasForeignKey(x => x.DriverId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Vehicle).WithMany().HasForeignKey(x => x.VehicleId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Zone).WithMany().HasForeignKey(x => x.ZoneId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Stand).WithMany().HasForeignKey(x => x.StandId).OnDelete(DeleteBehavior.SetNull);
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
             e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
@@ -381,7 +383,10 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.Property(x => x.Key).HasMaxLength(50);
             e.Property(x => x.Value).HasMaxLength(200);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
-            e.HasData(new AppSetting { Key = AppSetting.CommissionPercent, Value = "0" });
+            e.HasData(
+                new AppSetting { Key = AppSetting.CommissionPercent, Value = "0" },
+                // this customer's order form: only these fields on Tab / Enter (user's choice)
+                new AppSetting { Key = AppSetting.OrderFormTabOrder, Value = "pickup,destination,note,company,submit" });
         });
 
         b.Entity<Zone>(e =>

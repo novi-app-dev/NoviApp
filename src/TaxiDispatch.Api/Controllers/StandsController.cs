@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Data;
 using TaxiDispatch.Api.Entities;
 using TaxiDispatch.Api.Infrastructure;
+using TaxiDispatch.Api.Services;
+using TaxiDispatch.Api.Services.Units;
 
 namespace TaxiDispatch.Api.Controllers;
 
@@ -12,7 +14,7 @@ namespace TaxiDispatch.Api.Controllers;
 /// Taxi stands, each with two polygons: the stand location (a car inside is registered to the stand) and the
 /// addresses that belong to it. Read = any staff, write = Supervisor.
 /// </summary>
-public class StandsController(TaxiDbContext db) : ApiControllerBase(db)
+public class StandsController(TaxiDbContext db, MapAreas areas) : ApiControllerBase(db)
 {
     [HttpGet]
     public async Task<List<Stand>> GetAll() =>
@@ -22,6 +24,33 @@ public class StandsController(TaxiDbContext db) : ApiControllerBase(db)
     public async Task<ActionResult<Stand>> Get(int id) =>
         await Db.Stands.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id) is { } s ? s : NotFound();
 
+    /// <summary>
+    /// Every stand with the free cars waiting at it, first come first. Cars with an assigned / picked-up ride or a
+    /// blocked vehicle are left out (as for the nearest free cars); a car whose feed title matches no vehicle is listed
+    /// without one.
+    /// </summary>
+    [HttpGet("queues")]
+    public async Task<List<StandQueueDto>> Queues([FromServices] StandQueue queue, [FromServices] UnitTracker tracker,
+        CancellationToken ct)
+    {
+        var stands = (await areas.GetAsync(ct)).StandLocations;
+        var entries = queue.Current();
+        var live = tracker.Current.Units.GroupBy(u => u.FeedId).ToDictionary(g => g.Key, g => g.First());
+        var units = entries.Select(e => live.GetValueOrDefault(e.FeedId)).OfType<UnitMarker>().ToList();
+        var matched = (await UnitMatcher.MatchAsync(Db, units, ct))
+            .GroupBy(m => m.Unit.FeedId).ToDictionary(g => g.Key, g => g.First());
+        var now = DateTime.UtcNow;
+
+        return stands.Select(s => new StandQueueDto(s.Id, s.Title, entries
+            .Where(e => e.StandId == s.Id && matched.TryGetValue(e.FeedId, out var m) && m is { VehicleBlocked: false, Ride: null })
+            .Select((e, i) =>
+            {
+                var m = matched[e.FeedId];
+                return new QueuedCarDto(i + 1, e.FeedId, m.Unit.Title, e.Since, (int)(now - e.Since).TotalMinutes,
+                    m.Vehicle, m.Drivers.FirstOrDefault(d => !d.Blocked)?.Driver);
+            }).ToList())).ToList();
+    }
+
     [Authorize(Policy = Policies.Supervisor)]
     [HttpPost]
     public async Task<ActionResult<Stand>> Create(StandRequest req)
@@ -30,6 +59,7 @@ public class StandsController(TaxiDbContext db) : ApiControllerBase(db)
         if (await req.ApplyToAsync(s, Db) is { } e) return Invalid(e);
         Db.Stands.Add(s);
         await Db.SaveChangesAsync();
+        areas.Invalidate();
         return CreatedAtAction(nameof(Get), new { id = s.Id }, s);
     }
 
@@ -43,14 +73,19 @@ public class StandsController(TaxiDbContext db) : ApiControllerBase(db)
         s.UpdatedById = ActingUserId;
         s.UpdatedAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();
+        areas.Invalidate();
         return NoContent();
     }
 
     /// <summary>Stands that used this one as their backup lose it (FK SET NULL).</summary>
     [Authorize(Policy = Policies.Supervisor)]
     [HttpDelete("{id:int}")]
-    public async Task<IActionResult> Delete(int id) =>
-        await Db.Stands.Where(s => s.Id == id).ExecuteDeleteAsync() == 0 ? NotFound() : NoContent();
+    public async Task<IActionResult> Delete(int id)
+    {
+        if (await Db.Stands.Where(s => s.Id == id).ExecuteDeleteAsync() == 0) return NotFound();
+        areas.Invalidate();
+        return NoContent();
+    }
 
     private ActionResult Invalid((string Field, string Message) e)
     {
@@ -58,6 +93,11 @@ public class StandsController(TaxiDbContext db) : ApiControllerBase(db)
         return ValidationProblem(ModelState);
     }
 }
+
+/// <param name="Position">1 = first in line.</param>
+public record QueuedCarDto(int Position, int FeedId, string Title, DateTime Since, int WaitingMin, UnitVehicle? Vehicle, UnitDriver? Driver);
+
+public record StandQueueDto(int StandId, string Title, List<QueuedCarDto> Cars);
 
 public record StandRequest(
     [Required, MaxLength(100)] string Title,

@@ -56,6 +56,11 @@ namespace TaxiDispatch.Api.Data.Migrations
                         {
                             Key = "CommissionPercent",
                             Value = "0"
+                        },
+                        new
+                        {
+                            Key = "OrderFormTabOrder",
+                            Value = "pickup,destination,note,company,submit"
                         });
                 });
 
@@ -1080,6 +1085,10 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("source");
 
+                    b.Property<int?>("StandId")
+                        .HasColumnType("integer")
+                        .HasColumnName("stand_id");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1111,6 +1120,10 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.Property<int?>("WaitMinutes")
                         .HasColumnType("integer")
                         .HasColumnName("wait_minutes");
+
+                    b.Property<int?>("ZoneId")
+                        .HasColumnType("integer")
+                        .HasColumnName("zone_id");
 
                     b.HasKey("Id")
                         .HasName("pk_rides");
@@ -1148,6 +1161,9 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.HasIndex("PickupAt")
                         .HasDatabaseName("ix_rides_pickup_at");
 
+                    b.HasIndex("StandId")
+                        .HasDatabaseName("ix_rides_stand_id");
+
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_rides_open")
                         .HasFilter("status IN ('ordered', 'assigned', 'picked_up')");
@@ -1160,6 +1176,9 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                     b.HasIndex("VehicleId")
                         .HasDatabaseName("ix_rides_vehicle_id");
+
+                    b.HasIndex("ZoneId")
+                        .HasDatabaseName("ix_rides_zone_id");
 
                     b.ToTable("rides", null, t =>
                         {
@@ -2218,6 +2237,12 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_rides_phone_numbers_phone_number_id");
 
+                    b.HasOne("TaxiDispatch.Api.Entities.Stand", "Stand")
+                        .WithMany()
+                        .HasForeignKey("StandId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_rides_stands_stand_id");
+
                     b.HasOne("TaxiDispatch.Api.Entities.Tariff", "Tariff")
                         .WithMany()
                         .HasForeignKey("TariffId")
@@ -2237,6 +2262,12 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_rides_vehicles_vehicle_id");
 
+                    b.HasOne("TaxiDispatch.Api.Entities.Zone", "Zone")
+                        .WithMany()
+                        .HasForeignKey("ZoneId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_rides_zones_zone_id");
+
                     b.Navigation("Call");
 
                     b.Navigation("Client");
@@ -2249,9 +2280,13 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                     b.Navigation("PhoneNumber");
 
+                    b.Navigation("Stand");
+
                     b.Navigation("Tariff");
 
                     b.Navigation("Vehicle");
+
+                    b.Navigation("Zone");
                 });
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.RideCategory", b =>

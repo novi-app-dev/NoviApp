@@ -5,7 +5,7 @@ import { api, ApiError, q } from "./client";
 import type {
   AssignResult, Category, Driver, Estimate, ExpiringDocuments, GeoRoute, NearestUnit, Paged, PartnerCompany, PaymentType, Ride,
   RideRequest, Tariff,
-  UnitsResponse,
+  UnitsResponse, AreaHit, StandQueue, StandArea,
 } from "./types";
 import { useToast } from "../components/Toast";
 import { useLiveConnected } from "./live";
@@ -30,6 +30,43 @@ export const useOpenRides = () => {
 export const useUnits = () => {
   const refetchInterval = usePollMs();
   return useQuery({ queryKey: keys.units, queryFn: () => api<UnitsResponse>("/api/units"), refetchInterval });
+};
+
+/** Stand queues; under ["units"] so the live unitsChanged push refreshes them together with the cars. */
+export const useStandQueues = () => {
+  const refetchInterval = usePollMs();
+  return useQuery({ queryKey: ["units", "stand-queues"], queryFn: () => api<StandQueue[]>("/api/stands/queues"), refetchInterval });
+};
+
+/** Order form Tab / Enter order from the System settings (null = built-in order). */
+export const useOrderFormSetting = () =>
+  useQuery({
+    queryKey: ["settings", "order-form"],
+    queryFn: () => api<{ tabOrder: string[] | null }>("/api/settings/order-form"),
+    staleTime: 5 * 60_000,
+  });
+
+/** Zones for the order form's drop-down, in list order (they change rarely). */
+export const useZoneList = () =>
+  useQuery({
+    queryKey: ["zone-list"],
+    queryFn: async () => (await api<{ id: number; title: string }[]>("/api/zones")).map(z => ({ id: z.id, title: z.title })),
+    staleTime: 5 * 60_000,
+  });
+
+/** Stand outlines for the map (they change rarely). */
+export const useStandAreas = () =>
+  useQuery({ queryKey: ["stand-areas"], queryFn: () => api<StandArea[]>("/api/stands"), staleTime: 5 * 60_000 });
+
+/** Zone + stand of a point (the order form's pickup). Rounded so tiny moves reuse the cache. */
+export const useLocate = (point: [number, number] | null) => {
+  const key = point ? [Math.round(point[0] * 1e5) / 1e5, Math.round(point[1] * 1e5) / 1e5] : null;
+  return useQuery({
+    queryKey: ["locate", key],
+    queryFn: () => api<AreaHit>(`/api/zones/locate?${q({ lat: key![0], lon: key![1] })}`),
+    enabled: !!key,
+    staleTime: 60_000,
+  });
 };
 
 export const useNearest = (ride: Ride | undefined) =>

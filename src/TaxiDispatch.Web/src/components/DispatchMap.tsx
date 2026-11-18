@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import { StandLayer } from "./StandLayer";
 import { api } from "../api/client";
 import { useRoute } from "../api/hooks";
 import type { NearestUnit, Ride, Unit, UnitStatusName } from "../api/types";
@@ -66,6 +67,7 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
       <MapContainer center={CENTER} zoom={13} className="map">
         {tiles && <TileLayer url={tiles.tileUrl} attribution={tiles.attribution} maxZoom={19} />}
         <ClickPicker active={picking} onPick={onPick} />
+        <StandLayer picking={picking} />
         <FitOnce units={units} />
         <FocusRide selected={selected} draft={draft} />
         <FindCar units={units} needle={needle} />

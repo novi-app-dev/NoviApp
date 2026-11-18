@@ -14,6 +14,7 @@ const ride = (over: Partial<Ride> = {}): Ride => ({
   destinationLat: null, destinationLng: null, pickupAt: null, routeDistanceKm: null, routeDurationMin: null, tariffId: 1,
   tariff: "City", paymentTypeId: null, paymentType: null, discountPercent: null, signatureRequired: false,
   estimatedPriceMin: null, estimatedPriceMax: null, finalPrice: null, finalDistanceKm: null, waitMinutes: null,
+  zoneId: 6, zone: "CENTER - J", standId: 6, stand: "S - TRG OF",
   driverId: null, driver: "Janez Novak", driverNumber: "7", vehicleId: null, vehicle: "LJAB123", assignedAt: null,
   pickedUpAt: null, completedAt: null, cancelledAt: null, cancelReason: null, note: "ring twice",
   specialRequests: [{ id: 1, typeId: 2, type: "Vehicle", name: "Station wagon", description: null }],
@@ -38,6 +39,8 @@ describe("board search (matches)", () => {
     expect(matches(ride(), "union vienna")).toBe(false);
     expect(matches(ride(), "#42")).toBe(true);
     expect(matches(ride(), "station")).toBe(true);
+    expect(matches(ride(), "center")).toBe(true);   // zone
+    expect(matches(ride(), "trg of")).toBe(true);   // stand
     expect(matches(ride(), "")).toBe(true);
   });
   it("finds the phone in local or international form", () => {

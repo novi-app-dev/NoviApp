@@ -83,7 +83,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   has a `node:22-alpine` stage that builds it. Dev: `.claude/launch.json` "dispatch-web" = Vite on 5173, `/api` proxied to 8080,
   open `/dispatch/`. The container serves the build baked into the image, so UI changes need `docker compose up -d --build`.
   Refreshed by live push (SignalR, see below); polls `/api/rides/open` + `/api/units` as fallback.
-  Two windows (two monitors): `/dispatch/` = call center (full-width board; new order / edit / ride details in `components/Dialog.tsx` over it, driven by the same `drawer` state; no side panel any more; order form = wide dialog, fields left (`.order-fields`) + map column right (`.order-side`, CSS order 2), `components/CallerHistory.tsx` on top = last call + the one most relevant ride from `GET /api/rides?phone=` (an active one, else the latest) with "Open ride"; board lists scroll separately (`.board .group` overflow, sticky `.group-head` with a per-list search, `matches()` in RideBoard.tsx); `CallCenter` in App.tsx),
+  Two windows (two monitors): `/dispatch/` = call center (full-width board; new order / edit / ride details in `components/Dialog.tsx` over it, driven by the same `drawer` state; no side panel any more; order form = wide dialog that must never scroll (user rule): main fields left (`.order-fields`: phone row, pickup, stand/zone, destination, note, company, buttons) + right column (`.order-side`, CSS order 2: map whose height follows the window via clamp(), nearest cars, then `.order-extra` = pickup time, tariff, payment, special requests), `CallerSummary` (`components/CallerHistory.tsx`) = one line in the dialog title row (form never grows): caller name + VIP / BLOCKED chips + Not this caller, calls · completed rides (`CallerInfo.completedRides`: main rides by phone_number_id or passenger phone + ride_history by phone) · last call, last ride status from `GET /api/rides?phone=` (active first, "Open ride"); board lists scroll separately (`.board .group` overflow, sticky `.group-head` with a per-list search, `matches()` in RideBoard.tsx); `CallCenter` in App.tsx),
   `/dispatch/map` = map (`components/MapWindow.tsx`, chosen by `isMapWindow()` from the path; no router).
   `src/sync.ts` BroadcastChannel "taxi-dispatch": call center sends `state` (selected ride id, nearest list, order draft,
   picking); map sends `select` / `pick` / `cancelPick`; `hello` / `bye` / `mapBye` for linking; `token` keeps login/logout
@@ -114,6 +114,14 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   Admin page `/dispatch/admin` (`src/admin/`, `isAdminWindow()`): hash routing `#section/id|new` in `Admin.tsx`; shared
   `fields.tsx` (inputs, `EntityPicker`), `ListPane.tsx`, `useCrud.ts` (`can(level)` from the JWT role, `useWrite` →
   invalidates all queries), `DocumentsTable`, `CategoryChecks`, `OwnedNumbers`; one file per section in `admin/sections/`.
+- System settings (admin menu, `admin/sections/Settings.tsx`) = the `app_settings` key/value table: CommissionPercent,
+  DocumentWarnDays, OrderFormTabOrder. Order form keyboard: `GET/PUT /api/settings/order-form` (`{tabOrder: string[]|null}`,
+  read any staff, write Admin, null = every field as laid out); seeded `pickup,destination,note,company,submit` (user's
+  choice, `OrderFormTabOrder` migration). Keys + labels + built-in order in `src/tabOrder.ts` (`nextStop`, tested);
+  stops are `data-field="key"` elements (`.tab-stop` = display: contents wrappers); `components/formKeys.ts`
+  `handleFormKeys` on the form: Tab / Shift+Tab / Enter follow the order (Enter on a button clicks it, Shift+Enter in the
+  note = new line, Enter in an address / company suggestion list chooses and moves on); multi-input stops (pickup time,
+  special requests) step through their inputs; the form opens on the first stop (`focusFirstStop`); phone lookup on blur.
 - Live push (SignalR): `Hubs/DispatchHub.cs` at `/api/hubs/dispatch` (under /api so the Vite proxy covers it, `ws: true`;
   token via `?access_token=` in `OnMessageReceived`), groups `user:{id}`. `Services/DispatchNotifier.cs` (singleton, a failed
   push only logs): `rideChanged` after every ride save in RidesController, `unitsChanged` after each feed poll,
@@ -154,7 +162,26 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   the 38 zones / 10 stands from Metro.xlsx (`*.Seed.cs`, ids kept, identity moved past them).
   Admin "Map areas" group (`admin/sections/Zones.tsx`, `Stands.tsx`) on `admin/PolygonEditor.tsx` (own editor, no draw
   plugin: click to add corners, click first corner / Finish to close, drag corners, click mid-points to add, right-click
-  to remove, Redraw, Undo; other areas drawn dashed; `AreasOverview` when nothing is selected). Not used by dispatch yet.
+  to remove, Redraw, Undo; other areas drawn dashed; `AreasOverview` when nothing is selected).
+  `Services/MapAreas.cs` (singleton) = zones + stands in memory, `Invalidate()` after every zone/stand write;
+  `/api/zones/locate` uses it. Rides: `rides.zone_id` / `stand_id` (SET NULL) set in RidesController whenever the pickup
+  is (re)located (stand = address polygon); no backfill of older rides. `RideDto` has `zoneId, zone, standId, stand`;
+  `ride_history` got `zone_id, zone_name, stand_id, stand_name` (`HistoryZones`, plain AddColumn on the parent works).
+  `RideRequest.StandId`: null = stand from the pickup (re-checked when the pickup changes), 0 = no stand, id = that
+  stand (400 if unknown); `RideRequest.ZoneId` works the same way for the zone.
+  UI: zone chip on board cards (+ in the board search), Zone fact in ride details, zone in ride search. Order form:
+  `AreaFields` (`components/PickupArea.tsx`) = Stand + Zone drop-downs side by side under the pickup (zones from
+  `useZoneList`), each filled from `useLocate` whenever the pickup point changes until the dispatcher picks one ("use the
+  address" resets both); editing keeps the ride's values until the pickup moves; sends the shown id (0 = none) or null when
+  nothing was found yet (API decides after geocoding).
+  Stand queues: `Services/Units/StandQueue.cs` (singleton, in memory, updated by `UnitPollingService` after each poll):
+  free feed unit (status 0) inside a stand's location polygon joins FIFO by arrival; leaving / not free keeps the place
+  for 30 s (`Grace`), then it drops; moving to another stand = back of that line; restart = re-join in feed order.
+  `GET /api/stands/queues` (any staff) = every stand + cars (skips cars on a ride / blocked vehicle; cars whose title
+  matches no vehicle are listed as unknown). Front end `useStandQueues` (key `["units","stand-queues"]` → refreshed by
+  the `unitsChanged` push), `components/StandStrip.tsx` (call center row under the header, click = queue list),
+  `components/StandLayer.tsx` (map window: purple stand outlines with "NAME · n" labels, click = queue popup; not
+  clickable while picking). Not yet: suggesting the car by stand → zone (step 3).
 
 ## Decisions already made by the user (don't re-ask)
 - Phone numbers may have no owner; owner is client OR company (never both). Counters live on `phone_numbers`.

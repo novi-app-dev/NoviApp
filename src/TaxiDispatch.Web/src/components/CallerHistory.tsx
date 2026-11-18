@@ -1,23 +1,28 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, q } from "../api/client";
-import type { Paged, Ride } from "../api/types";
+import type { CallerInfo, Paged, Ride } from "../api/types";
 import { dateTime, RIDE_STATUS_LABEL } from "../format";
 
 const OPEN = new Set(["Ordered", "Assigned", "PickedUp"]);
-const SHOW = 1; // only the most relevant ride: an active one, else the latest
+
+export type CallerState =
+  | { state: "none" } | { state: "loading" } | { state: "unknown"; info?: CallerInfo } | { state: "known"; info: CallerInfo };
 
 interface Props {
   phone: string;                 // the number as looked up (empty = nothing yet)
-  lastCallAt: string | null;     // from the phone lookup
+  caller: CallerState;
+  name: string;                  // client / company shown for the caller (may be set without a lookup)
   exceptRideId?: number;         // the ride being edited
   onOpenRide: (rideId: number) => void;
+  onClear: () => void;           // "Not this caller"
 }
 
 /**
- * Top of the order form: when this number last called, and its last ride with its status.
- * A ride that is still active is shown instead of older ones (the caller probably asks about it), with a button to open it.
+ * One line in the order form's title row, so the form never grows: who is calling (VIP / blocked), how many calls and
+ * completed rides this number has, when it last called, and the status of its last ride (an active ride first, with
+ * a button to open it).
  */
-export function CallerHistory({ phone, lastCallAt, exceptRideId, onOpenRide }: Props) {
+export function CallerSummary({ phone, caller, name, exceptRideId, onOpenRide, onClear }: Props) {
   const enabled = phone.replace(/\D/g, "").length >= 6;
   const rides = useQuery({
     queryKey: ["caller-rides", phone],
@@ -25,36 +30,40 @@ export function CallerHistory({ phone, lastCallAt, exceptRideId, onOpenRide }: P
     enabled,
     staleTime: 15000,
   });
-  if (!enabled) return null;
+  if (caller.state === "loading") return <div className="caller-summary muted">Looking up…</div>;
+  if (!enabled && !name) return null;
 
-  const list = (rides.data?.items ?? []).filter(r => r.id !== exceptRideId)
-    // active first, then the newest
+  const info = caller.state === "known" || caller.state === "unknown" ? caller.info : undefined;
+  const last = (rides.data?.items ?? []).filter(r => r.id !== exceptRideId)
     .sort((a, b) => Number(OPEN.has(b.status)) - Number(OPEN.has(a.status))
-      || (b.pickupAt ?? b.createdAt).localeCompare(a.pickupAt ?? a.createdAt));
-  const active = list.filter(r => OPEN.has(r.status)).length;
+      || (b.pickupAt ?? b.createdAt).localeCompare(a.pickupAt ?? a.createdAt))[0];
+  const client = info?.client;
+  const unknown = !name && !(info?.isKnown);
+
+  const facts = [
+    info && `${info.callCount} call${info.callCount === 1 ? "" : "s"}`,
+    info && `${info.completedRides} completed`,
+    info && `last call ${info.lastCallAt ? dateTime(info.lastCallAt) : "—"}`,
+  ].filter(Boolean).join(" · ");
+  const full = [name || (unknown ? "Unknown number" : ""), facts,
+    last && `last ride #${last.id} ${RIDE_STATUS_LABEL[last.status]}${last.cancelReason ? ` (${last.cancelReason})` : ""}`,
+    client?.isBlocked && client.notes ? `Blocked: ${client.notes}` : ""].filter(Boolean).join(" · ");
 
   return (
-    <section className="caller-history" aria-label="This caller's rides">
-      <div className="caller-history-head">
-        <span>Last call: <b>{lastCallAt ? dateTime(lastCallAt) : "—"}</b></span>
-        {rides.data && <span className="muted small">{rides.data.total} ride{rides.data.total === 1 ? "" : "s"} from this number</span>}
-        {active > 0 && <span className="chip active-chip">{active} active</span>}
-      </div>
-      {rides.data && list.length === 0 && <p className="muted small">No earlier rides from this number.</p>}
-      {list.length > 0 && (
-        <ul>
-          {list.slice(0, SHOW).map(r => (
-            <li key={r.id} className={OPEN.has(r.status) ? "active" : ""}>
-              <span className={`status ${r.status}`}>{RIDE_STATUS_LABEL[r.status]}</span>
-              <span className="when">{dateTime(r.pickupAt ?? r.createdAt)}</span>
-              <span className="route">#{r.id} {r.pickupAddress}{r.destinationAddress ? ` → ${r.destinationAddress}` : ""}
-                {r.driver && <span className="muted"> · {r.vehicle ?? ""} {r.driver}</span>}
-                {r.status === "Cancelled" && r.cancelReason && <span className="muted"> · {r.cancelReason}</span>}</span>
-              {OPEN.has(r.status) && <button type="button" onClick={() => onOpenRide(r.id)}>Open ride</button>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <div className="caller-summary" title={full}>
+      {name ? <b className="caller-name">{name}</b> : unknown && enabled && <span className="muted">Unknown number</span>}
+      {client?.isVip && <span className="chip vip">VIP</span>}
+      {client?.isBlocked && <span className="chip blocked">BLOCKED</span>}
+      {name && <button type="button" className="link" onClick={onClear}>Not this caller</button>}
+      {facts && <span className="caller-facts muted">{facts}</span>}
+      {enabled && rides.data && (last ? (
+        <span className="caller-last">
+          <span className="muted">last ride</span>
+          <span className={`status ${last.status}`}>{RIDE_STATUS_LABEL[last.status]}</span>
+          <span className="muted">#{last.id}</span>
+          {OPEN.has(last.status) && <button type="button" onClick={() => onOpenRide(last.id)}>Open ride</button>}
+        </span>
+      ) : <span className="muted" title="Rides older than 90 days are in the archive">no recent rides</span>)}
+    </div>
   );
 }

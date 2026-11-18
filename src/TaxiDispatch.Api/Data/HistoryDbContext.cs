@@ -24,6 +24,8 @@ public class HistoryDbContext(DbContextOptions<HistoryDbContext> options) : DbCo
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Status).HasMaxLength(20).HasConversion<SnakeCaseEnumConverter<RideStatus>>();
             e.Property(x => x.Source).HasMaxLength(10).HasConversion<SnakeCaseEnumConverter<RideSource>>();
+            e.Property(x => x.ZoneName).HasMaxLength(100);
+            e.Property(x => x.StandName).HasMaxLength(100);
             foreach (var p in new[] { nameof(RideHistory.PickupLat), nameof(RideHistory.PickupLng),
                          nameof(RideHistory.DestinationLat), nameof(RideHistory.DestinationLng) })
                 e.Property(p).HasPrecision(9, 6);

@@ -140,11 +140,6 @@ label.check, .row > label.check { display: inline-flex; flex-direction: row; ali
 .suggestions { position: absolute; z-index: 10; top: 100%; left: 0; right: 0; margin: 2px 0 0; padding: 4px 0; list-style: none; background: #fff; border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.15); max-height: 260px; overflow-y: auto; }
 .suggestions li { padding: 6px 10px; cursor: pointer; font-size: 13px; }
 .suggestions li.active, .suggestions li:hover { background: #e8f0fe; }
-.caller { background: var(--hover); border-radius: 6px; padding: 6px 10px; margin: -4px 0 10px; }
-.caller p { margin: 4px 0 0; }
-.banner { margin: -4px 0 8px; padding: 6px 10px; border-radius: 6px; font-weight: 600; }
-.banner.danger { background: #fde2e2; color: #9b1c1c; }
-.banner.vip { background: #fff4cc; color: #7a5b00; }
 .estimate { margin: -2px 0 12px; padding: 6px 10px; background: #e8f0fe; border-radius: 6px; }
 fieldset.requests { border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px 8px; margin: 0 0 10px; }
 fieldset.requests legend { font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 4px; }
@@ -318,8 +313,8 @@ fieldset.owner legend { font-size: 12px; font-weight: 600; color: var(--muted); 
 /* order form in the wide dialog: fields left, map column right */
 .dialog-box.wide { width: min(1180px, 100%); }
 .order-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 22px; align-items: start; }
-.order-side { position: sticky; top: 0; padding-top: 2px; order: 2; } /* map on the right, fields on the left */
-.order-side .order-map { height: 380px; }
+.order-side { padding-top: 2px; order: 2; } /* map + less used fields on the right, main fields on the left */
+.order-side .order-map { height: clamp(170px, calc(100vh - 660px), 300px); } /* shrinks on short screens: the form never scrolls */
 .order-side .order-cars { margin-bottom: 0; }
 .order-fields { min-width: 0; }
 @media (max-width: 900px) {
@@ -329,18 +324,6 @@ fieldset.owner legend { font-size: 12px; font-weight: 600; color: var(--muted); 
 }
 
 /* caller history at the top of the order form */
-.caller-history { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin: -2px 0 12px; }
-.caller-history-head { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 13px; }
-.caller-history .active-chip { background: #dbe7fe; color: #1d4ed8; font-weight: 600; }
-.caller-history ul { list-style: none; padding: 0; margin: 6px 0 0; }
-.caller-history li { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-top: 1px solid var(--border); font-size: 13px; }
-.caller-history li.active { background: #eef3fe; border-radius: 4px; border-top-color: transparent; }
-.caller-history li .status { flex: none; font-size: 11px; padding: 0 7px; }
-.caller-history li .status.Completed { background: var(--ok); }
-.caller-history li .status.Cancelled, .caller-history li .status.NoShow { background: #8a8f98; }
-.caller-history .when { flex: none; color: var(--muted); font-size: 12px; width: 92px; }
-.caller-history .route { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.caller-history li button { flex: none; padding: 3px 10px; font-size: 12px; }
 @media (max-width: 700px) {
   /* phones: one list under the other, the whole board scrolls */
   .board { grid-template-columns: 1fr; grid-template-rows: none; overflow-y: auto; }
@@ -407,3 +390,57 @@ dl.details dd { margin: 0; }
 .poly-mid span { border-width: 2px; opacity: .75; }
 .poly-vertex, .poly-mid { cursor: move; }
 @media (max-width: 760px) { .poly-map { height: 340px; } }
+
+/* taxi stands: call center strip, queue list, map labels; zone chip on ride cards */
+.layout.call-center { grid-template-rows: auto auto 1fr; grid-template-areas: "top" "stands" "board"; }
+.stand-strip { grid-area: stands; position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.stand-strip-label { margin-right: 4px; }
+.stand-chip { padding: 2px 9px; border-radius: 12px; font-size: 12px; }
+.stand-chip b { margin-left: 3px; color: #7c3aed; }
+.stand-chip.idle { color: var(--muted); }
+.stand-chip.idle b { color: var(--muted); font-weight: 400; }
+.stand-chip.on { background: #f1ebfe; border-color: #7c3aed; }
+.stand-strip .stand-queue { position: absolute; z-index: 1200; top: 100%; left: 12px; margin-top: 4px; min-width: 300px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0,0,0,.15); padding: 10px 12px; }
+.stand-queue ol { margin: 6px 0 0; padding-left: 22px; }
+.stand-queue li { padding: 2px 0; }
+.stand-queue li > * + * { margin-left: 8px; }
+.leaflet-tooltip.stand-label { background: #7c3aed; color: #fff; border: none; font-weight: 600; font-size: 11px; padding: 1px 6px; box-shadow: none; }
+.leaflet-tooltip.stand-label.idle { background: rgba(124, 58, 237, .55); }
+.leaflet-tooltip.stand-label::before { display: none; }
+.chip.zone { background: #e0ecff; color: #1e40af; }
+.area-fields { margin-bottom: 10px; }
+.area-fields .row { margin-bottom: 0; }
+.area-fields .field { margin-bottom: 2px; }
+.area-fields .pickup-area { display: block; }
+td .chip.zone { margin-left: 6px; }
+
+/* order form title row: caller summary on one line (the form below never grows) */
+.panel-head .caller-summary { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; margin: 0 12px;
+  font-size: 13px; white-space: nowrap; overflow: hidden; }
+.caller-summary .caller-name { overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.caller-summary .caller-facts { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.caller-summary .chip { margin: 0; font-weight: 700; }
+.caller-summary .chip.vip { background: #fff4cc; color: #7a5b00; }
+.caller-summary .chip.blocked { background: #fde2e2; color: #9b1c1c; }
+.caller-last { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.caller-last .status { font-size: 11px; padding: 0 7px; }
+.caller-last .status.Completed { background: var(--ok); }
+.caller-last .status.Cancelled, .caller-last .status.NoShow { background: #8a8f98; }
+.caller-last button { padding: 2px 9px; font-size: 12px; }
+
+/* order form keyboard stops that wrap a component: no box of their own */
+.tab-stop { display: contents; }
+
+/* admin: order form Tab / Enter order */
+.tab-order { margin: 0 0 8px; padding-left: 26px; max-width: 420px; }
+.tab-order li { padding: 3px 0; }
+.tab-order li > span { display: inline-block; min-width: 200px; }
+.tab-order li button { padding: 1px 8px; margin-left: 4px; }
+.tab-order + .actions select { width: auto; min-width: 220px; }
+
+/* order form: pickup time, tariff, payment, special requests under the map */
+.order-extra { margin-top: 10px; }
+.order-extra fieldset.requests { margin-bottom: 0; }
+.order-extra .request-group > span { width: auto; margin-right: 2px; } /* "Driver: ☐ … Vehicle: ☐ …" on one line each */

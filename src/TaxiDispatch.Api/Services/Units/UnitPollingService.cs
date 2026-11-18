@@ -11,7 +11,7 @@ namespace TaxiDispatch.Api.Services.Units;
 /// Keeps daily partitions: creates today's and tomorrow's, drops those older than Units:TrackKeepDays (default 30).
 /// </summary>
 public class UnitPollingService(
-    UnitFeedClient feed, UnitTracker tracker, DispatchNotifier notify, IServiceScopeFactory scopes, IConfiguration config,
+    UnitFeedClient feed, UnitTracker tracker, StandQueue stands, DispatchNotifier notify, IServiceScopeFactory scopes, IConfiguration config,
     ILogger<UnitPollingService> log) : BackgroundService
 {
     private const double MinMoveMeters = 20;
@@ -57,6 +57,8 @@ public class UnitPollingService(
         var demo = config.GetValue("Units:DemoUnits", 0);
         if (demo > 0) units.AddRange(DemoUnits.Generate(demo, DateTime.UtcNow));
         tracker.Update(units);
+        try { await stands.UpdateAsync(units, DateTime.UtcNow, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { log.LogError(ex, "Updating stand queues failed"); }
         await notify.UnitsChanged();
 
         using var scope = scopes.CreateScope();
