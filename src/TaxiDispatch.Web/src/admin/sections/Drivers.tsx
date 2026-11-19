@@ -4,6 +4,7 @@ import { Split } from "../Admin";
 import { Badge, ListPane } from "../ListPane";
 import { DocumentsTable } from "../DocumentsTable";
 import { CategoryChecks } from "../CategoryChecks";
+import { DriverPhoto } from "../DriverPhoto";
 import { CheckField, DateField, EntityPicker, FormActions, NumberField, TextAreaField, TextField, type Picked } from "../fields";
 import { can, orNull, useForm, useOne, useWrite } from "../useCrud";
 import { companyPicker, vehiclePicker } from "./pickers";
@@ -29,11 +30,12 @@ export function Drivers({ sel, go }: SectionProps) {
           dim: !d.active,
         })}
         getId={d => d.id} selectedId={typeof sel === "number" ? sel : null} onSelect={go}
-        onNew={canWrite ? () => go("new") : undefined} newLabel={t(t("New driver"))} />}>
+        onNew={canWrite ? () => go("new") : undefined} newLabel={t("New driver")} />}>
       {sel === "new" && <DriverForm key="new" driver={null} canWrite={canWrite} onSaved={go} />}
       {typeof sel === "number" && one.data && (
         <>
           <DriverForm key={one.data.id} driver={one.data} canWrite={canWrite} onSaved={go} />
+          <DriverPhoto driverId={one.data.id} hasPhoto={one.data.hasPhoto} canWrite={canWrite} />
           <CategoryChecks url={`/api/drivers/${sel}/categories`} typeId={1} title={t("Driver categories")} canWrite={canWrite} />
           <DocumentsTable baseUrl={`/api/drivers/${sel}/documents`} types={DOC_TYPES} licenceCategories canWrite={canWrite} />
           {can("supervisor") && <PaymentInfoForm driverId={sel} />}

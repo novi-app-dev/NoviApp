@@ -98,3 +98,30 @@ export async function download(path: string, fallbackName: string): Promise<void
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
+
+async function authedFetch(path: string, init?: RequestInit): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(path, { ...init, headers: { ...(token ? { Authorization: "Bearer " + token } : {}), "Accept-Language": currentLang() } });
+  } catch {
+    throw new ApiError(0, t("API not reachable"));
+  }
+  if (res.status === 401) { auth.set(null); throw new ApiError(401, t("Logged out")); }
+  return res;
+}
+
+/** A binary resource (e.g. a photo) with the login token; null when the API says 404. */
+export async function fetchBlob(path: string): Promise<Blob | null> {
+  const res = await authedFetch(path);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new ApiError(res.status, await problemText(res));
+  return res.blob();
+}
+
+/** Sends one file as multipart field "file". */
+export async function uploadFile(path: string, file: File, method = "PUT"): Promise<void> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await authedFetch(path, { method, body: form });
+  if (!res.ok) throw new ApiError(res.status, await problemText(res));
+}

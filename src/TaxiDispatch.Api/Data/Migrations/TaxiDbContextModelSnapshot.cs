@@ -525,6 +525,10 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("phone");
 
+                    b.Property<byte[]>("Photo")
+                        .HasColumnType("bytea")
+                        .HasColumnName("photo");
+
                     b.Property<string>("Surname")
                         .IsRequired()
                         .HasMaxLength(100)

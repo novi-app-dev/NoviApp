@@ -628,5 +628,14 @@ const sl: Dictionary = {
   "e.g. 15, 30, 45, 60": "npr. 15, 30, 45, 60",
   "Preselected": "Privzeto izbrano",
   "Pre-booking settings saved": "Nastavitve prednaročil shranjene",
+  "Photo": "Fotografija",
+  "No photo": "Ni fotografije",
+  "Replace photo": "Zamenjaj fotografijo",
+  "Upload photo": "Naloži fotografijo",
+  "Remove": "Odstrani",
+  "Photo saved": "Fotografija shranjena",
+  "Photo removed": "Fotografija odstranjena",
+  "JPEG, PNG or WebP, at most 1 MB": "JPEG, PNG ali WebP, največ 1 MB",
+  "Photo must be a JPEG, PNG or WebP image of at most 1 MB": "Fotografija mora biti slika JPEG, PNG ali WebP in velika največ 1 MB",
 };
 export default sl;

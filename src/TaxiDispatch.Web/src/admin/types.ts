@@ -5,6 +5,7 @@ export interface AdminDriver {
   hasPassword: boolean; blocked: boolean; companyId: number | null; company: string | null;
   defaultVehicleId: number | null; defaultVehicle: string | null; note: string | null; address: string | null;
   birthdate: string | null; commissionPercent: number | null; active: boolean; deactivatedAt: string | null;
+  hasPhoto: boolean;
 }
 export interface DriverRequest {
   name: string; surname: string; driverNumber: string | null; phone: string; email: string | null; password: string | null;

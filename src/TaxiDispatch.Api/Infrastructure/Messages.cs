@@ -87,6 +87,8 @@ public static partial class Messages
         ["Current password is wrong"] = new("Trenutno geslo ni pravilno", "Das aktuelle Passwort ist falsch", "Trenutna lozinka nije ispravna"),
         ["Default vehicle does not exist or is not active"] = new("Privzeto vozilo ne obstaja ali ni aktivno",
             "Das Standardfahrzeug existiert nicht oder ist nicht aktiv", "Podrazumevano vozilo ne postoji ili nije aktivno"),
+        ["Photo must be a JPEG, PNG or WebP image of at most 1 MB"] = new("Fotografija mora biti slika JPEG, PNG ali WebP in velika največ 1 MB",
+            "Das Foto muss ein JPEG-, PNG- oder WebP-Bild von höchstens 1 MB sein", "Fotografija mora biti JPEG, PNG ili WebP slika od najviše 1 MB"),
         ["DefaultTaxRate is required when TaxableEntity is true"] = new("Za davčnega zavezanca je privzeta stopnja DDV obvezna",
             "Für steuerpflichtige Firmen ist der Standard-Steuersatz erforderlich", "Za obveznika PDV-a podrazumevana stopa PDV-a je obavezna"),
         ["DestinationAddress is required with destination coordinates"] = new("Pri koordinatah cilja je naslov cilja obvezen",

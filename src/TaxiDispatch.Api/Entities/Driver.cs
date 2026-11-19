@@ -38,6 +38,9 @@ public class Driver
     /// <summary>Company's share of this driver's ride prices, 0–100. NULL = the global default (app_settings CommissionPercent).</summary>
     public decimal? CommissionPercent { get; set; }
 
+    /// <summary>Photo (JPEG / PNG / WebP, at most 1 MB). Served by GET /api/drivers/{id}/photo, never in the DTO.</summary>
+    public byte[]? Photo { get; set; }
+
     public bool Active { get; set; } = true;
     public int? DeactivatedById { get; set; }
     public DateTime? DeactivatedAt { get; set; }

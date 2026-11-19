@@ -112,6 +112,57 @@ public class DriversController(TaxiDbContext db, PhoneNormalizer phones, IPasswo
         return NoContent();
     }
 
+    // ---- photo ----
+
+    public const int MaxPhotoBytes = 1024 * 1024;
+
+    [HttpGet("{id:int}/photo")]
+    public async Task<IActionResult> GetPhoto(int id)
+    {
+        var photo = await Db.Drivers.Where(d => d.Id == id).Select(d => d.Photo).FirstOrDefaultAsync();
+        if (photo is null) return NotFound();
+        Response.Headers.CacheControl = "private, no-cache";
+        return File(photo, PhotoType(photo) ?? "application/octet-stream");
+    }
+
+    /// <summary>Replaces the photo (multipart field "file"; JPEG / PNG / WebP, at most 1 MB).</summary>
+    [Authorize(Policy = Policies.Supervisor)]
+    [HttpPut("{id:int}/photo")]
+    [RequestSizeLimit(MaxPhotoBytes + 64 * 1024)]
+    public async Task<IActionResult> SetPhoto(int id, IFormFile file)
+    {
+        if (await ActingUserIdAsync() is not int userId) return NoActingUser();
+        if (!await Db.Drivers.AnyAsync(d => d.Id == id)) return NotFound();
+        if (file.Length is 0 or > MaxPhotoBytes) return BadPhoto();
+        using var ms = new MemoryStream();
+        await file.CopyToAsync(ms);
+        var bytes = ms.ToArray();
+        if (PhotoType(bytes) is null) return BadPhoto();
+        await Db.Drivers.Where(d => d.Id == id).ExecuteUpdateAsync(s => s
+            .SetProperty(d => d.Photo, bytes).SetProperty(d => d.UpdatedById, userId).SetProperty(d => d.UpdatedAt, DateTime.UtcNow));
+        return NoContent();
+    }
+
+    [Authorize(Policy = Policies.Supervisor)]
+    [HttpDelete("{id:int}/photo")]
+    public async Task<IActionResult> DeletePhoto(int id)
+    {
+        if (await ActingUserIdAsync() is not int userId) return NoActingUser();
+        return await Db.Drivers.Where(d => d.Id == id).ExecuteUpdateAsync(s => s
+            .SetProperty(d => d.Photo, (byte[]?)null).SetProperty(d => d.UpdatedById, userId)
+            .SetProperty(d => d.UpdatedAt, DateTime.UtcNow)) == 0 ? NotFound() : NoContent();
+    }
+
+    private ObjectResult BadPhoto() => Problem(statusCode: 400, title: "Photo must be a JPEG, PNG or WebP image of at most 1 MB");
+
+    /// <summary>Image type from the first bytes; null = not an accepted image.</summary>
+    public static string? PhotoType(byte[] b) =>
+        b.Length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF ? "image/jpeg"
+        : b.Length >= 8 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47 ? "image/png"
+        : b.Length >= 12 && b[0] == 0x52 && b[1] == 0x49 && b[2] == 0x46 && b[3] == 0x46
+            && b[8] == 0x57 && b[9] == 0x45 && b[10] == 0x42 && b[11] == 0x50 ? "image/webp"
+        : null;
+
     // ---- driver categories (only categories of type Driver) ----
 
     [HttpGet("{id:int}/categories")]
@@ -154,14 +205,14 @@ public record DriverDto(
     int? CompanyId, string? Company, int? DefaultVehicleId, string? DefaultVehicle,
     string? Note, string? Address, DateOnly? Birthdate, decimal? CommissionPercent,
     bool Active, int? DeactivatedById, DateTime? DeactivatedAt,
-    int CreatedById, DateTime CreatedAt, int? UpdatedById, DateTime? UpdatedAt)
+    int CreatedById, DateTime CreatedAt, int? UpdatedById, DateTime? UpdatedAt, bool HasPhoto)
 {
     public static readonly System.Linq.Expressions.Expression<Func<Driver, DriverDto>> Projection =
         d => new DriverDto(d.Id, d.Name, d.Surname, d.DriverNumber, d.Phone, d.Email, d.PasswordHash != null, d.Blocked,
             d.CompanyId, d.Company!.Name, d.DefaultVehicleId, d.DefaultVehicle!.Registration, d.Note, d.Address, d.Birthdate,
             d.CommissionPercent,
             d.Active, d.DeactivatedById, d.DeactivatedAt,
-            d.CreatedById, d.CreatedAt, d.UpdatedById, d.UpdatedAt);
+            d.CreatedById, d.CreatedAt, d.UpdatedById, d.UpdatedAt, d.Photo != null);
 }
 
 /// <param name="Password">Create: optional initial password. Update: changes the password only when sent.</param>

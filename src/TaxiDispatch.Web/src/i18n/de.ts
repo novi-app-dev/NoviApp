@@ -628,5 +628,14 @@ const de: Dictionary = {
   "e.g. 15, 30, 45, 60": "z. B. 15, 30, 45, 60",
   "Preselected": "Vorausgewählt",
   "Pre-booking settings saved": "Einstellungen für Vorbestellungen gespeichert",
+  "Photo": "Foto",
+  "No photo": "Kein Foto",
+  "Replace photo": "Foto ersetzen",
+  "Upload photo": "Foto hochladen",
+  "Remove": "Entfernen",
+  "Photo saved": "Foto gespeichert",
+  "Photo removed": "Foto entfernt",
+  "JPEG, PNG or WebP, at most 1 MB": "JPEG, PNG oder WebP, höchstens 1 MB",
+  "Photo must be a JPEG, PNG or WebP image of at most 1 MB": "Das Foto muss ein JPEG-, PNG- oder WebP-Bild von höchstens 1 MB sein",
 };
 export default de;
