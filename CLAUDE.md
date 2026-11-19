@@ -85,6 +85,9 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   Refreshed by live push (SignalR, see below); polls `/api/rides/open` + `/api/units` as fallback.
   Two windows (two monitors): `/dispatch/` = call center (full-width board; new order / edit / ride details in `components/Dialog.tsx` over it, driven by the same `drawer` state; no side panel any more; order form = wide dialog that must never scroll (user rule): main fields left (`.order-fields`: phone row, pickup, stand/zone, destination, note, company, buttons) + right column (`.order-side`, CSS order 2: map whose height follows the window via clamp(), nearest cars, then `.order-extra` = pickup time, tariff, payment, special requests: one tinted box per category type, `.request-group.driver` blue / `.vehicle` green, checkboxes in a grid with equal column widths so they align across boxes — same classes in admin `CategoryChecks`), `CallerSummary` (`components/CallerHistory.tsx`) = one line in the dialog title row (form never grows): caller name + VIP / BLOCKED chips + Not this caller, calls · completed rides (`CallerInfo.completedRides`: main rides by phone_number_id or passenger phone + ride_history by phone) · last call, last ride status from `GET /api/rides?phone=` (active first, "Open ride"); board lists scroll separately (`.board .group` overflow, sticky `.group-head` with a per-list search, `matches()` in RideBoard.tsx); `CallCenter` in App.tsx),
   `/dispatch/map` = map (`components/MapWindow.tsx`, chosen by `isMapWindow()` from the path; no router).
+  Map category filter (user's request): drop-down in the map tools bar (`DispatchMap`, Driver / Vehicle groups, saved in
+  localStorage `taxi.dispatch.mapCategory`, "n of N cars") shows only cars whose vehicle or driver(s) have that category;
+  `GET /api/units` returns `categoryIds` per unit (vehicle + its drivers). Nearest cars of the current ride stay visible.
   `src/sync.ts` BroadcastChannel "taxi-dispatch": call center sends `state` (selected ride id, nearest list, order draft,
   picking); map sends `select` / `pick` / `cancelPick`; `hello` / `bye` / `mapBye` for linking; `token` keeps login/logout
   in step (`auth.set(token, fromOtherWindow)`). Each window polls the API itself.
@@ -161,6 +164,9 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   `GET/PUT /api/settings/documents`, read any staff / write Admin, admin "Commission & warnings" page). Header badge
   `components/DocumentWarnings.tsx`; `Assign` also returns `expiredDocuments` (warning toast, not blocking);
   `DocumentsTable` uses the setting.
+  "Hide 5 days" per row / "Hide all for 5 days" in the badge list (user's request): `POST /api/documents/snooze {items[]}`
+  (any staff) → `document_snoozes` (per user, per owner + document type, keeps the document number: a renewed
+  document with a new number warns again; `DocumentExpiry.SnoozeDays` = 5); `expiring` leaves out the caller's snoozed ones.
 - Ride search page `/dispatch/rides` (`components/RideSearch.tsx`, lazy, all staff; Archive tab = supervisors):
   `GET /api/rides` got `search` (ILIKE via `Infrastructure/SearchText.Like`, "#id" = ride id), `paymentTypeId`, `byPickup`;
   `GET /api/rides/history` got `status`, `paymentTypeId`, `search`. `components/PageShell.tsx` = header + TopNav for pages.
@@ -231,7 +237,21 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   warnings badge); photos → new `drivers.photo` bytea (the old "no photo" placeholder image skipped); phone-less test
   accounts + deleted rows skipped; a duplicate phone → the later driver inactive with phone `+000<old id>` + a note
   (driver A, driver B — probably a double of driver C). PINs stored as PasswordHasher v3 hashes.
-  `id_unit` → driver_number. `imported_car_id` NOT stored: link `default_vehicle_id` from Drivers.xlsx when vehicles are imported.
+  `id_unit` → driver_number. `imported_car_id` → `default_vehicle_id`, set by ImportVehicles.
+- Vehicles imported from the old system (vehicles.xlsx) by migration `ImportVehicles` (`*.Seed.cs`, generated from
+  vehicles.xlsx + Drivers.xlsx; 435 vehicles, old ids kept, same created_by rule). vehicle_number = feed title, so the map's
+  cars now match. User's choices: duplicates keep the current one (same registration → one vehicle, the row a driver uses,
+  else the newest; same number → the car whose driver has that unit number, else the newest; the others lose the number
+  and are inactive when no driver uses them, note says so); colour skipped (ids only); 4 passenger seats; registration +
+  technical inspection documents where the old date is real (number = plate). Make typos unified (PEUGOT, DACCIA, Skoda…),
+  models kept as typed. Imported drivers get their old car as default vehicle.
+- Places / POIs (user's request, poi.xlsx = old system's custom locations): `pois` (id, title, lat, lng, nullable audit),
+  migration `ImportPois` seeds all 48 526 (old ids kept, exact spot from the SQL Server geography WKB, places abroad kept)
+  on EVERY database (no created_by needed). `GET /api/geo/search` = up to 4 POIs first (exact title, then starts with,
+  then shorter; every word ILIKE, `PoisController.Search`), category "poi", then Nominatim (at least 2) — user's choice
+  "POI first, then map". Order form `AddressInput` marks them ★ and keeps their full title (`placeLabel`). CRUD
+  `/api/pois` (read any staff, write Supervisor), admin "Places (POI)" under Map areas (`admin/sections/Pois.tsx`, map
+  with a draggable ★ pin). Company / client address geocoding (limit 1) also prefers a POI.
   Driver photo API: `GET/PUT/DELETE /api/drivers/{id}/photo` (read any staff, write Supervisor, multipart "file",
   JPEG/PNG/WebP ≤ 1 MB by magic bytes), DTO `hasPhoto`; admin `admin/DriverPhoto.tsx` (blob URL via `fetchBlob`,
   `uploadFile` in api/client.ts).

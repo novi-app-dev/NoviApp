@@ -1,5 +1,8 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using TaxiDispatch.Api.Data;
 
 namespace TaxiDispatch.Api.Tests;
 
@@ -49,5 +52,51 @@ public class DocumentTests(ApiFactory api)
 
         Assert.Contains(res.GetProperty("expiredDocuments").EnumerateArray(), d => d.GetProperty("documentNumber").GetString() == number);
         Assert.Equal("Assigned", (await admin.GetJsonAsync<RideDto>($"/api/rides/{ride.Id}")).Status);
+    }
+    [Fact]
+    public async Task A_hidden_warning_comes_back_after_five_days_and_only_for_that_user()
+    {
+        var admin = api.Client(api.AdminToken);
+        var driver = await Data.DriverAsync(admin);
+        var number = $"SNZ-{Data.Next()}";
+        await admin.PostAsJsonAsync($"/api/drivers/{driver.Id}/documents",
+            new { documentType = "TaxiPermit", documentNumber = number, validUntil = Day(-3) }).Ok();
+        var (meId, meToken) = await api.NewUserAsync();
+        var me = api.Client(meToken);
+        var other = api.Client((await api.NewUserAsync()).Token);
+        async Task<bool> Listed(HttpClient c) => (await c.GetJsonAsync<JsonElement>("/api/documents/expiring")).GetProperty("items")
+            .EnumerateArray().Any(d => d.GetProperty("documentNumber").GetString() == number);
+
+        Assert.True(await Listed(me));
+        var res = await me.PostJsonAsync<JsonElement>("/api/documents/snooze", new
+        {
+            items = new[] { new { ownerKind = "Driver", ownerId = driver.Id, documentType = "TaxiPermit", documentNumber = number } },
+        });
+        var until = res.GetProperty("until").GetDateTime();
+        Assert.InRange(until, DateTime.UtcNow.AddDays(5).AddMinutes(-5), DateTime.UtcNow.AddDays(5).AddMinutes(5));
+        Assert.False(await Listed(me));
+        Assert.True(await Listed(other));   // per user
+
+        // a renewed document (new number) that is also out of date warns again right away
+        var renewed = $"SNZ-{Data.Next()}";
+        await admin.PostAsJsonAsync($"/api/drivers/{driver.Id}/documents",
+            new { documentType = "TaxiPermit", documentNumber = renewed, validUntil = Day(-1) }).Ok();
+        Assert.Contains((await me.GetJsonAsync<JsonElement>("/api/documents/expiring")).GetProperty("items").EnumerateArray(),
+            d => d.GetProperty("documentNumber").GetString() == renewed);
+
+        // five days later it is back
+        number = renewed;
+        await me.PostJsonAsync<JsonElement>("/api/documents/snooze", new
+        {
+            items = new[] { new { ownerKind = "Driver", ownerId = driver.Id, documentType = "TaxiPermit", documentNumber = renewed } },
+        });
+        Assert.False(await Listed(me));
+        using (var scope = api.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<TaxiDbContext>().DocumentSnoozes
+                .Where(x => x.UserId == meId).ExecuteUpdateAsync(x => x.SetProperty(r => r.Until, DateTime.UtcNow.AddMinutes(-1)));
+        Assert.True(await Listed(me));
+
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await me.PostAsJsonAsync("/api/documents/snooze",
+            new { items = new[] { new { ownerKind = "Boat", ownerId = 1, documentType = "TaxiPermit", documentNumber = "x" } } })).StatusCode);
     }
 }

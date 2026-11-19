@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useExpiringDocuments } from "../api/hooks";
+import { useExpiringDocuments, useSnoozeDocuments } from "../api/hooks";
 import { docLabel } from "../format";
 import { can } from "../admin/useCrud";
 import { ADMIN_PATH } from "../sync";
@@ -7,10 +7,12 @@ import { ADMIN_PATH } from "../sync";
 import { t, locale } from "../i18n";
 /**
  * Header badge: driver / vehicle documents that expired or expire within the warning days (Admin → Settings).
- * Click for the list; supervisors can jump to the driver / vehicle in the admin page.
+ * Click for the list; supervisors can jump to the driver / vehicle in the admin page. "Hide 5 days" hides a warning
+ * (or all) for the logged-in user until it comes back 5 days later (user's request).
  */
 export function DocumentWarnings() {
   const docs = useExpiringDocuments();
+  const snooze = useSnoozeDocuments();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -21,7 +23,7 @@ export function DocumentWarnings() {
     const position = () => {
       const r = ref.current?.getBoundingClientRect();
       if (!r) return;
-      const width = Math.min(560, window.innerWidth - 32);
+      const width = Math.min(660, window.innerWidth - 32);
       setPlace({ top: r.bottom + 6, left: Math.max(16, Math.min(r.left, window.innerWidth - width - 16)), width });
     };
     position();
@@ -51,8 +53,14 @@ export function DocumentWarnings() {
       {open && (
         <div className="doc-warn-list" role="dialog" aria-label={t("Expiring documents")}
           style={place ? { top: place.top, left: place.left, width: place.width } : { visibility: "hidden" }}>
+          <div className="doc-warn-head">
+            <span className="muted small">{t("Hidden warnings come back after {n} days.", { n: 5 })}</span>
+            <button type="button" className="small" disabled={snooze.isPending} onClick={() => snooze.mutate(items)}>
+              {t("Hide all for {n} days", { n: 5 })}
+            </button>
+          </div>
           <table className="grid">
-            <thead><tr><th>{t("Driver / vehicle")}</th><th>{t("Document")}</th><th>{t("Valid until")}</th></tr></thead>
+            <thead><tr><th>{t("Driver / vehicle")}</th><th>{t("Document")}</th><th>{t("Valid until")}</th><th /></tr></thead>
             <tbody>
               {items.map(d => {
                 const section = d.ownerKind === "Driver" ? "drivers" : "vehicles";
@@ -66,6 +74,10 @@ export function DocumentWarnings() {
                     <td>
                       {new Date(d.validUntil).toLocaleDateString(locale())}
                       <span className="small"> {d.daysLeft < 0 ? t("(expired {n} d ago)", { n: -d.daysLeft }) : d.daysLeft === 0 ? t("(today)") : t("(in {n} d)", { n: d.daysLeft })}</span>
+                    </td>
+                    <td className="doc-warn-hide">
+                      <button type="button" className="small" disabled={snooze.isPending} onClick={() => snooze.mutate([d])}
+                        title={t("Hide this warning and remind me again in {n} days", { n: 5 })}>{t("Hide {n} days", { n: 5 })}</button>
                     </td>
                   </tr>
                 );

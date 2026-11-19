@@ -14,6 +14,7 @@ import { Categories } from "./sections/Categories";
 import { Users } from "./sections/Users";
 import { Zones } from "./sections/Zones";
 import { Stands } from "./sections/Stands";
+import { Pois } from "./sections/Pois";
 
 import { t } from "../i18n";
 import { LanguagePicker } from "../components/LanguagePicker";
@@ -31,6 +32,7 @@ const SECTIONS: SectionDef[] = [
   { key: "vehicles", label: t("Vehicles"), component: Vehicles, group: t("Fleet") },
   { key: "zones", label: t("Zones"), component: Zones, group: t("Map areas") },
   { key: "stands", label: t("Stands"), component: Stands, group: t("Map areas") },
+  { key: "places", label: t("Places (POI)"), component: Pois, group: t("Map areas") },
   { key: "tariffs", label: t("Tariffs"), component: Tariffs, group: t("Settings") },
   { key: "payment-types", label: t("Payment types"), component: PaymentTypes, group: t("Settings") },
   { key: "categories", label: t("Categories"), component: Categories, group: t("Settings") },

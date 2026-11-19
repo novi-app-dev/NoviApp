@@ -26,6 +26,9 @@ export function shortPlace(name: string) {
   return parts.join(", ");
 }
 
+/** Saved places (POIs) keep their own title; map addresses are shortened. */
+export const placeLabel = (p: GeoPlace) => (p.category === "poi" ? p.displayName : shortPlace(p.displayName));
+
 interface Props {
   label: string;
   value: Addr;
@@ -50,7 +53,7 @@ export function AddressInput({ label, value, onChange, onPickOnMap, picking, req
   const hits = open && value.lat == null ? search.data ?? [] : [];
 
   const choose = (p: GeoPlace) => {
-    onChange({ text: shortPlace(p.displayName), lat: p.lat, lng: p.lng });
+    onChange({ text: placeLabel(p), lat: p.lat, lng: p.lng });
     setOpen(false);
   };
 
@@ -75,8 +78,9 @@ export function AddressInput({ label, value, onChange, onPickOnMap, picking, req
       {hits.length > 0 && (
         <ul className="suggestions" id={`${id}-list`} role="listbox">
           {hits.map((p, i) => (
-            <li key={`${p.lat},${p.lng}`} role="option" aria-selected={i === active} className={i === active ? "active" : ""}
-              onMouseDown={e => { e.preventDefault(); choose(p); }}>{shortPlace(p.displayName)}</li>
+            <li key={`${i}-${p.lat},${p.lng}`} role="option" aria-selected={i === active} className={i === active ? "active" : ""}
+              onMouseDown={e => { e.preventDefault(); choose(p); }}>
+              {p.category === "poi" && <span className="poi-mark" title={t("Saved place")}>★ </span>}{placeLabel(p)}</li>
           ))}
         </ul>
       )}

@@ -16,15 +16,28 @@ public class UnitsController(TaxiDbContext db, UnitTracker tracker, IConfigurati
 {
     /// <summary>
     /// All cars from the feed with the matched vehicle (vehicle_number = feed title), its driver(s) and current ride.
-    /// <c>feedOk = false</c>: the feed is down, positions are the last known ones.
+    /// <c>feedOk = false</c>: the feed is down, positions are the last known ones. <c>categoryIds</c> = the vehicle's
+    /// categories plus those of its driver(s) (the map's category filter).
     /// </summary>
     [HttpGet]
     public async Task<UnitsResponse> GetAll(CancellationToken ct)
     {
         var snap = tracker.Current;
-        var units = (await UnitMatcher.MatchAsync(Db, snap.Units, ct))
+        var matched = await UnitMatcher.MatchAsync(Db, snap.Units, ct);
+
+        // categories of the vehicle + its driver(s), for the map's category filter
+        var vehicleIds = matched.Where(m => m.Vehicle != null).Select(m => m.Vehicle!.Id).Distinct().ToList();
+        var driverIds = matched.SelectMany(m => m.Drivers).Select(d => d.Driver.Id).Distinct().ToList();
+        var vehicleCats = (await Db.VehicleCategories.AsNoTracking().Where(vc => vehicleIds.Contains(vc.VehicleId))
+            .Select(vc => new { vc.VehicleId, vc.CategoryId }).ToListAsync(ct)).ToLookup(x => x.VehicleId, x => x.CategoryId);
+        var driverCats = (await Db.DriverCategories.AsNoTracking().Where(dc => driverIds.Contains(dc.DriverId))
+            .Select(dc => new { dc.DriverId, dc.CategoryId }).ToListAsync(ct)).ToLookup(x => x.DriverId, x => x.CategoryId);
+
+        var units = matched
             .Select(m => new UnitDto(m.Unit.FeedId, m.Unit.Title, m.Unit.Lat, m.Unit.Lng, m.Unit.Heading, m.Unit.Status,
-                UnitStatuses.Name(m.Unit.Status), m.Vehicle, m.Drivers.Select(d => d.Driver).ToList(), m.Ride))
+                UnitStatuses.Name(m.Unit.Status), m.Vehicle, m.Drivers.Select(d => d.Driver).ToList(), m.Ride,
+                (m.Vehicle is null ? Enumerable.Empty<int>() : vehicleCats[m.Vehicle.Id])
+                    .Concat(m.Drivers.SelectMany(d => driverCats[d.Driver.Id])).Distinct().Order().ToList()))
             .OrderBy(u => u.Title.Length).ThenBy(u => u.Title).ToList();
 
         return new UnitsResponse(snap.FeedOk, snap.FetchedAt, snap.FailingSince, units);
@@ -85,7 +98,7 @@ public class UnitsController(TaxiDbContext db, UnitTracker tracker, IConfigurati
 
 public record UnitsResponse(bool FeedOk, DateTime? FetchedAt, DateTime? FailingSince, List<UnitDto> Units);
 public record UnitDto(int FeedId, string Title, double Lat, double Lng, short Heading, int Status, string StatusName,
-    UnitVehicle? Vehicle, List<UnitDriver> Drivers, UnitRide? Ride);
+    UnitVehicle? Vehicle, List<UnitDriver> Drivers, UnitRide? Ride, List<int> CategoryIds);
 public record UnitVehicle(int Id, string VehicleNumber, string Registration, string Make, string Model, string? Color);
 public record UnitDriver(int Id, string Name, string? DriverNumber, string? Phone);
 public record UnitRide(long Id, RideStatus Status, string PickupAddress, string? DestinationAddress, string? PassengerName);

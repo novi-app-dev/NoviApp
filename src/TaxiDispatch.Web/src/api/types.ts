@@ -122,6 +122,8 @@ export interface Unit {
   vehicle: UnitVehicle | null;
   drivers: UnitDriver[];
   ride: { id: number; status: RideStatus; pickupAddress: string; destinationAddress: string | null; passengerName: string | null } | null;
+  /** Categories of the vehicle and its driver(s). */
+  categoryIds: number[];
 }
 
 export interface UnitsResponse {

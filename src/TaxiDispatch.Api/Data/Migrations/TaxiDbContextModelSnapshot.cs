@@ -437,6 +437,64 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.ToTable("company_categories", (string)null);
                 });
 
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.DocumentSnooze", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("DocumentNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("document_number");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("document_type");
+
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("owner_id");
+
+                    b.Property<string>("OwnerKind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("owner_kind");
+
+                    b.Property<DateTime>("Until")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("until");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_document_snoozes");
+
+                    b.HasIndex("UserId", "OwnerKind", "OwnerId", "DocumentType")
+                        .IsUnique()
+                        .HasDatabaseName("ix_document_snoozes_user_id_owner_kind_owner_id_document_type");
+
+                    b.ToTable("document_snoozes", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_document_snoozes_kind", "owner_kind IN ('Driver', 'Vehicle')");
+                        });
+                });
+
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Driver", b =>
                 {
                     b.Property<int>("Id")
@@ -935,6 +993,65 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.ToTable("phone_numbers", null, t =>
                         {
                             t.HasCheckConstraint("chk_phone_owner", "client_id IS NULL OR company_id IS NULL");
+                        });
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.Poi", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int?>("CreatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<double>("Lat")
+                        .HasColumnType("double precision")
+                        .HasColumnName("lat");
+
+                    b.Property<double>("Lng")
+                        .HasColumnType("double precision")
+                        .HasColumnName("lng");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pois");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_pois_created_by_id");
+
+                    b.HasIndex("Title")
+                        .HasDatabaseName("ix_pois_title");
+
+                    b.HasIndex("UpdatedById")
+                        .HasDatabaseName("ix_pois_updated_by_id");
+
+                    b.ToTable("pois", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_pois_point", "lat BETWEEN -90 AND 90 AND lng BETWEEN -180 AND 180");
                         });
                 });
 
@@ -2082,6 +2199,16 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.Navigation("Company");
                 });
 
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.DocumentSnooze", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_document_snoozes_users_user_id");
+                });
+
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Driver", b =>
                 {
                     b.HasOne("TaxiDispatch.Api.Entities.Company", "Company")
@@ -2227,6 +2354,21 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.Navigation("Client");
 
                     b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.Poi", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pois_users_created_by_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pois_users_updated_by_id");
                 });
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Ride", b =>

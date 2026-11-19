@@ -32,6 +32,8 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
     public DbSet<RideCategory> RideCategories => Set<RideCategory>();
     public DbSet<UnitPosition> UnitPositions => Set<UnitPosition>();
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
+    public DbSet<DocumentSnooze> DocumentSnoozes => Set<DocumentSnooze>();
+    public DbSet<Poi> Pois => Set<Poi>();
     public DbSet<Zone> Zones => Set<Zone>();
     public DbSet<Stand> Stands => Set<Stand>();
 
@@ -383,6 +385,27 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
             e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<Poi>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.HasIndex(x => x.Title);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.SetNull);
+            e.ToTable(t => t.HasCheckConstraint("chk_pois_point", "lat BETWEEN -90 AND 90 AND lng BETWEEN -180 AND 180"));
+        });
+
+        b.Entity<DocumentSnooze>(e =>
+        {
+            e.Property(x => x.OwnerKind).HasMaxLength(10);
+            e.Property(x => x.DocumentType).HasMaxLength(30);
+            e.Property(x => x.DocumentNumber).HasMaxLength(50);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasIndex(x => new { x.UserId, x.OwnerKind, x.OwnerId, x.DocumentType }).IsUnique();
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable(t => t.HasCheckConstraint("chk_document_snoozes_kind", "owner_kind IN ('Driver', 'Vehicle')"));
         });
 
         b.Entity<AppSetting>(e =>

@@ -3,7 +3,7 @@ import L from "leaflet";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { StandLayer } from "./StandLayer";
 import { api } from "../api/client";
-import { useRoute } from "../api/hooks";
+import { useCategories, useRoute } from "../api/hooks";
 import type { NearestUnit, Ride, Unit, UnitStatusName } from "../api/types";
 import { isUpcomingPrebooking, RIDE_STATUS_LABEL, rideWho, UNIT_STATUSES } from "../format";
 
@@ -19,6 +19,7 @@ export interface Draft {
 
 const CENTER: LatLng = [46.0569, 14.5058];
 const HIDDEN_KEY = "taxi.dispatch.hiddenStatuses";
+const CATEGORY_KEY = "taxi.dispatch.mapCategory";
 
 interface Props {
   units: Unit[];
@@ -35,6 +36,16 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
   const [tiles, setTiles] = useState<{ tileUrl: string; attribution: string } | null>(null);
   const [hidden, setHidden] = useState<Set<UnitStatusName>>(() => new Set(loadHidden()));
   const [search, setSearch] = useState("");
+  const categories = useCategories();
+  const [categoryId, setCategoryId] = useState<number | null>(() => {
+    try { const v = Number(localStorage.getItem(CATEGORY_KEY)); return v > 0 ? v : null; } catch { return null; }
+  });
+  const pickCategory = (id: number | null) => {
+    setCategoryId(id);
+    try { id ? localStorage.setItem(CATEGORY_KEY, String(id)) : localStorage.removeItem(CATEGORY_KEY); } catch { /* ignore */ }
+  };
+  // a saved category that no longer exists shows everything
+  const activeCategory = categoryId != null && categories.data?.some(c => c.id === categoryId) ? categoryId : null;
 
   useEffect(() => {
     api<{ tileUrl: string; attribution: string }>("/api/units/map-config", { anonymous: true })
@@ -51,7 +62,9 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
 
   const needle = search.trim().toLowerCase();
   const nearestIds = useMemo(() => new Set(nearest?.map(n => n.feedId)), [nearest]);
-  const visibleUnits = units.filter(u => !hidden.has(u.statusName) || nearestIds.has(u.feedId));
+  // nearest cars of the ride / order being worked on stay visible whatever the filters say
+  const visibleUnits = units.filter(u => nearestIds.has(u.feedId)
+    || (!hidden.has(u.statusName) && (activeCategory == null || u.categoryIds?.includes(activeCategory))));
   const pickup = selected?.pickupLat != null ? [selected.pickupLat, selected.pickupLng!] as LatLng : null;
   const destination = selected?.destinationLat != null ? [selected.destinationLat, selected.destinationLng!] as LatLng : null;
   const route = useRoute(pickup, destination);
@@ -60,6 +73,21 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
     <div className={`map-wrap${picking ? " picking" : ""}`}>
       <div className="map-tools">
         <input type="search" placeholder={t("Car number")} value={search} onChange={e => setSearch(e.target.value)} aria-label={t("Find car")} />
+        <select className={`map-category${activeCategory != null ? " on" : ""}`} value={activeCategory ?? ""} aria-label={t("Category")}
+          onChange={e => pickCategory(e.target.value ? Number(e.target.value) : null)}>
+          <option value="">{t("All categories")}</option>
+          {[1, 2].map(typeId => {
+            const list = (categories.data ?? []).filter(c => c.typeId === typeId).sort((a, b) => a.name.localeCompare(b.name));
+            return list.length > 0 && (
+              <optgroup key={typeId} label={t(list[0].type)}>
+                {list.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </optgroup>
+            );
+          })}
+        </select>
+        {activeCategory != null && (
+          <span className="map-category-count">{t("{n} of {total} cars", { n: visibleUnits.length, total: units.length })}</span>
+        )}
         {UNIT_STATUSES.filter(([s]) => s !== "unknown").map(([s, label]) => (
           <label key={s}><input type="checkbox" checked={!hidden.has(s)} onChange={() => toggle(s)} /><i className={`dot ${s}`} />{label}</label>
         ))}

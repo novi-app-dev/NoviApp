@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Data;
 using TaxiDispatch.Api.Infrastructure;
 using TaxiDispatch.Api.Services.Geo;
@@ -9,10 +10,28 @@ namespace TaxiDispatch.Api.Controllers;
 /// <summary>Address search (Nominatim) and driving routes (OSRM) for the dispatcher screen.</summary>
 public class GeoController(TaxiDbContext db, NominatimClient nominatim, OsrmClient osrm) : ApiControllerBase(db)
 {
-    /// <summary>Address autocomplete, Slovenia only. Empty list when nothing matches or geocoding is off.</summary>
+    /// <summary>
+    /// Address autocomplete: saved places (POIs, category "poi") first — exact title, then titles starting with the text,
+    /// then shorter ones — then Nominatim addresses (Slovenia only) to fill the list (user's choice). Up to 4 POIs; the map
+    /// adds at least 2 when it finds any. Empty list when nothing matches.
+    /// </summary>
     [HttpGet("search")]
-    public async Task<List<GeoPlace>> Search([Required, MinLength(3)] string q, int limit = 5, CancellationToken ct = default) =>
-        await nominatim.SearchAsync(q, limit, ct);
+    public async Task<List<GeoPlace>> Search([Required, MinLength(3)] string q, int limit = 5, CancellationToken ct = default)
+    {
+        limit = Math.Clamp(limit, 1, 20);
+        var map = nominatim.SearchAsync(q, limit, ct);   // HTTP, runs while the database answers
+        var text = q.Trim();
+        var upper = text.ToUpper();
+        var pois = await PoisController.Search(Db.Pois.AsNoTracking(), text)
+            .OrderByDescending(p => p.Title.ToUpper() == upper)
+            .ThenByDescending(p => p.Title.ToUpper().StartsWith(upper))
+            .ThenBy(p => p.Title.Length).ThenBy(p => p.Title)
+            .Take(Math.Min(4, limit))
+            .Select(p => new GeoPlace(p.Title, p.Lat, p.Lng, "poi", null))
+            .ToListAsync(ct);
+        var places = await map;
+        return [.. pois, .. places.Take(Math.Max(limit - pois.Count, 2))];
+    }
 
     [HttpGet("reverse")]
     public async Task<ActionResult<GeoPlace>> Reverse([Range(-90, 90)] double lat, [Range(-180, 180)] double lng,

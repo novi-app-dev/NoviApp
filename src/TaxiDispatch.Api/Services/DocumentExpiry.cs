@@ -13,6 +13,20 @@ public class DocumentExpiry(TaxiDbContext db, IConfiguration config)
 {
     public const int DefaultWarnDays = 30;
 
+    /// <summary>A hidden warning comes back after this many days (user's choice).</summary>
+    public const int SnoozeDays = 5;
+
+    /// <summary>Drops the warnings this user hid (until the snooze runs out, and only for the same document number).</summary>
+    public async Task<List<ExpiringDocumentDto>> WithoutSnoozedAsync(List<ExpiringDocumentDto> items, int userId, CancellationToken ct = default)
+    {
+        var now = DateTime.UtcNow;
+        var hidden = (await db.DocumentSnoozes.Where(s => s.UserId == userId && s.Until > now)
+                .Select(s => new { s.OwnerKind, s.OwnerId, s.DocumentType, s.DocumentNumber }).ToListAsync(ct))
+            .Select(s => (s.OwnerKind, s.OwnerId, s.DocumentType, s.DocumentNumber)).ToHashSet();
+        return hidden.Count == 0 ? items
+            : items.Where(i => !hidden.Contains((i.OwnerKind, i.OwnerId, i.DocumentType, i.DocumentNumber))).ToList();
+    }
+
     /// <summary>Warn this many days ahead (app_settings DocumentWarnDays, default 30).</summary>
     public static async Task<int> WarnDaysAsync(TaxiDbContext db) =>
         await db.AppSettings.Where(s => s.Key == AppSetting.DocumentWarnDays).Select(s => s.Value).FirstOrDefaultAsync()

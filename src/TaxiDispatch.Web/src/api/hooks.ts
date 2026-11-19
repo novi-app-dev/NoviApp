@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, q } from "./client";
 import type {
-  AssignResult, Category, Driver, Estimate, ExpiringDocuments, GeoRoute, NearestUnit, Paged, PartnerCompany, PaymentType, Ride,
+  AssignResult, Category, Driver, Estimate, ExpiringDocument, ExpiringDocuments, GeoRoute, NearestUnit, Paged, PartnerCompany, PaymentType, Ride,
   RideRequest, Tariff,
   UnitsResponse, AreaHit, StandQueue, StandArea, CarSuggestion,
 } from "./types";
@@ -240,6 +240,25 @@ export const useWarnDays = () =>
   }).data?.warnDays ?? 30;
 
 /** Expired / soon expiring driver and vehicle documents (call center warning). */
+/** Hides document warnings for the logged-in user; they come back after 5 days (API: DocumentExpiry.SnoozeDays). */
+export const useSnoozeDocuments = () => {
+  const qc = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (items: ExpiringDocument[]) => api<{ until: string }>("/api/documents/snooze", {
+      method: "POST",
+      body: { items: items.map(d => ({ ownerKind: d.ownerKind, ownerId: d.ownerId, documentType: d.documentType, documentNumber: d.documentNumber })) },
+    }),
+    onSuccess: (_r, items) => {
+      const key = (d: ExpiringDocument) => `${d.ownerKind}-${d.ownerId}-${d.documentType}`;
+      const gone = new Set(items.map(key));
+      qc.setQueryData<ExpiringDocuments>(["documents", "expiring"], old => old && { ...old, items: old.items.filter(d => !gone.has(key(d))) });
+      qc.invalidateQueries({ queryKey: ["documents"] });
+    },
+    onError: (e: Error) => toast(e.message, "error"),
+  });
+};
+
 export const useExpiringDocuments = () =>
   useQuery({
     queryKey: ["documents", "expiring"],
