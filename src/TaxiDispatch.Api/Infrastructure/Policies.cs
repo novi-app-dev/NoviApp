@@ -18,6 +18,7 @@ public static class Claims
     public const string UserId = "sub";
     public const string Username = "unique_name";
     public const string Role = "role";
+    public const string Language = "lang";
 }
 
 /// <summary>

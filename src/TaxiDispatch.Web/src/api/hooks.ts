@@ -11,6 +11,7 @@ import { useToast } from "../components/Toast";
 import { useLiveConnected } from "./live";
 import { isUpcomingPrebooking } from "../format";
 
+import { t } from "../i18n";
 export const POLL_MS = 5000;
 export const LIVE_POLL_MS = 30000;
 
@@ -84,7 +85,7 @@ export const useMapConfig = () =>
   useQuery({
     queryKey: ["map-config"],
     queryFn: () => api<{ tileUrl: string; attribution: string }>("/api/units/map-config", { anonymous: true })
-      .catch(() => ({ tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: "© OpenStreetMap contributors" })),
+      .catch(() => ({ tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: t("© OpenStreetMap contributors") })),
     staleTime: Infinity,
   });
 

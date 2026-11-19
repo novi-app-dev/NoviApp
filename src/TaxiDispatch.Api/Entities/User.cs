@@ -1,3 +1,5 @@
+using TaxiDispatch.Api.Infrastructure;
+
 namespace TaxiDispatch.Api.Entities;
 
 public class User
@@ -11,6 +13,9 @@ public class User
 
     /// <summary>Phone extension (PBX) of this dispatcher; incoming calls ringing there pop up on their screen. Unique, optional.</summary>
     public string? Extension { get; set; }
+
+    /// <summary>Screen language: en (default), sl, de, sr (Serbian, Latin). Also the language of the API's error messages.</summary>
+    public string Language { get; set; } = Languages.Default;
 
     public int RoleId { get; set; }
     public Role Role { get; set; } = null!;

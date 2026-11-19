@@ -1516,6 +1516,14 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("full_name");
 
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)")
+                        .HasDefaultValue("en")
+                        .HasColumnName("language");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -1555,6 +1563,8 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.ToTable("users", null, t =>
                         {
                             t.HasCheckConstraint("chk_users_disabled", "(disabled_by_id IS NULL) = (disabled_at IS NULL)");
+
+                            t.HasCheckConstraint("chk_users_language", "language IN ('en', 'sl', 'de', 'sr')");
                         });
                 });
 

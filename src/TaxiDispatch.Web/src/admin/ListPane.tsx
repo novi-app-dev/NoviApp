@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useDebounced } from "../components/AddressInput";
 import { useList } from "./useCrud";
 
+import { t } from "../i18n";
 export interface Row { title: ReactNode; sub?: ReactNode; badge?: ReactNode; dim?: boolean }
 
 interface Props<T> {
@@ -33,16 +34,16 @@ export function ListPane<T>(p: Props<T>) {
   return (
     <div className="list-pane">
       <div className="list-tools">
-        <input type="search" placeholder={p.searchPlaceholder ?? "Search"} value={search} aria-label="Search"
+        <input type="search" placeholder={p.searchPlaceholder ?? t("Search")} value={search} aria-label={t("Search")}
           onChange={e => { setSearch(e.target.value); setPageSize(PAGE); }} />
-        {p.onNew && <button className="primary" onClick={p.onNew}>+ {p.newLabel ?? "New"}</button>}
+        {p.onNew && <button className="primary" onClick={p.onNew}>+ {p.newLabel ?? t("New")}</button>}
       </div>
       {p.filterLabel && (
         <label className="check list-filter"><input type="checkbox" checked={filter} onChange={e => setFilter(e.target.checked)} /> {p.filterLabel}</label>
       )}
-      {list.isLoading && <p className="muted small pad">Loading…</p>}
+      {list.isLoading && <p className="muted small pad">{t("Loading…")}</p>}
       {list.error && <p className="error small pad">{list.error.message}</p>}
-      {list.data && items.length === 0 && <p className="muted small pad">Nothing found.</p>}
+      {list.data && items.length === 0 && <p className="muted small pad">{t("Nothing found.")}</p>}
       <ul className="rows">
         {items.map(item => {
           const r = p.row(item);
@@ -59,7 +60,7 @@ export function ListPane<T>(p: Props<T>) {
       </ul>
       {!p.localSearch && total > items.length && (
         <button className="more" onClick={() => setPageSize(s => Math.min(s + PAGE, 500))}>
-          Show more ({items.length} of {total})
+          {t("Show more ({shown} of {total})", { shown: items.length, total })}
         </button>
       )}
     </div>

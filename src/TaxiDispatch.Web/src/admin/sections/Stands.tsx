@@ -6,6 +6,7 @@ import { can, useForm, useList, useOne, useWrite } from "../useCrud";
 import { AreasOverview, PolygonEditor, type Pt } from "../PolygonEditor";
 import type { AdminStand, StandRequest } from "../types";
 
+import { t } from "../../i18n";
 const LOCATION_COLOR = "#d93a3a";
 const ADDRESS_COLOR = "#2563eb";
 const ALL = "/api/stands";
@@ -20,14 +21,14 @@ export function Stands({ sel, go }: SectionProps) {
   const stands = all.data?.items ?? [];
   const canWrite = can("supervisor");
   return (
-    <Split missing={one.error} hint="Select a stand, or add a new one."
-      list={<ListPane<AdminStand> name="stands" url={() => ALL} localSearch={(s, t) => s.title.toLowerCase().includes(t)}
-        row={s => ({ title: s.title, sub: `Order ${s.orderValue}${s.backupStandId ? ` · backup ${stands.find(x => x.id === s.backupStandId)?.title ?? "?"}` : ""}` })}
+    <Split missing={one.error} hint={t("Select a stand, or add a new one.")}
+      list={<ListPane<AdminStand> name="stands" url={() => ALL} localSearch={(s, tItem) => s.title.toLowerCase().includes(tItem)}
+        row={s => ({ title: s.title, sub: `${t("Order {n}", { n: s.orderValue })}${s.backupStandId ? ` · ${t("backup {stand}", { stand: stands.find(x => x.id === s.backupStandId)?.title ?? "?" })}` : ""}` })}
         getId={s => s.id} selectedId={typeof sel === "number" ? sel : null} onSelect={go}
-        onNew={canWrite ? () => go("new") : undefined} newLabel="New stand" />}>
+        onNew={canWrite ? () => go("new") : undefined} newLabel={t(t("New stand"))} />}>
       {sel === null && stands.length > 0 && (
         <div>
-          <div className="record-head"><h2>All stands</h2><span className="muted small">{stands.length} stands (address areas) · click one to open it</span></div>
+          <div className="record-head"><h2>{t("All stands")}</h2><span className="muted small">{t("{n} stands (address areas) · click one to open it", { n: stands.length })}</span></div>
           <AreasOverview areas={stands.map(s => ({ id: s.id, title: s.title, points: s.addressPolygon }))} color={ADDRESS_COLOR} onSelect={go} />
         </div>
       )}
@@ -62,42 +63,42 @@ function StandForm({ stand: s, stands, canWrite, onSaved, onDeleted }: {
       locationPolygon: poly.location, addressPolygon: poly.address,
     };
     try {
-      if (s) await write.run(`${ALL}/${s.id}`, "PUT", body, "Stand saved");
-      else onSaved((await write.run<AdminStand>(ALL, "POST", body, "Stand created")).id);
+      if (s) await write.run(`${ALL}/${s.id}`, "PUT", body, t("Stand saved"));
+      else onSaved((await write.run<AdminStand>(ALL, "POST", body, t("Stand created"))).id);
     } catch { /* toast shown */ }
   }
 
   const ro = !canWrite;
   return (
     <form className="record" onSubmit={submit}>
-      <div className="record-head"><h2>{s ? s.title : "New stand"}</h2></div>
+      <div className="record-head"><h2>{s ? s.title : t("New stand")}</h2></div>
       <div className="form-grid">
-        <TextField label="Title" value={v.title} onChange={set("title")} required maxLength={100} disabled={ro} />
-        <NumberField label="Order" value={v.orderValue} onChange={set("orderValue")} min={0} disabled={ro} hint="Position in lists" />
-        <SelectField<number> label="Backup stand" value={v.backupStandId} onChange={set("backupStandId")} empty="—" disabled={ro}
-          options={others.map(o => [o.id, o.title])} hint="Used when this stand has no car" />
+        <TextField label={t("Title")} value={v.title} onChange={set("title")} required maxLength={100} disabled={ro} />
+        <NumberField label={t("Order")} value={v.orderValue} onChange={set("orderValue")} min={0} disabled={ro} hint={t("Position in lists")} />
+        <SelectField<number> label={t("Backup stand")} value={v.backupStandId} onChange={set("backupStandId")} empty="—" disabled={ro}
+          options={others.map(o => [o.id, o.title])} hint={t("Used when this stand has no car")} />
       </div>
-      <h3 className="sub-head">Areas</h3>
+      <h3 className="sub-head">{t("Areas")}</h3>
       <p className="muted small legend">
-        <i style={{ background: LOCATION_COLOR }} /> <b>Stand location</b> — a car inside it is registered to the stand.{" "}
-        <i style={{ background: ADDRESS_COLOR }} /> <b>Addresses</b> — pickups inside it belong to the stand.
+        <i style={{ background: LOCATION_COLOR }} /> <b>{t("Stand location")}</b>{" "}{t("— a car inside it is registered to the stand.")}{" "}
+        <i style={{ background: ADDRESS_COLOR }} /> <b>{t("Addresses")}</b>{" "}{t("— pickups inside it belong to the stand.")}
       </p>
       <PolygonEditor readOnly={ro} active={active} onActive={k => setActive(k as Layer)}
         layers={[
-          { key: "location", label: "Stand location", color: LOCATION_COLOR, points: poly.location },
-          { key: "address", label: "Addresses", color: ADDRESS_COLOR, points: poly.address },
+          { key: "location", label: t("Stand location"), color: LOCATION_COLOR, points: poly.location },
+          { key: "address", label: t("Addresses"), color: ADDRESS_COLOR, points: poly.address },
         ]}
         onChange={(k, pts) => setPoly(p => ({ ...p, [k]: pts }))}
         context={others.map(o => ({ id: o.id, title: o.title, points: o.addressPolygon }))}
         tools={active === "address" && poly.location.length >= 3 && (
           <button type="button" onClick={() => setPoly(p => ({ ...p, address: p.location.map(x => [...x] as Pt) }))}>
-            Copy stand location
+            {t("Copy stand location")}
           </button>
         )} />
-      {!ready && canWrite && <p className="warn small">Draw both areas (at least 3 corners each) before saving.</p>}
+      {!ready && canWrite && <p className="warn small">{t("Draw both areas (at least 3 corners each) before saving.")}</p>}
       <FormActions canWrite={canWrite} busy={write.busy} isNew={!s}
-        onDelete={s ? () => confirmDelete(`stand ${s.title}`)
-          && write.run(`${ALL}/${s.id}`, "DELETE", undefined, "Stand deleted").then(onDeleted, () => {}) : undefined} />
+        onDelete={s ? () => confirmDelete(t("stand {name}", { name: s.title }))
+          && write.run(`${ALL}/${s.id}`, "DELETE", undefined, t("Stand deleted")).then(onDeleted, () => {}) : undefined} />
     </form>
   );
 }

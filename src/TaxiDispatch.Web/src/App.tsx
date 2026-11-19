@@ -25,6 +25,7 @@ const RideSearch = lazy(() => import("./components/RideSearch").then(m => ({ def
 const Statements = lazy(() => import("./components/Statements").then(m => ({ default: m.Statements })));
 import { Admin } from "./admin/Admin";
 
+import { t } from "./i18n";
 export type Drawer =
   | { kind: "none" }
   | { kind: "new"; call?: LiveCall }
@@ -43,9 +44,9 @@ export function App() {
 
   if (!token) return <Login />;
   if (isAdminWindow()) return <Admin />;
-  if (isDashboardWindow()) return <Suspense fallback={<p className="pad muted">Loading dashboard…</p>}><Dashboard /></Suspense>;
-  if (isRidesWindow()) return <Suspense fallback={<p className="pad muted">Loading…</p>}><RideSearch /></Suspense>;
-  if (isStatementsWindow()) return <Suspense fallback={<p className="pad muted">Loading…</p>}><Statements /></Suspense>;
+  if (isDashboardWindow()) return <Suspense fallback={<p className="pad muted">{t("Loading dashboard…")}</p>}><Dashboard /></Suspense>;
+  if (isRidesWindow()) return <Suspense fallback={<p className="pad muted">{t("Loading…")}</p>}><RideSearch /></Suspense>;
+  if (isStatementsWindow()) return <Suspense fallback={<p className="pad muted">{t("Loading…")}</p>}><Statements /></Suspense>;
   return isMapWindow() ? <MapWindow /> : <CallCenter />;
 }
 
@@ -126,8 +127,8 @@ function CallCenter() {
   return (
     <div className="layout call-center">
       <Header units={units.data} onNewOrder={openNew}>
-        <button onClick={openMapWindow} title="Open the map on the other monitor">
-          🗺 Map window{mapLinked ? <i className="linked" title="Map window connected" /> : null}
+        <button onClick={openMapWindow} title={t("Open the map on the other monitor")}>
+          {t("🗺 Map window")}{mapLinked ? <i className="linked" title={t("Map window connected")} /> : null}
         </button>
         <DocumentWarnings />
         <TopNav showMap={false} />
@@ -139,9 +140,9 @@ function CallCenter() {
       </aside>
       {/* new order / ride details in a dialog over the full-width board; an order being typed only closes via its own buttons */}
       {drawer.kind !== "none" && (
-        <Dialog label={drawer.kind === "new" ? "New order" : drawer.kind === "edit" ? "Edit ride" : "Ride details"}
+        <Dialog label={drawer.kind === "new" ? t("New order") : drawer.kind === "edit" ? t("Edit ride") : t("Ride details")}
           onBackdrop={drawer.kind === "ride" && !pick ? close : undefined} wide={drawer.kind !== "ride"}>
-          {pick && <p className="pick-banner">Click the address on the map{mapLinked ? " (here or on the map screen)" : ""} · Esc to cancel</p>}
+          {pick && <p className="pick-banner">{t("Click the address on the map")}{mapLinked ? t(" (here or on the map screen)") : ""} {t("· Esc to cancel")}</p>}
           {drawer.kind === "new" && (
             <OrderForm key={`new-${drawer.call?.callId ?? 0}`} call={drawer.call} onDraft={setDraft} onPickOnMap={startPick} picking={!!pick} onMapPick={mapPick} onSaved={selectRide} onClose={close}
               onOpenRide={selectRide} />
@@ -163,8 +164,8 @@ function CallCenter() {
 function Gone({ onClose }: { onClose: () => void }) {
   return (
     <div className="panel">
-      <div className="panel-head"><h2>Ride closed</h2><button className="icon" onClick={onClose} aria-label="Close">×</button></div>
-      <p className="muted">This ride is no longer open (finished, cancelled or archived).</p>
+      <div className="panel-head"><h2>{t("Ride closed")}</h2><button className="icon" onClick={onClose} aria-label={t("Close")}>×</button></div>
+      <p className="muted">{t("This ride is no longer open (finished, cancelled or archived).")}</p>
     </div>
   );
 }

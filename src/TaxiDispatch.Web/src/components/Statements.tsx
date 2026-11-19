@@ -6,6 +6,7 @@ import { money } from "../format";
 import { PageShell } from "./PageShell";
 import { useToast } from "./Toast";
 
+import { t, locale } from "../i18n";
 interface Summary { companyId: number; companyName: string; delayedPayment: boolean; rides: number; total: number; withoutPrice: number }
 interface Line {
   rideId: number; rideAt: string; clientName: string | null; passengerName: string | null; pickupAddress: string;
@@ -59,74 +60,74 @@ export function Statements() {
 
   return (
     <PageShell>
-      {!allowed ? <p className="pad muted">Statements are for supervisors and admins.</p> : <>
+      {!allowed ? <p className="pad muted">{t("Statements are for supervisors and admins.")}</p> : <>
         <div className="dash-toolbar">
-          <label className="date">Month <input type="month" value={month} onChange={e => { if (e.target.value) { setMonth(e.target.value); } }} /></label>
-          <label className="check"><input type="checkbox" checked={delayedOnly} onChange={e => setDelayedOnly(e.target.checked)} /> Only companies paying monthly</label>
+          <label className="date">{t("Month")}{" "}<input type="month" value={month} onChange={e => { if (e.target.value) { setMonth(e.target.value); } }} /></label>
+          <label className="check"><input type="checkbox" checked={delayedOnly} onChange={e => setDelayedOnly(e.target.checked)} />{" "}{t("Only companies paying monthly")}</label>
           <button disabled={busy || rows.length === 0} onClick={() => save(`/api/statements/xlsx?${q({ month, delayedOnly })}`, `statements-${month}.xlsx`)}>
-            ⬇ Excel, all companies
+            {t("⬇ Excel, all companies")}
           </button>
-          {summary.isFetching && <span className="muted small">Loading…</span>}
+          {summary.isFetching && <span className="muted small">{t("Loading…")}</span>}
         </div>
         {summary.error && <p className="error pad">{(summary.error as Error).message}</p>}
 
         <div className="statements">
           <div className="dash-card">
-            <div className="dash-card-head"><h2>Companies</h2></div>
-            {summary.data && rows.length === 0 && <p className="muted">No completed company rides in this month.</p>}
+            <div className="dash-card-head"><h2>{t("Companies")}</h2></div>
+            {summary.data && rows.length === 0 && <p className="muted">{t("No completed company rides in this month.")}</p>}
             {rows.length > 0 && (
               <table className="grid">
-                <thead><tr><th>Company</th><th className="num">Rides</th><th className="num">Total</th></tr></thead>
+                <thead><tr><th>{t("Company")}</th><th className="num">{t("Rides")}</th><th className="num">{t("Total")}</th></tr></thead>
                 <tbody>
                   {rows.map(r => (
                     <tr key={r.companyId} className={`clickable${r.companyId === companyId ? " selected" : ""}`} tabIndex={0}
                       onClick={() => setCompanyId(r.companyId)} onKeyDown={e => { if (e.key === "Enter") setCompanyId(r.companyId); }}>
                       <td>
                         {r.companyName}
-                        {r.delayedPayment && <span className="chip">monthly</span>}
-                        {r.withoutPrice > 0 && <span className="chip warn-chip" title="Completed rides without a final price">{r.withoutPrice} without price</span>}
+                        {r.delayedPayment && <span className="chip">{t("monthly")}</span>}
+                        {r.withoutPrice > 0 && <span className="chip warn-chip" title={t("Completed rides without a final price")}>{r.withoutPrice}{" "}{t("without price")}</span>}
                       </td>
                       <td className="num">{r.rides}</td>
                       <td className="num">{money(r.total)}</td>
                     </tr>
                   ))}
                 </tbody>
-                <tfoot><tr><th>Total</th><th className="num">{sum.rides}</th><th className="num">{money(sum.total)}</th></tr></tfoot>
+                <tfoot><tr><th>{t("Total")}</th><th className="num">{sum.rides}</th><th className="num">{money(sum.total)}</th></tr></tfoot>
               </table>
             )}
           </div>
 
           <div className="dash-card">
-            {companyId == null ? <p className="muted">Choose a company to see its rides.</p> : statement.data ? <>
+            {companyId == null ? <p className="muted">{t("Choose a company to see its rides.")}</p> : statement.data ? <>
               <div className="dash-card-head">
                 <h2>{statement.data.company.name} · {String(statement.data.month).padStart(2, "0")}/{statement.data.year}</h2>
                 <button disabled={busy} onClick={() => save(`/api/statements/${companyId}/xlsx?${q({ month })}`, `statement-${month}.xlsx`)}>
-                  ⬇ Excel
+                  {t("⬇ Excel")}
                 </button>
               </div>
               {statement.data.company.address && <p className="muted small">{statement.data.company.address}</p>}
-              {statement.data.lines.length === 0 ? <p className="muted">No completed rides.</p> : (
+              {statement.data.lines.length === 0 ? <p className="muted">{t("No completed rides.")}</p> : (
                 <div className="table-scroll">
                   <table className="grid">
-                    <thead><tr><th>Date</th><th>#</th><th>Passenger</th><th>From → to</th><th>Driver</th><th className="num">Km</th><th className="num">Price</th></tr></thead>
+                    <thead><tr><th>{t("Date")}</th><th>#</th><th>{t("Passenger")}</th><th>{t("From → to")}</th><th>{t("Driver")}</th><th className="num">{t("Km")}</th><th className="num">{t("Price")}</th></tr></thead>
                     <tbody>
                       {statement.data.lines.map(l => (
                         <tr key={l.rideId}>
-                          <td className="nowrap">{new Date(l.rideAt).toLocaleString("sl-SI", { dateStyle: "short", timeStyle: "short" })}</td>
-                          <td>{l.rideId}{l.archived && <span className="muted small" title="Archived ride"> ·a</span>}</td>
-                          <td>{[l.clientName, l.passengerName].filter(Boolean).join(" / ")}{l.signatureRequired && <span className="chip">signature</span>}</td>
+                          <td className="nowrap">{new Date(l.rideAt).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })}</td>
+                          <td>{l.rideId}{l.archived && <span className="muted small" title={t("Archived ride")}> ·a</span>}</td>
+                          <td>{[l.clientName, l.passengerName].filter(Boolean).join(" / ")}{l.signatureRequired && <span className="chip">{t("signature")}</span>}</td>
                           <td>{l.pickupAddress}{l.destinationAddress && <div className="muted small">→ {l.destinationAddress}</div>}</td>
                           <td>{l.driverName ?? "–"}</td>
-                          <td className="num">{l.distanceKm?.toLocaleString("sl-SI", { maximumFractionDigits: 1 }) ?? "–"}</td>
-                          <td className="num">{l.price == null ? <span className="warn">no price</span> : money(l.price)}</td>
+                          <td className="num">{l.distanceKm?.toLocaleString(locale(), { maximumFractionDigits: 1 }) ?? "–"}</td>
+                          <td className="num">{l.price == null ? <span className="warn">{t("no price")}</span> : money(l.price)}</td>
                         </tr>
                       ))}
                     </tbody>
-                    <tfoot><tr><th colSpan={6}>Total ({statement.data.lines.length} rides)</th><th className="num">{money(statement.data.total)}</th></tr></tfoot>
+                    <tfoot><tr><th colSpan={6}>{t("Total ({n} rides)", { n: statement.data.lines.length })}</th><th className="num">{money(statement.data.total)}</th></tr></tfoot>
                   </table>
                 </div>
               )}
-            </> : statement.error ? <p className="error">{(statement.error as Error).message}</p> : <p className="muted">Loading…</p>}
+            </> : statement.error ? <p className="error">{(statement.error as Error).message}</p> : <p className="muted">{t("Loading…")}</p>}
           </div>
         </div>
       </>}

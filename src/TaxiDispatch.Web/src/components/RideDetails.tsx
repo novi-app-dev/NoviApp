@@ -9,6 +9,7 @@ import { useDebounced } from "./AddressInput";
 import { dateTime, docLabel, isUpcomingPrebooking, money, PREBOOK_LEAD_MIN, priceRange, RIDE_STATUS_LABEL, time, suggestionReason } from "../format";
 import { useToast } from "./Toast";
 
+import { t } from "../i18n";
 interface Props {
   ride: Ride;
   nearest: UseQueryResult<NearestUnit[]>;
@@ -31,41 +32,41 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
   return (
     <div className="panel">
       <div className="panel-head">
-        <h2>Ride #{r.id} <span className={`status ${r.status}`}>{RIDE_STATUS_LABEL[r.status]}</span>
-          {upcoming && <span className="status prebook">Pre-booked</span>}</h2>
-        <button className="icon" onClick={onClose} aria-label="Close">×</button>
+        <h2>{t("Ride #{id}", { id: r.id })} <span className={`status ${r.status}`}>{RIDE_STATUS_LABEL[r.status]}</span>
+          {upcoming && <span className="status prebook">{t("Pre-booked")}</span>}</h2>
+        <button className="icon" onClick={onClose} aria-label={t("Close")}>×</button>
       </div>
 
       <dl className="facts">
-        <Fact label="Passenger">{r.passengerName ?? r.client ?? "–"}{r.passengers > 1 ? ` (${r.passengers})` : ""}</Fact>
-        {r.company && <Fact label="Company">{r.company}</Fact>}
-        {r.passengerPhone && <Fact label="Phone"><a href={`tel:${r.passengerPhone}`}>{r.passengerPhone}</a></Fact>}
-        <Fact label="Pickup">{r.pickupAddress}{r.pickupLat == null && <span className="warn"> (location unknown)</span>}</Fact>
-        <Fact label="Zone">{r.zone ?? <span className="muted">outside all zones</span>}{r.stand && <span className="muted"> · stand {r.stand}</span>}</Fact>
-        {r.destinationAddress && <Fact label="Destination">{r.destinationAddress}</Fact>}
-        <Fact label="When">{r.pickupAt ? dateTime(r.pickupAt) : "As soon as possible"} <span className="muted">· ordered {time(r.createdAt)}</span></Fact>
-        {r.routeDistanceKm != null && <Fact label="Route">{r.routeDistanceKm} km · {r.routeDurationMin} min</Fact>}
-        <Fact label="Price">{priceRange(r.estimatedPriceMin, r.estimatedPriceMax) ?? "–"} <span className="muted">· {r.tariff}{r.discountPercent ? `, −${r.discountPercent}%` : ""}</span></Fact>
-        {r.paymentType && <Fact label="Payment">{r.paymentType}{r.signatureRequired ? " · signature" : ""}</Fact>}
-        {r.driver && <Fact label="Car">{r.vehicle ?? "no car"} · {r.driver}{r.driverNumber ? ` (${r.driverNumber})` : ""}</Fact>}
-        {r.specialRequests.length > 0 && <Fact label="Requests">{r.specialRequests.map(c => <span key={c.id} className="chip">{c.name}</span>)}</Fact>}
-        {r.note && <Fact label="Note">{r.note}</Fact>}
+        <Fact label={t("Passenger")}>{r.passengerName ?? r.client ?? "–"}{r.passengers > 1 ? ` (${r.passengers})` : ""}</Fact>
+        {r.company && <Fact label={t("Company")}>{r.company}</Fact>}
+        {r.passengerPhone && <Fact label={t("Phone")}><a href={`tel:${r.passengerPhone}`}>{r.passengerPhone}</a></Fact>}
+        <Fact label={t("Pickup")}>{r.pickupAddress}{r.pickupLat == null && <span className="warn">{" "}{t("(location unknown)")}</span>}</Fact>
+        <Fact label={t("Zone")}>{r.zone ?? <span className="muted">{t("outside all zones")}</span>}{r.stand && <span className="muted"> · {t("stand {stand}", { stand: r.stand })}</span>}</Fact>
+        {r.destinationAddress && <Fact label={t("Destination")}>{r.destinationAddress}</Fact>}
+        <Fact label={t("When")}>{r.pickupAt ? dateTime(r.pickupAt) : t("As soon as possible")} <span className="muted">· {t("ordered {time}", { time: time(r.createdAt) })}</span></Fact>
+        {r.routeDistanceKm != null && <Fact label={t("Route")}>{t("{km} km · {min} min", { km: r.routeDistanceKm, min: r.routeDurationMin })}</Fact>}
+        <Fact label={t("Price")}>{priceRange(r.estimatedPriceMin, r.estimatedPriceMax) ?? "–"} <span className="muted">· {r.tariff}{r.discountPercent ? `, −${r.discountPercent}%` : ""}</span></Fact>
+        {r.paymentType && <Fact label={t("Payment")}>{r.paymentType}{r.signatureRequired ? ` · ${t("signature")}` : ""}</Fact>}
+        {r.driver && <Fact label={t("Car")}>{r.vehicle ?? t("no car")} · {r.driver}{r.driverNumber ? ` (${r.driverNumber})` : ""}</Fact>}
+        {r.specialRequests.length > 0 && <Fact label={t("Requests")}>{r.specialRequests.map(c => <span key={c.id} className="chip">{c.name}</span>)}</Fact>}
+        {r.note && <Fact label={t("Note")}>{r.note}</Fact>}
       </dl>
 
       <div className="actions wrap">
-        {r.status === "Assigned" && !upcoming && <button className="primary" disabled={action.isPending} onClick={() => run("pickup")}>Picked up</button>}
-        {r.status === "PickedUp" && <button className="primary" onClick={() => setDialog("complete")}>Complete…</button>}
-        {isOpen && <button className={upcoming ? "primary" : ""} onClick={onEdit}>Edit</button>}
-        {r.status === "Assigned" && <button disabled={action.isPending} onClick={() => run("assign", { driverId: null })}>Unassign</button>}
-        {r.status === "Assigned" && !upcoming && <button disabled={action.isPending} onClick={() => run("no-show")}>No-show</button>}
-        {canAssign && <button className="danger" onClick={() => setDialog("cancel")}>Cancel ride…</button>}
+        {r.status === "Assigned" && !upcoming && <button className="primary" disabled={action.isPending} onClick={() => run("pickup")}>{t("Picked up")}</button>}
+        {r.status === "PickedUp" && <button className="primary" onClick={() => setDialog("complete")}>{t("Complete…")}</button>}
+        {isOpen && <button className={upcoming ? "primary" : ""} onClick={onEdit}>{t("Edit")}</button>}
+        {r.status === "Assigned" && <button disabled={action.isPending} onClick={() => run("assign", { driverId: null })}>{t("Unassign")}</button>}
+        {r.status === "Assigned" && !upcoming && <button disabled={action.isPending} onClick={() => run("no-show")}>{t("No-show")}</button>}
+        {canAssign && <button className="danger" onClick={() => setDialog("cancel")}>{t("Cancel ride…")}</button>}
       </div>
 
       {dialog === "cancel" && <CancelForm onCancel={() => setDialog("none")} onSubmit={reason => { run("cancel", { reason }); setDialog("none"); }} />}
       {dialog === "complete" && <CompleteForm ride={r} onCancel={() => setDialog("none")} onDone={onClose} />}
 
       {canAssign && !upcoming && <NearestList ride={r} nearest={nearest} />}
-      {upcoming && <p className="muted small">Nearest free cars show from {PREBOOK_LEAD_MIN} minutes before pickup. You can assign a driver ahead below.</p>}
+      {upcoming && <p className="muted small">{t("Nearest free cars show from {n} minutes before pickup. You can assign a driver ahead below.", { n: PREBOOK_LEAD_MIN })}</p>}
       {canAssign && <DriverAssign ride={r} />}
     </div>
   );
@@ -83,11 +84,11 @@ function useAssign(ride: Ride) {
     setBusy(driverId);
     try {
       const res = await rideApi.assign(ride.id, driverId, vehicleId);
-      toast(`Ride #${ride.id} assigned to ${label}`, "success");
+      toast(t("Ride #{id} assigned to {driver}", { id: ride.id, driver: label }), "success");
       if (res.missingSpecialRequests.length)
-        toast(`Missing special requests: ${res.missingSpecialRequests.map(c => c.name).join(", ")}`, "warning");
+        toast(t("Missing special requests: {requests}", { requests: res.missingSpecialRequests.map(c => c.name).join(", ") }), "warning");
       if (res.expiredDocuments.length)
-        toast(`Expired documents: ${res.expiredDocuments.map(d => `${d.ownerName} ${docLabel(d.documentType)}`).join(", ")}`, "warning");
+        toast(t("Expired documents: {documents}", { documents: res.expiredDocuments.map(d => `${d.ownerName} ${docLabel(d.documentType)}`).join(", ") }), "warning");
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {
@@ -101,33 +102,33 @@ function useAssign(ride: Ride) {
 function NearestList({ ride, nearest }: { ride: Ride; nearest: UseQueryResult<NearestUnit[]> }) {
   const { assign, busy } = useAssign(ride);
   const suggestion = useRideSuggestion(ride);
-  if (ride.pickupLat == null) return <p className="muted small">Nearest cars need the pickup location.</p>;
+  if (ride.pickupLat == null) return <p className="muted small">{t("Nearest cars need the pickup location.")}</p>;
   const suggested = suggestion.data?.car ?? null;
   // the suggested car first, then the nearest ones
   const list = suggested ? [suggested, ...(nearest.data ?? []).filter(n => n.feedId !== suggested.feedId)] : nearest.data ?? [];
   return (
     <section className="nearest">
-      <h3>Nearest free cars</h3>
+      <h3>{t("Nearest free cars")}</h3>
       {suggestion.data && (
         <p className={`suggest-line small${suggested ? "" : " warn"}`}>
-          {suggested ? <>★ Suggested: <b>{suggested.title}</b> · {suggestionReason(suggestion.data)}</> : suggestionReason(suggestion.data)}
+          {suggested ? <>★ {t("Suggested:")} <b>{suggested.title}</b> · {suggestionReason(suggestion.data)}</> : suggestionReason(suggestion.data)}
         </p>
       )}
-      {nearest.isLoading && <p className="muted small">Searching…</p>}
+      {nearest.isLoading && <p className="muted small">{t("Searching…")}</p>}
       {nearest.error && <p className="error small">{nearest.error.message}</p>}
-      {nearest.data && list.length === 0 && <p className="muted small">No free car with a known vehicle right now.</p>}
+      {nearest.data && list.length === 0 && <p className="muted small">{t("No free car with a known vehicle right now.")}</p>}
       <ol>
         {list.map(n => (
           <li key={n.feedId} className={`${n.vehicle.id === ride.vehicleId ? "current" : ""}${n.feedId === suggested?.feedId ? " suggested" : ""}`}>
-            <div className="eta">{n.etaMin != null ? <><b>{n.etaMin}</b> min</> : "–"}<span>{n.distanceKm} km{n.byRoad ? "" : " air"}</span></div>
+            <div className="eta">{n.etaMin != null ? <b>{t("{n} min", { n: n.etaMin })}</b> : "–"}<span>{n.byRoad ? t("{km} km", { km: n.distanceKm }) : t("{km} km air", { km: n.distanceKm })}</span></div>
             <div className="who">
               <b>{n.feedId === suggested?.feedId ? "★ " : ""}{n.title}</b> · {n.vehicle.registration} <span className="muted">{n.vehicle.make} {n.vehicle.model}</span>
-              <div className="small">{n.driver ? n.driver.name : <span className="warn">No driver set for this car</span>}</div>
-              {n.missingSpecialRequests.length > 0 && <div className="small warn">Missing: {n.missingSpecialRequests.map(c => c.name).join(", ")}</div>}
+              <div className="small">{n.driver ? n.driver.name : <span className="warn">{t("No driver set for this car")}</span>}</div>
+              {n.missingSpecialRequests.length > 0 && <div className="small warn">{t("Missing: {requests}", { requests: n.missingSpecialRequests.map(c => c.name).join(", ") })}</div>}
             </div>
             <button className="primary" disabled={!n.driver || busy != null || n.vehicle.id === ride.vehicleId}
               onClick={() => n.driver && assign(n.driver.id, n.vehicle.id, `${n.title} (${n.driver.name})`)}>
-              {n.vehicle.id === ride.vehicleId ? "Assigned" : busy === n.driver?.id ? "…" : "Assign"}
+              {n.vehicle.id === ride.vehicleId ? t("Assigned") : busy === n.driver?.id ? "…" : t("Assign")}
             </button>
           </li>
         ))}
@@ -144,16 +145,16 @@ function DriverAssign({ ride }: { ride: Ride }) {
   const drivers = (search.data?.items ?? []).filter(d => d.active);
   return (
     <section className="driver-assign">
-      <h3>Assign a driver</h3>
-      <input type="search" placeholder="Name, number or phone" value={text} onChange={e => setText(e.target.value)} aria-label="Find driver" />
-      {text.trim().length >= 2 && search.data && drivers.length === 0 && <p className="muted small">No driver found.</p>}
+      <h3>{t("Assign a driver")}</h3>
+      <input type="search" placeholder={t("Name, number or phone")} value={text} onChange={e => setText(e.target.value)} aria-label={t("Find driver")} />
+      {text.trim().length >= 2 && search.data && drivers.length === 0 && <p className="muted small">{t("No driver found.")}</p>}
       <ul>
         {drivers.map(d => (
           <li key={d.id}>
-            <span>{d.name} {d.surname}{d.driverNumber ? ` (${d.driverNumber})` : ""} <span className="muted small">{d.defaultVehicle ?? "no default car"}</span></span>
-            {d.blocked ? <span className="warn small">blocked</span>
+            <span>{d.name} {d.surname}{d.driverNumber ? ` (${d.driverNumber})` : ""} <span className="muted small">{d.defaultVehicle ?? t("no default car")}</span></span>
+            {d.blocked ? <span className="warn small">{t("blocked")}</span>
               : <button disabled={busy != null || d.id === ride.driverId} onClick={() => { assign(d.id, null, `${d.name} ${d.surname}`); setText(""); }}>
-                  {d.id === ride.driverId ? "Assigned" : "Assign"}
+                  {d.id === ride.driverId ? t("Assigned") : t("Assign")}
                 </button>}
           </li>
         ))}
@@ -166,10 +167,10 @@ function CancelForm({ onCancel, onSubmit }: { onCancel: () => void; onSubmit: (r
   const [reason, setReason] = useState("");
   return (
     <form className="dialog" onSubmit={e => { e.preventDefault(); onSubmit(reason.trim() || null); }}>
-      <label>Reason<input value={reason} onChange={e => setReason(e.target.value)} maxLength={300} autoFocus placeholder="e.g. client called back" /></label>
+      <label>{t("Reason")}<input value={reason} onChange={e => setReason(e.target.value)} maxLength={300} autoFocus placeholder={t("e.g. client called back")} /></label>
       <div className="actions">
-        <button className="danger">Cancel the ride</button>
-        <button type="button" onClick={onCancel}>Back</button>
+        <button className="danger">{t("Cancel the ride")}</button>
+        <button type="button" onClick={onCancel}>{t("Back")}</button>
       </div>
     </form>
   );
@@ -191,7 +192,7 @@ function CompleteForm({ ride, onCancel, onDone }: { ride: Ride; onCancel: () => 
       const done = await api<Ride>(`/api/rides/${ride.id}/complete`, {
         method: "POST", body: { finalDistanceKm: num(km), waitMinutes: num(wait), finalPrice: num(price) },
       });
-      toast(`Ride #${ride.id} completed${done.finalPrice != null ? `: ${money(done.finalPrice)}` : ""}`, "success");
+      toast(done.finalPrice != null ? t("Ride #{id} completed: {price}", { id: ride.id, price: money(done.finalPrice) }) : t("Ride #{id} completed", { id: ride.id }), "success");
       refreshAll(qc);
       onDone();
     } catch (err) {
@@ -204,15 +205,15 @@ function CompleteForm({ ride, onCancel, onDone }: { ride: Ride; onCancel: () => 
 
   return (
     <form className="dialog" onSubmit={submit}>
-      <p className="muted small">Leave empty to use the route km and the tariff price.</p>
+      <p className="muted small">{t("Leave empty to use the route km and the tariff price.")}</p>
       <div className="row">
-        <label>Km<input inputMode="decimal" value={km} onChange={e => setKm(e.target.value)} placeholder={ride.routeDistanceKm?.toString() ?? ""} autoFocus /></label>
-        <label>Waiting min<input inputMode="numeric" value={wait} onChange={e => setWait(e.target.value)} placeholder="0" /></label>
-        <label>Price €<input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} placeholder="tariff" /></label>
+        <label>{t("Km")}<input inputMode="decimal" value={km} onChange={e => setKm(e.target.value)} placeholder={ride.routeDistanceKm?.toString() ?? ""} autoFocus /></label>
+        <label>{t("Waiting min")}<input inputMode="numeric" value={wait} onChange={e => setWait(e.target.value)} placeholder="0" /></label>
+        <label>{t("Price €")}<input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} placeholder={t("tariff")} /></label>
       </div>
       <div className="actions">
-        <button className="primary" disabled={busy}>{busy ? "…" : "Complete ride"}</button>
-        <button type="button" onClick={onCancel}>Back</button>
+        <button className="primary" disabled={busy}>{busy ? "…" : t("Complete ride")}</button>
+        <button type="button" onClick={onCancel}>{t("Back")}</button>
       </div>
     </form>
   );

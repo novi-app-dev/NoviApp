@@ -3,6 +3,7 @@ import { useCategories } from "../api/hooks";
 import type { Category } from "../api/types";
 import { useOne, useWrite } from "./useCrud";
 
+import { t } from "../i18n";
 interface Props {
   url: string;              // /api/drivers/12/categories (GET list, PUT replaces it)
   typeId?: number;          // 1 = Driver, 2 = Vehicle; none = all (company special requests)
@@ -31,12 +32,12 @@ export function CategoryChecks({ url, typeId, title, canWrite }: Props) {
       <div className="sub-head">
         <h3>{title}</h3>
         {canWrite && dirty && <button className="primary" disabled={write.busy}
-          onClick={() => write.run(url, "PUT", checked, `${title} saved`).catch(() => {})}>Save {title.toLowerCase()}</button>}
+          onClick={() => write.run(url, "PUT", checked, t("{what} saved", { what: title })).catch(() => {})}>{t("Save {what}", { what: title.toLowerCase() })}</button>}
       </div>
-      {groups.length === 0 && all.data && <p className="muted small">No categories defined (Admin → Categories).</p>}
+      {groups.length === 0 && all.data && <p className="muted small">{t("No categories defined (Admin → Categories).")}</p>}
       {groups.map(([type, list]) => (
         <div key={type} className="request-group">
-          {typeId == null && <span className="muted small">{type}</span>}
+          {typeId == null && <span className="muted small">{t(type)}</span>}
           {list.map(c => (
             <label key={c.id} className="check" title={c.description ?? undefined}>
               <input type="checkbox" disabled={!canWrite || checked == null} checked={checked?.includes(c.id) ?? false}

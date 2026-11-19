@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { useDebounced } from "../components/AddressInput";
 
+import { t } from "../i18n";
 interface Base { label: string; disabled?: boolean; wide?: boolean; hint?: string }
 
 function Wrap({ label, wide, hint, id, children }: Base & { id: string; children: ReactNode }) {
@@ -116,8 +117,8 @@ export function EntityPicker<T>(p: Base & {
         <div className="picked">
           <span id={id}>{p.value.name}</span>
           {!p.disabled && <>
-            <button type="button" className="link" onClick={() => { setText(""); setOpen(true); }}>Change</button>
-            <button type="button" className="link" onClick={() => p.onChange(null)}>Clear</button>
+            <button type="button" className="link" onClick={() => { setText(""); setOpen(true); }}>{t("Change")}</button>
+            <button type="button" className="link" onClick={() => p.onChange(null)}>{t("Clear")}</button>
           </>}
         </div>
       </Wrap>
@@ -126,7 +127,7 @@ export function EntityPicker<T>(p: Base & {
   return (
     <Wrap {...p} id={id}>
       <div className="picker">
-        <input id={id} value={text} placeholder={p.placeholder ?? "Search…"} disabled={p.disabled} autoComplete="off"
+        <input id={id} value={text} placeholder={p.placeholder ?? t("Search…")} disabled={p.disabled} autoComplete="off"
           onChange={e => { setText(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
           onBlur={() => setTimeout(() => setOpen(false), 150)} />
         {open && (q.data?.length ?? 0) > 0 && (
@@ -145,14 +146,14 @@ export function EntityPicker<T>(p: Base & {
 export function FormActions({ canWrite, busy, isNew, onDelete, deleteLabel, children }: {
   canWrite: boolean; busy: boolean; isNew: boolean; onDelete?: () => void; deleteLabel?: string; children?: ReactNode;
 }) {
-  if (!canWrite) return <p className="muted small readonly-note">Read only — your role can't change this.</p>;
+  if (!canWrite) return <p className="muted small readonly-note">{t("Read only — your role can't change this.")}</p>;
   return (
     <div className="actions wrap form-actions">
-      <button className="primary" disabled={busy}>{busy ? "Saving…" : isNew ? "Create" : "Save"}</button>
+      <button className="primary" disabled={busy}>{busy ? t("Saving…") : isNew ? t("Create") : t("Save")}</button>
       {children}
-      {!isNew && onDelete && <button type="button" className="danger" disabled={busy} onClick={onDelete}>{deleteLabel ?? "Delete"}</button>}
+      {!isNew && onDelete && <button type="button" className="danger" disabled={busy} onClick={onDelete}>{deleteLabel ?? t("Delete")}</button>}
     </div>
   );
 }
 
-export const confirmDelete = (what: string) => window.confirm(`Delete ${what}? This can't be undone.`);
+export const confirmDelete = (what: string) => window.confirm(t("Delete {what}? This can't be undone.", { what }));

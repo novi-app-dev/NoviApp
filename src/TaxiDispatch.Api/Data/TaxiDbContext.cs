@@ -55,12 +55,17 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
             e.HasIndex(x => x.Username).IsUnique();
             e.Property(x => x.Extension).HasMaxLength(20);
+            e.Property(x => x.Language).HasMaxLength(5).HasDefaultValue(Languages.Default);
             e.HasIndex(x => x.Extension).IsUnique();
             e.HasOne(x => x.Role).WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.DisabledById).OnDelete(DeleteBehavior.Restrict);
-            e.ToTable(t => t.HasCheckConstraint("chk_users_disabled",
-                "(disabled_by_id IS NULL) = (disabled_at IS NULL)"));
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("chk_users_disabled",
+                "(disabled_by_id IS NULL) = (disabled_at IS NULL)");
+                t.HasCheckConstraint("chk_users_language", "language IN ('en', 'sl', 'de', 'sr')");
+            });
         });
 
         b.Entity<PaymentType>(e =>

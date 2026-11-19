@@ -4,6 +4,7 @@ import { docLabel } from "../format";
 import { can } from "../admin/useCrud";
 import { ADMIN_PATH } from "../sync";
 
+import { t, locale } from "../i18n";
 /**
  * Header badge: driver / vehicle documents that expired or expire within the warning days (Admin → Settings).
  * Click for the list; supervisors can jump to the driver / vehicle in the admin page.
@@ -44,14 +45,14 @@ export function DocumentWarnings() {
   return (
     <div className="doc-warn" ref={ref}>
       <button className={expired ? "danger" : "warn"} onClick={() => setOpen(o => !o)} aria-expanded={open}
-        title={`Documents expired or expiring within ${docs.data!.days} days`}>
-        ⚠ {items.length} document{items.length === 1 ? "" : "s"}
+        title={t("Documents expired or expiring within {n} days", { n: docs.data!.days })}>
+        ⚠ {t("{n} documents", { n: items.length })}
       </button>
       {open && (
-        <div className="doc-warn-list" role="dialog" aria-label="Expiring documents"
+        <div className="doc-warn-list" role="dialog" aria-label={t("Expiring documents")}
           style={place ? { top: place.top, left: place.left, width: place.width } : { visibility: "hidden" }}>
           <table className="grid">
-            <thead><tr><th>Driver / vehicle</th><th>Document</th><th>Valid until</th></tr></thead>
+            <thead><tr><th>{t("Driver / vehicle")}</th><th>{t("Document")}</th><th>{t("Valid until")}</th></tr></thead>
             <tbody>
               {items.map(d => {
                 const section = d.ownerKind === "Driver" ? "drivers" : "vehicles";
@@ -63,8 +64,8 @@ export function DocumentWarnings() {
                     </td>
                     <td>{docLabel(d.documentType)} <span className="muted small">{d.documentNumber}</span></td>
                     <td>
-                      {new Date(d.validUntil).toLocaleDateString("sl-SI")}
-                      <span className="small"> {d.daysLeft < 0 ? `(expired ${-d.daysLeft} d ago)` : d.daysLeft === 0 ? "(today)" : `(in ${d.daysLeft} d)`}</span>
+                      {new Date(d.validUntil).toLocaleDateString(locale())}
+                      <span className="small"> {d.daysLeft < 0 ? t("(expired {n} d ago)", { n: -d.daysLeft }) : d.daysLeft === 0 ? t("(today)") : t("(in {n} d)", { n: d.daysLeft })}</span>
                     </td>
                   </tr>
                 );

@@ -119,7 +119,18 @@ builder.Services.AddAuthorizationBuilder()
         .AddAuthenticationSchemes(ApiKeyAuthenticationHandler.SchemeName)
         .RequireRole(Roles.PhoneSystem));
 
-builder.Services.AddProblemDetails();
+// every error answer in the user's language (Accept-Language from the front end); controllers write English
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
+{
+    var lang = Languages.FromRequest(ctx.HttpContext);
+    if (lang == Languages.Default) return;
+    var p = ctx.ProblemDetails;
+    p.Title = p.Title is null ? null : Messages.T(p.Title, lang);
+    p.Detail = p.Detail is null ? null : Messages.T(p.Detail, lang);
+    if (p is HttpValidationProblemDetails v)
+        foreach (var key in v.Errors.Keys.ToList())
+            v.Errors[key] = v.Errors[key].Select(e => Messages.T(e, lang)).ToArray();
+});
 builder.Services.AddExceptionHandler<DbConflictExceptionHandler>();
 builder.Services.AddRouting(o => o.LowercaseUrls = true);
 builder.Services.AddControllers()

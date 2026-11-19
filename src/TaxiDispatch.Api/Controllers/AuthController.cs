@@ -54,6 +54,16 @@ public class AuthController(TaxiDbContext db, IPasswordHasher<User> hasher, Toke
         return NoContent();
     }
 
+    /// <summary>The logged-in user's own screen language (en, sl, de, sr); used from the next request on.</summary>
+    [HttpPut("language")]
+    public async Task<IActionResult> SetLanguage(LanguageRequest req)
+    {
+        if (!Languages.IsSupported(req.Language)) return ValidationProblem("Language must be en, sl, de or sr");
+        if (await Db.Users.Where(u => u.Id == ActingUserId).ExecuteUpdateAsync(s => s.SetProperty(u => u.Language, req.Language)) == 0)
+            return NoActingUser();
+        return NoContent();
+    }
+
     private ObjectResult InvalidLogin() =>
         Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Wrong username or password");
 }
@@ -61,5 +71,7 @@ public class AuthController(TaxiDbContext db, IPasswordHasher<User> hasher, Toke
 public record LoginRequest([Required] string Username, [Required] string Password);
 
 public record LoginResponse(string Token, DateTime ExpiresAt, UserDto User);
+
+public record LanguageRequest([Required] string Language);
 
 public record ChangePasswordRequest([Required] string CurrentPassword, [Required, MinLength(8)] string NewPassword);

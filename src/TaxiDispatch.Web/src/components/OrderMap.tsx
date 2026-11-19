@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
@@ -38,8 +39,8 @@ export function OrderMap({ pickup, destination, route, cars, likely, picking, on
       {cars.map(c => (
         <Marker key={c.feedId} position={[c.lat, c.lng]} icon={carIcon(c, c === likely)} zIndexOffset={c === likely ? 500 : 0}>
           <Tooltip direction="top" offset={[0, -14]}>
-            {c.title} · {c.vehicle.registration}{c.driver ? ` · ${c.driver.name}` : " · no driver"}<br />
-            {c.etaMin != null ? `${c.etaMin} min` : "–"} · {c.distanceKm} km{c.byRoad ? "" : " (air)"}
+            {c.title} · {c.vehicle.registration}{c.driver ? ` · ${c.driver.name}` : ` · ${t("no driver")}`}<br />
+            {c.etaMin != null ? t("{n} min", { n: c.etaMin }) : "–"} · {c.distanceKm} km{c.byRoad ? "" : ` (${t("air")})`}
           </Tooltip>
         </Marker>
       ))}

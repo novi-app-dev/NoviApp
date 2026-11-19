@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import { useCallEvents, type CallEvent, type LiveCall } from "../api/live";
 import { useToast } from "./Toast";
 
+import { t } from "../i18n";
 interface Props {
   /** Opens the new-order dialog for the call. Returns false when an order is being typed (the card then stays). */
   onOpen: (call: LiveCall) => boolean;
@@ -29,7 +30,7 @@ export function IncomingCalls({ onOpen }: Props) {
         if (onOpen(e.call)) remove(e.call.callId);
         else {
           setCalls(list => [...list.filter(c => c.callId !== e.call.callId), { ...e.call, mine: true }]);
-          toast("Call answered: finish the open order, then click the call card", "warning");
+          toast(t("Call answered: finish the open order, then click the call card"), "warning");
         }
         break;
       case "taken":
@@ -45,7 +46,7 @@ export function IncomingCalls({ onOpen }: Props) {
   async function take(call: LiveCall & { mine?: boolean }) {
     if (!call.mine) await api(`/api/calls/${call.callId}/answer`, { method: "POST" }).catch(() => undefined);
     if (onOpen(call)) remove(call.callId);
-    else toast("Finish or cancel the open order first", "warning");
+    else toast(t("Finish or cancel the open order first"), "warning");
   }
 
   if (calls.length === 0) return null;
@@ -55,16 +56,16 @@ export function IncomingCalls({ onOpen }: Props) {
         const who = c.caller.client?.name ?? c.caller.company?.name ?? c.caller.label;
         return (
           <button key={c.callId} className={`incoming-call${c.mine ? " mine" : ""}`} onClick={() => take(c)}
-            title="Open a new order for this call">
+            title={t("Open a new order for this call")}>
             <span className="ring">📞</span>
             <span>
-              <b>{c.caller.phone === "ANONYMOUS" ? "Hidden number" : c.caller.phone}</b>
+              <b>{c.caller.phone === "ANONYMOUS" ? t("Hidden number") : c.caller.phone}</b>
               {who && <> · {who}</>}
-              {c.caller.client?.isVip && <span className="chip vip">VIP</span>}
-              {c.caller.client?.isBlocked && <span className="chip danger">Blocked</span>}
+              {c.caller.client?.isVip && <span className="chip vip">{t("VIP")}</span>}
+              {c.caller.client?.isBlocked && <span className="chip danger">{t("Blocked")}</span>}
               <br />
               <small className="muted">
-                {c.mine ? "Answered by you" : c.caller.isKnown ? `${c.caller.callCount} calls` : "New caller"} · click to take
+                {c.mine ? t("Answered by you") : c.caller.isKnown ? t("{n} calls", { n: c.caller.callCount }) : t("New caller")} {t("· click to take")}
               </small>
             </span>
           </button>

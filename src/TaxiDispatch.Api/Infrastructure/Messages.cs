@@ -1,0 +1,223 @@
+using System.Text.RegularExpressions;
+
+namespace TaxiDispatch.Api.Infrastructure;
+
+/// <summary>
+/// Translations of the API's own texts (error titles, validation messages, Excel statement headings) into the
+/// user's language. The English text is the key; "{0}" marks a value that is kept (or translated through the
+/// entry's word list). Applied to every ProblemDetails in Program.cs, so controllers keep writing plain English.
+/// </summary>
+public static partial class Messages
+{
+    private record Entry(string Sl, string De, string Sr, Dictionary<string, (string Sl, string De, string Sr)>[]? Args = null);
+
+    // ride statuses and the actions of "A ride with status {0} can't be {1}"
+    private static readonly Dictionary<string, (string, string, string)> RideStatuses = new()
+    {
+        ["ordered"] = ("naročena", "bestellt", "naručena"),
+        ["assigned"] = ("dodeljena", "zugewiesen", "dodeljena"),
+        ["picked_up"] = ("potnik v vozilu", "Fahrgast an Bord", "putnik u vozilu"),
+        ["completed"] = ("zaključena", "abgeschlossen", "završena"),
+        ["cancelled"] = ("preklicana", "storniert", "otkazana"),
+        ["no_show"] = ("neprihod", "nicht erschienen", "nedolazak"),
+    };
+    private static readonly Dictionary<string, (string, string, string)> RideActions = new()
+    {
+        ["assigned"] = ("dodeliti", "zugewiesen", "dodeli"),
+        ["cancelled"] = ("preklicati", "storniert", "otkaže"),
+        ["changed"] = ("spremeniti", "geändert", "izmeni"),
+        ["completed"] = ("zaključiti", "abgeschlossen", "završi"),
+        ["corrected"] = ("popraviti", "korrigiert", "ispravi"),
+        ["marked as no-show"] = ("označiti kot neprihod", "als nicht erschienen markiert", "označi kao nedolazak"),
+        ["picked up"] = ("označiti kot prevzete", "als abgeholt markiert", "označi kao preuzeta"),
+        ["unassigned"] = ("odvzeti vozniku", "vom Fahrer gelöst", "skine sa vozača"),
+    };
+    // names in the polygon messages
+    private static readonly Dictionary<string, (string, string, string)> PolygonNames = new()
+    {
+        ["Polygon"] = ("Območje", "Polygon", "Poligon"),
+        ["Stand location"] = ("Lokacija postajališča", "Standplatz", "Lokacija stajališta"),
+        ["Addresses"] = ("Naslovi", "Adressen", "Adrese"),
+    };
+
+    private static readonly Dictionary<string, Entry> Catalog = new()
+    {
+        // ASP.NET Core defaults
+        ["One or more validation errors occurred."] = new("Prišlo je do ene ali več napak pri preverjanju.",
+            "Ein oder mehrere Validierungsfehler sind aufgetreten.", "Došlo je do jedne ili više grešaka u proveri."),
+        ["The {0} field is required."] = new("Polje {0} je obvezno.", "Das Feld {0} ist erforderlich.", "Polje {0} je obavezno."),
+        ["The field {0} must be between {1} and {2}."] = new("Polje {0} mora biti med {1} in {2}.",
+            "Das Feld {0} muss zwischen {1} und {2} liegen.", "Polje {0} mora biti između {1} i {2}."),
+        ["The field {0} must be a string or array type with a maximum length of '{1}'."] = new("Polje {0} je lahko dolgo največ {1} znakov.",
+            "Das Feld {0} darf höchstens {1} Zeichen lang sein.", "Polje {0} može imati najviše {1} znakova."),
+        ["The field {0} must be a string or array type with a minimum length of '{1}'."] = new("Polje {0} mora imeti vsaj {1} znakov.",
+            "Das Feld {0} muss mindestens {1} Zeichen lang sein.", "Polje {0} mora imati najmanje {1} znakova."),
+        ["Bad Request"] = new("Napačna zahteva", "Ungültige Anfrage", "Neispravan zahtev"),
+        ["Unauthorized"] = new("Niste prijavljeni", "Nicht angemeldet", "Niste prijavljeni"),
+        ["Forbidden"] = new("Ni dovoljeno", "Nicht erlaubt", "Nije dozvoljeno"),
+        ["Not Found"] = new("Ni najdeno", "Nicht gefunden", "Nije pronađeno"),
+        ["Conflict"] = new("Spor", "Konflikt", "Konflikt"),
+        ["An error occurred while processing your request."] = new("Pri obdelavi zahteve je prišlo do napake.",
+            "Bei der Verarbeitung der Anfrage ist ein Fehler aufgetreten.", "Došlo je do greške pri obradi zahteva."),
+
+        // database conflicts (DbConflictExceptionHandler)
+        ["Changed by someone else"] = new("Medtem je spremenil nekdo drug", "Inzwischen von jemand anderem geändert", "U međuvremenu je izmenio neko drugi"),
+        ["The record was changed by another user in the meantime. Reload it and try again."] = new(
+            "Zapis je medtem spremenil drug uporabnik. Ponovno ga naložite in poskusite znova.",
+            "Der Datensatz wurde inzwischen von einem anderen Benutzer geändert. Bitte neu laden und erneut versuchen.",
+            "Zapis je u međuvremenu izmenio drugi korisnik. Ponovo ga učitajte i pokušajte opet."),
+        ["Duplicate value"] = new("Vrednost že obstaja", "Wert ist bereits vorhanden", "Vrednost već postoji"),
+        ["Referenced record is missing or still in use"] = new("Povezani zapis manjka ali je še v uporabi",
+            "Verknüpfter Datensatz fehlt oder wird noch verwendet", "Povezani zapis nedostaje ili je još u upotrebi"),
+        ["Value violates a rule"] = new("Vrednost krši pravilo", "Wert verletzt eine Regel", "Vrednost krši pravilo"),
+
+        // controllers
+        ["A number belongs to a client OR a company, not both"] = new("Številka pripada stranki ALI podjetju, ne obema",
+            "Eine Nummer gehört einem Kunden ODER einer Firma, nicht beiden", "Broj pripada klijentu ILI firmi, ne oboma"),
+        ["A stand can't be its own backup."] = new("Postajališče ne more biti samo sebi rezerva.",
+            "Ein Standplatz kann nicht sein eigener Ersatz sein.", "Stajalište ne može biti sopstvena rezerva."),
+        ["A zone can't be its own backup."] = new("Cona ne more biti sama sebi rezerva.",
+            "Eine Zone kann nicht ihre eigene Ersatzzone sein.", "Zona ne može biti sopstvena rezerva."),
+        ["At most 24 hours of track"] = new("Največ 24 ur poti", "Höchstens 24 Stunden Fahrtverlauf", "Najviše 24 sata putanje"),
+        ["At most 5 backup zones."] = new("Največ 5 rezervnih con.", "Höchstens 5 Ersatzzonen.", "Najviše 5 rezervnih zona."),
+        ["Backup stand not found."] = new("Rezervnega postajališča ni.", "Ersatz-Standplatz nicht gefunden.", "Rezervno stajalište nije pronađeno."),
+        ["Backup zone not found."] = new("Rezervne cone ni.", "Ersatzzone nicht gefunden.", "Rezervna zona nije pronađena."),
+        ["Call not found"] = new("Klica ni", "Anruf nicht gefunden", "Poziv nije pronađen"),
+        ["Company not found"] = new("Podjetja ni", "Firma nicht gefunden", "Firma nije pronađena"),
+        ["Current password is wrong"] = new("Trenutno geslo ni pravilno", "Das aktuelle Passwort ist falsch", "Trenutna lozinka nije ispravna"),
+        ["Default vehicle does not exist or is not active"] = new("Privzeto vozilo ne obstaja ali ni aktivno",
+            "Das Standardfahrzeug existiert nicht oder ist nicht aktiv", "Podrazumevano vozilo ne postoji ili nije aktivno"),
+        ["DefaultTaxRate is required when TaxableEntity is true"] = new("Za davčnega zavezanca je privzeta stopnja DDV obvezna",
+            "Für steuerpflichtige Firmen ist der Standard-Steuersatz erforderlich", "Za obveznika PDV-a podrazumevana stopa PDV-a je obavezna"),
+        ["DestinationAddress is required with destination coordinates"] = new("Pri koordinatah cilja je naslov cilja obvezen",
+            "Mit Zielkoordinaten ist die Zieladresse erforderlich", "Uz koordinate odredišta adresa odredišta je obavezna"),
+        ["Driver does not exist, is inactive or blocked"] = new("Voznik ne obstaja, ni aktiven ali je blokiran",
+            "Fahrer existiert nicht, ist inaktiv oder gesperrt", "Vozač ne postoji, nije aktivan ili je blokiran"),
+        ["Field keys are short names made of letters and digits."] = new("Ključi polj so kratka imena iz črk in številk.",
+            "Feldschlüssel sind kurze Namen aus Buchstaben und Ziffern.", "Ključevi polja su kratka imena od slova i cifara."),
+        ["IssuedOn must not be after ValidUntil"] = new("Datum izdaje ne sme biti po datumu veljavnosti",
+            "Das Ausstellungsdatum darf nicht nach dem Ablaufdatum liegen", "Datum izdavanja ne sme biti posle datuma važenja"),
+        ["Language must be en, sl, de or sr"] = new("Jezik mora biti en, sl, de ali sr", "Sprache muss en, sl, de oder sr sein",
+            "Jezik mora biti en, sl, de ili sr"),
+        ["Log in as an active user (Authorization: Bearer <token>)"] = new("Prijavite se kot aktiven uporabnik",
+            "Bitte als aktiver Benutzer anmelden", "Prijavite se kao aktivan korisnik"),
+        ["No tariff: send tariffId or set a default tariff"] = new("Ni tarife: izberite tarifo ali nastavite privzeto tarifo",
+            "Kein Tarif: Tarif wählen oder einen Standardtarif festlegen", "Nema tarife: izaberite tarifu ili podesite podrazumevanu tarifu"),
+        ["Only existing categories of type Driver can be assigned to a driver"] = new("Vozniku lahko dodelite le obstoječe kategorije za voznike",
+            "Einem Fahrer können nur vorhandene Fahrerkategorien zugewiesen werden", "Vozaču se mogu dodeliti samo postojeće kategorije za vozače"),
+        ["Only existing categories of type Vehicle can be assigned to a vehicle"] = new("Vozilu lahko dodelite le obstoječe kategorije za vozila",
+            "Einem Fahrzeug können nur vorhandene Fahrzeugkategorien zugewiesen werden", "Vozilu se mogu dodeliti samo postojeće kategorije za vozila"),
+        ["Passenger phone is not a valid number"] = new("Telefon potnika ni veljavna številka",
+            "Die Telefonnummer des Fahrgasts ist ungültig", "Telefon putnika nije ispravan broj"),
+        ["Payment type not found"] = new("Načina plačila ni", "Zahlungsart nicht gefunden", "Način plaćanja nije pronađen"),
+        ["Phone has no digits"] = new("Telefonska številka nima števk", "Die Telefonnummer enthält keine Ziffern", "Broj telefona nema cifara"),
+        ["Registration must have 2 to 20 letters/digits"] = new("Registrska številka mora imeti od 2 do 20 črk/številk",
+            "Das Kennzeichen muss 2 bis 20 Buchstaben/Ziffern haben", "Registarska oznaka mora imati od 2 do 20 slova/cifara"),
+        ["Routing is not available or no route was found"] = new("Izračun poti ni na voljo ali poti ni bilo mogoče najti",
+            "Routing ist nicht verfügbar oder es wurde keine Route gefunden", "Proračun rute nije dostupan ili ruta nije pronađena"),
+        ["Send both DestinationLat and DestinationLng or neither"] = new("Pošljite obe koordinati cilja ali nobene",
+            "Beide Zielkoordinaten oder keine senden", "Pošaljite obe koordinate odredišta ili nijednu"),
+        ["Send both PickupLat and PickupLng or neither"] = new("Pošljite obe koordinati prevzema ali nobene",
+            "Beide Abholkoordinaten oder keine senden", "Pošaljite obe koordinate polaska ili nijednu"),
+        ["Stand not found"] = new("Postajališča ni", "Standplatz nicht gefunden", "Stajalište nije pronađeno"),
+        ["The ride has no pickup coordinates"] = new("Vožnja nima koordinat prevzema", "Die Fahrt hat keine Abholkoordinaten",
+            "Vožnja nema koordinate polaska"),
+        ["Too many fields."] = new("Preveč polj.", "Zu viele Felder.", "Previše polja."),
+        ["Unknown category id"] = new("Neznana kategorija", "Unbekannte Kategorie", "Nepoznata kategorija"),
+        ["Vehicle does not exist, is inactive or blocked"] = new("Vozilo ne obstaja, ni aktivno ali je blokirano",
+            "Fahrzeug existiert nicht, ist inaktiv oder gesperrt", "Vozilo ne postoji, nije aktivno ili je blokirano"),
+        ["Wrong username or password"] = new("Napačno uporabniško ime ali geslo", "Falscher Benutzername oder falsches Passwort",
+            "Pogrešno korisničko ime ili lozinka"),
+        ["You can't disable yourself"] = new("Sebe ne morete onemogočiti", "Sie können sich nicht selbst deaktivieren",
+            "Ne možete onemogućiti sami sebe"),
+        ["Zone not found"] = new("Cone ni", "Zone nicht gefunden", "Zona nije pronađena"),
+        ["from and to are required, to after from, at most one year apart"] = new(
+            "Od in do sta obvezna, do mora biti po od, razmik največ eno leto",
+            "Von und bis sind erforderlich, bis nach von, höchstens ein Jahr Abstand",
+            "Od i do su obavezni, do mora biti posle od, razmak najviše godinu dana"),
+        ["from must be before to"] = new("Od mora biti pred do", "Von muss vor bis liegen", "Od mora biti pre do"),
+        ["from must not be after to, and the period at most 366 days"] = new("Od ne sme biti po do, obdobje največ 366 dni",
+            "Von darf nicht nach bis liegen, Zeitraum höchstens 366 Tage", "Od ne sme biti posle do, period najviše 366 dana"),
+        ["month must be yyyy-MM"] = new("Mesec mora biti v obliki llll-MM", "Monat muss im Format JJJJ-MM sein", "Mesec mora biti u formatu gggg-MM"),
+        ["A ride with status {0} can't be {1}"] = new("Vožnje v stanju »{0}« ni mogoče {1}.", "Eine Fahrt mit Status „{0}“ kann nicht {1} werden.",
+            "Vožnja sa statusom „{0}“ ne može da se {1}.", [RideStatuses, RideActions]),
+        ["Destination address not found: {0}"] = new("Naslova cilja ni mogoče najti: {0}", "Zieladresse nicht gefunden: {0}",
+            "Adresa odredišta nije pronađena: {0}"),
+        ["Payment type {0} can't be used by the call center"] = new("Načina plačila {0} klicni center ne more uporabiti",
+            "Die Zahlungsart {0} kann die Zentrale nicht verwenden", "Način plaćanja {0} ne može da koristi call centar"),
+        ["Pickup address not found: {0}"] = new("Naslova prevzema ni mogoče najti: {0}", "Abholadresse nicht gefunden: {0}",
+            "Adresa polaska nije pronađena: {0}"),
+        ["{0}: a polygon needs at least 3 corners."] = new("{0}: območje potrebuje vsaj 3 oglišča.", "{0}: Ein Polygon braucht mindestens 3 Ecken.",
+            "{0}: poligon mora imati najmanje 3 temena.", [PolygonNames]),
+        ["{0}: at most 2000 corners."] = new("{0}: največ 2000 oglišč.", "{0}: höchstens 2000 Ecken.", "{0}: najviše 2000 temena.", [PolygonNames]),
+        ["{0}: draw the polygon on the map."] = new("{0}: narišite območje na zemljevidu.", "{0}: Bitte das Polygon auf der Karte zeichnen.",
+            "{0}: nacrtajte poligon na mapi.", [PolygonNames]),
+        ["{0}: every corner must be [lat, lon]."] = new("{0}: vsako oglišče mora biti [lat, lon].", "{0}: Jede Ecke muss [lat, lon] sein.",
+            "{0}: svako teme mora biti [lat, lon].", [PolygonNames]),
+
+        // Excel statements (CompanyStatements)
+        ["Summary"] = new("Povzetek", "Übersicht", "Pregled"),
+        ["Company ride statements {0}"] = new("Pregled voženj podjetij {0}", "Fahrtenaufstellung der Firmen {0}", "Pregled vožnji firmi {0}"),
+        ["Rides {0}"] = new("Vožnje {0}", "Fahrten {0}", "Vožnje {0}"),
+        ["Company"] = new("Podjetje", "Firma", "Firma"),
+        ["Pays monthly"] = new("Plačuje mesečno", "Zahlt monatlich", "Plaća mesečno"),
+        ["Rides"] = new("Vožnje", "Fahrten", "Vožnje"),
+        ["Without price"] = new("Brez cene", "Ohne Preis", "Bez cene"),
+        ["Total €"] = new("Skupaj €", "Summe €", "Ukupno €"),
+        ["Total"] = new("Skupaj", "Summe", "Ukupno"),
+        ["Yes"] = new("Da", "Ja", "Da"),
+        ["Date"] = new("Datum", "Datum", "Datum"),
+        ["Time"] = new("Čas", "Uhrzeit", "Vreme"),
+        ["Ride"] = new("Vožnja", "Fahrt", "Vožnja"),
+        ["Client / passenger"] = new("Stranka / potnik", "Kunde / Fahrgast", "Klijent / putnik"),
+        ["From"] = new("Od", "Von", "Od"),
+        ["To"] = new("Do", "Nach", "Do"),
+        ["Driver"] = new("Voznik", "Fahrer", "Vozač"),
+        ["Vehicle"] = new("Vozilo", "Fahrzeug", "Vozilo"),
+        ["Payment"] = new("Plačilo", "Zahlung", "Plaćanje"),
+        ["Km"] = new("Km", "Km", "Km"),
+        ["Waiting min"] = new("Čakanje min", "Wartezeit Min.", "Čekanje min"),
+        ["Discount %"] = new("Popust %", "Rabatt %", "Popust %"),
+        ["Signature"] = new("Podpis", "Unterschrift", "Potpis"),
+        ["Price €"] = new("Cena €", "Preis €", "Cena €"),
+        ["Note"] = new("Opomba", "Notiz", "Napomena"),
+    };
+
+    // templates with {n} placeholders, as regexes (longest first so the most specific wins)
+    private static readonly (Regex Pattern, string Key)[] Templates = Catalog.Keys
+        .Where(k => k.Contains('{'))
+        .OrderByDescending(k => k.Length)
+        .Select(k => (new Regex("^" + Placeholder().Replace(Regex.Escape(k).Replace(@"\{", "{"), "(.+?)") + "$", RegexOptions.Singleline), k))
+        .ToArray();
+
+    [GeneratedRegex(@"\{\d+}")]
+    private static partial Regex Placeholder();
+
+    /// <summary>The text in the given language (en, sl, de, sr); unknown texts and English come back unchanged.</summary>
+    public static string T(string? text, string lang)
+    {
+        if (string.IsNullOrEmpty(text) || lang == Languages.Default) return text ?? "";
+        if (Catalog.TryGetValue(text, out var exact)) return Pick(exact, lang);
+        foreach (var (pattern, key) in Templates)
+        {
+            var m = pattern.Match(text);
+            if (!m.Success) continue;
+            var entry = Catalog[key];
+            var result = Pick(entry, lang);
+            for (var i = 1; i < m.Groups.Count; i++)
+            {
+                var value = m.Groups[i].Value;
+                if (entry.Args is { } maps && i - 1 < maps.Length && maps[i - 1].TryGetValue(value, out var word))
+                    value = lang switch { "sl" => word.Sl, "de" => word.De, "sr" => word.Sr, _ => value };
+                result = result.Replace("{" + (i - 1) + "}", value);
+            }
+            return result;
+        }
+        return text;
+    }
+
+    /// <summary>Like <see cref="T(string?, string)"/> with the values filled into the English template first.</summary>
+    public static string T(string template, string lang, params object[] args) => T(string.Format(template, args), lang);
+
+    private static string Pick(Entry e, string lang) => lang switch { "sl" => e.Sl, "de" => e.De, "sr" => e.Sr, _ => "" };
+}

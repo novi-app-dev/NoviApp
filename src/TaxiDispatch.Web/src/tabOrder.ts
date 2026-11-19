@@ -1,22 +1,24 @@
 // Order form keyboard order: which fields Tab / Enter visit and in what order. The customer sets it on the admin
 // "System settings" page (app setting OrderFormTabOrder); without a setting every field is visited as laid out.
 
+import { t } from "./i18n";
+
 /** Every stop of the order form, in the order it is laid out (= the built-in Tab order). */
 export const ORDER_FORM_FIELDS: [key: string, label: string][] = [
-  ["phone", "Phone"],
-  ["passengerName", "Passenger name"],
-  ["passengers", "Passengers"],
-  ["pickup", "Pickup"],
-  ["stand", "Stand"],
-  ["zone", "Zone"],
-  ["destination", "Destination"],
-  ["note", "Note for the driver"],
-  ["company", "Company"],
-  ["pickupTime", "Pickup time"],
-  ["tariff", "Tariff"],
-  ["payment", "Payment"],
-  ["requests", "Special requests"],
-  ["submit", "Order ride button"],
+  ["phone", t("Phone")],
+  ["passengerName", t("Passenger name")],
+  ["passengers", t("Passengers")],
+  ["pickup", t("Pickup")],
+  ["stand", t("Stand")],
+  ["zone", t("Zone")],
+  ["destination", t("Destination")],
+  ["note", t("Note for the driver")],
+  ["company", t("Company")],
+  ["pickupTime", t("Pickup time")],
+  ["tariff", t("Tariff")],
+  ["payment", t("Payment")],
+  ["requests", t("Special requests")],
+  ["submit", t("Order ride button")],
 ];
 
 export const DEFAULT_TAB_ORDER = ORDER_FORM_FIELDS.map(([key]) => key);

@@ -122,6 +122,22 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   `handleFormKeys` on the form: Tab / Shift+Tab / Enter follow the order (Enter on a button clicks it, Shift+Enter in the
   note = new line, Enter in an address / company suggestion list chooses and moves on); multi-input stops (pickup time,
   special requests) step through their inputs; the form opens on the first stop (`focusFirstStop`); phone lookup on blur.
+- Languages (user's choices: per user, Serbian = Latin, everything translated): en (default, source text), sl, de, sr.
+  `users.language` (check constraint, `AddUserLanguage`), JWT claim `lang`, login returns it; `PUT /api/auth/language` (own),
+  admin Users form field. Server: `Infrastructure/Languages.FromRequest` (Accept-Language) + `Infrastructure/Messages.T`
+  (catalog keyed by the English text, `{0}` templates as regexes, per-template word maps for ride status/action and
+  polygon names) applied to EVERY ProblemDetails in `AddProblemDetails(CustomizeProblemDetails)` (title, detail,
+  validation errors incl. ASP.NET defaults) and to the Excel statements (`CompanyStatements.Excel(..., lang)`).
+  Controllers keep writing English — a new message needs a catalog entry (LocalizationTests).
+  Front end `src/i18n/`: `t("English text", { vars })` (fallback = the key), plural forms via Intl.PluralRules
+  (`{ one, two, few, other }`, var `n`), dictionaries `sl.ts` / `de.ts` / `sr.ts` (same keys, checked by
+  i18n.test.ts) + `en.ts` (only English plurals); `locale()` for dates/numbers (no more "sl-SI"). main.tsx awaits
+  `loadLanguage()` (dynamic import, one chunk per language; vite build target es2022 for the top-level await) BEFORE
+  importing the app, so module-level labels (format.ts, tabOrder.ts, GROUPS…) are translated. Language in localStorage
+  `taxi.lang` (+ token claim fallback), header `components/LanguagePicker.tsx` saves it on the account and reloads; the
+  other window follows via the storage event. `api/client.ts` sends Accept-Language. Data (zone/stand/category names)
+  is not translated; category TYPE names and ride sources are (t(type)). German is the longest: check the no-scroll
+  order form in German. New UI text: wrap in t() and add it to all three dictionaries.
 - Live push (SignalR): `Hubs/DispatchHub.cs` at `/api/hubs/dispatch` (under /api so the Vite proxy covers it, `ws: true`;
   token via `?access_token=` in `OnMessageReceived`), groups `user:{id}`. `Services/DispatchNotifier.cs` (singleton, a failed
   push only logs): `rideChanged` after every ride save in RidesController, `unitsChanged` after each feed poll,

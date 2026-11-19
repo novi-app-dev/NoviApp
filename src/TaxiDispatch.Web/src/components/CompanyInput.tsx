@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PartnerCompany } from "../api/types";
 
+import { t } from "../i18n";
 interface Props {
   companies: PartnerCompany[];       // external partner companies
   selectedId: number | null;
@@ -18,7 +19,7 @@ const MAX = 8;
  */
 export function CompanyInput({ companies, selectedId, selectedName, onChoose }: Props) {
   const selected = companies.find(c => c.id === selectedId);
-  const currentText = selected ? label(selected) : selectedId != null ? selectedName || `Company #${selectedId}` : "";
+  const currentText = selected ? label(selected) : selectedId != null ? selectedName || t("Company #{id}", { id: selectedId }) : "";
   const [text, setText] = useState(currentText);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -52,9 +53,9 @@ export function CompanyInput({ companies, selectedId, selectedName, onChoose }: 
 
   return (
     <div className="field company-input">
-      <label htmlFor="company">Company</label>
+      <label htmlFor="company">{t("Company")}</label>
       <div className="address-row">
-        <input id="company" value={text} placeholder="Private — type a company name" autoComplete="off"
+        <input id="company" value={text} placeholder={t("Private — type a company name")} autoComplete="off"
           role="combobox" aria-expanded={open && hits.length > 0} aria-controls="company-list"
           onChange={e => { setText(e.target.value); setOpen(true); setActive(0); }}
           // select the current name so typing replaces it (after the click, which would otherwise place the cursor)
@@ -67,7 +68,7 @@ export function CompanyInput({ companies, selectedId, selectedName, onChoose }: 
             if (e.key === "Escape") { setOpen(false); setText(currentText); }
           }} />
         {selectedId != null && (
-          <button type="button" className="map-pick" title="No company (private ride)" aria-label="Clear company"
+          <button type="button" className="map-pick" title={t("No company (private ride)")} aria-label={t("Clear company")}
             onClick={() => choose(null)}>×</button>
         )}
       </div>
@@ -82,7 +83,7 @@ export function CompanyInput({ companies, selectedId, selectedName, onChoose }: 
           ))}
         </ul>
       )}
-      {open && typing && needle && hits.length === 0 && <p className="muted small">No partner company matches "{text.trim()}".</p>}
+      {open && typing && needle && hits.length === 0 && <p className="muted small">{t("No partner company matches “{text}”.", { text: text.trim() })}</p>}
     </div>
   );
 }

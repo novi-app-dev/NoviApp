@@ -9,6 +9,8 @@ export default defineConfig({
   build: {
     outDir: "../TaxiDispatch.Api/wwwroot/dispatch",
     emptyOutDir: true,
+    // main.tsx loads the user's language with a top-level await before the app
+    target: "es2022",
   },
   server: {
     port: 5173,

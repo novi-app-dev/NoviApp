@@ -448,3 +448,6 @@ td .chip.zone { margin-left: 6px; }
 /* suggested car (stand → zone → nearest) */
 .suggest-line { margin: 4px 0 2px; }
 .nearest li.suggested { background: #eafaf1; border-radius: 6px; }
+
+/* header language drop-down */
+.lang-picker { width: auto; padding: 4px 6px; font-size: 13px; }

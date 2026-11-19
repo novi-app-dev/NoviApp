@@ -8,20 +8,21 @@ import { companyPicker } from "./pickers";
 import type { AdminClient, ClientRequest } from "../types";
 import { q } from "../../api/client";
 
+import { t } from "../../i18n";
 export function Clients({ sel, go }: SectionProps) {
   const one = useOne<AdminClient>(typeof sel === "number" ? `/api/clients/${sel}` : null);
   const canWrite = can("staff");
   return (
-    <Split missing={one.error} hint="Select a client, or add a new one."
-      list={<ListPane<AdminClient> name="clients" searchPlaceholder="Name"
+    <Split missing={one.error} hint={t("Select a client, or add a new one.")}
+      list={<ListPane<AdminClient> name="clients" searchPlaceholder={t("Name")}
         url={(search, _f, pageSize) => `/api/clients?${q({ search, pageSize })}`}
         row={c => ({
           title: c.name,
           sub: [c.company, c.address].filter(Boolean).join(" · "),
-          badge: c.isBlocked ? <Badge kind="danger">blocked</Badge> : c.isVip ? <Badge kind="warn">VIP</Badge> : null,
+          badge: c.isBlocked ? <Badge kind="danger">{t("blocked")}</Badge> : c.isVip ? <Badge kind="warn">{t("VIP")}</Badge> : null,
         })}
         getId={c => c.id} selectedId={typeof sel === "number" ? sel : null} onSelect={go}
-        onNew={canWrite ? () => go("new") : undefined} newLabel="New client" />}>
+        onNew={canWrite ? () => go("new") : undefined} newLabel={t(t("New client"))} />}>
       {sel === "new" && <ClientForm key="new" client={null} canWrite={canWrite} onSaved={go} onDeleted={() => go(null)} />}
       {typeof sel === "number" && one.data && (
         <>
@@ -49,28 +50,28 @@ function ClientForm({ client: c, canWrite, onSaved, onDeleted }: {
       isVip: v.isVip, isBlocked: v.isBlocked,
     };
     try {
-      if (c) await write.run(`/api/clients/${c.id}`, "PUT", body, "Client saved");
-      else onSaved((await write.run<AdminClient>("/api/clients", "POST", body, "Client created")).id);
+      if (c) await write.run(`/api/clients/${c.id}`, "PUT", body, t("Client saved"));
+      else onSaved((await write.run<AdminClient>("/api/clients", "POST", body, t("Client created"))).id);
     } catch { /* toast shown */ }
   }
 
   const ro = !canWrite;
   return (
     <form className="record" onSubmit={submit}>
-      <div className="record-head"><h2>{c ? c.name : "New client"}</h2></div>
+      <div className="record-head"><h2>{c ? c.name : t("New client")}</h2></div>
       <div className="form-grid">
-        <TextField label="Name" value={v.name} onChange={set("name")} required maxLength={200} disabled={ro} />
-        <EntityPicker label="Company" value={company} onChange={setCompany} disabled={ro} {...companyPicker}
-          hint="Rides then get the company's tariff, payment and discount" />
-        <TextField label="Address" value={v.address} onChange={set("address")} maxLength={300} disabled={ro}
-          hint="Used as pickup when the client calls" />
-        <TextAreaField label="Notes for dispatchers" value={v.notes} onChange={set("notes")} disabled={ro} />
-        <CheckField label="VIP" checked={v.isVip} onChange={set("isVip")} disabled={ro} />
-        <CheckField label="Blocked (warn dispatchers)" checked={v.isBlocked} onChange={set("isBlocked")} disabled={ro} />
+        <TextField label={t("Name")} value={v.name} onChange={set("name")} required maxLength={200} disabled={ro} />
+        <EntityPicker label={t("Company")} value={company} onChange={setCompany} disabled={ro} {...companyPicker}
+          hint={t("Rides then get the company's tariff, payment and discount")} />
+        <TextField label={t("Address")} value={v.address} onChange={set("address")} maxLength={300} disabled={ro}
+          hint={t("Used as pickup when the client calls")} />
+        <TextAreaField label={t("Notes for dispatchers")} value={v.notes} onChange={set("notes")} disabled={ro} />
+        <CheckField label={t("VIP")} checked={v.isVip} onChange={set("isVip")} disabled={ro} />
+        <CheckField label={t("Blocked (warn dispatchers)")} checked={v.isBlocked} onChange={set("isBlocked")} disabled={ro} />
       </div>
       <FormActions canWrite={canWrite} busy={write.busy} isNew={!c}
-        onDelete={c ? () => confirmDelete(`client ${c.name} (their phone numbers become unassigned)`)
-          && write.run(`/api/clients/${c.id}`, "DELETE", undefined, "Client deleted").then(onDeleted, () => {}) : undefined} />
+        onDelete={c ? () => confirmDelete(t("client {name} (their phone numbers become unassigned)", { name: c.name }))
+          && write.run(`/api/clients/${c.id}`, "DELETE", undefined, t("Client deleted")).then(onDeleted, () => {}) : undefined} />
     </form>
   );
 }

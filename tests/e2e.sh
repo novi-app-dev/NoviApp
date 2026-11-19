@@ -103,14 +103,14 @@ call POST /tariffs '{"name":"Bad","startFee":1,"priceKm":1,"waitTimeHour":1,"pri
 check "margin 150 rejected" 400
 
 echo "Companies and categories"
-call POST /categories '{"typeId":1,"name":"Speaks German"}' "$ADMIN";  check "driver category" 201
-call POST /categories '{"typeId":2,"name":"Station wagon"}' "$ADMIN";  check "vehicle category" 201
+call POST /categories '{"typeId":1,"name":"Speaks German"}' "$ADMIN";  check "driver category" 201; CAT_DRV=$(field id)
+call POST /categories '{"typeId":2,"name":"Station wagon"}' "$ADMIN";  check "vehicle category" 201; CAT_VEH=$(field id)
 call POST /companies '{"name":"Bad d.o.o.","companyType":"External","taxableEntity":true}' "$ADMIN"
 check "taxable company without tax rate rejected" 400
 call POST /companies '{"name":"Hotel Union d.o.o.","shortName":"Union","category":"hotel","companyType":"External","phone":"01 308 1270","delayedPayment":true,"defaultPaymentTypeId":3,"defaultTariffId":1,"discountPercent":10,"signatureRequired":true,"taxableEntity":true,"defaultTaxRate":22}' "$ADMIN"
 check "company created, phone normalized" 201 '"phone":"+38613081270"'
-call PUT /companies/1/categories '[1,2]' "$MAJA";   check "dispatcher can't change company categories" 403
-call PUT /companies/1/categories '[1,2]' "$ADMIN";  check "assign 2 categories" 204
+call PUT /companies/1/categories "[$CAT_DRV,$CAT_VEH]" "$MAJA";   check "dispatcher can't change company categories" 403
+call PUT /companies/1/categories "[$CAT_DRV,$CAT_VEH]" "$ADMIN";  check "assign 2 categories" 204
 call GET /companies/1/categories '' "$MAJA";        check "company has Station wagon" 200 '"name":"Station wagon"'
 
 echo "Call flow"
@@ -177,8 +177,8 @@ check "duplicate driver number -> 409" 409 'ix_drivers_driver_number'
 call POST /drivers '{"name":"X","surname":"Y","phone":"abc"}' "$ADMIN";  check "invalid phone -> 400" 400
 call GET '/drivers?search=42' '' "$MAJA";  check "find driver by number" 200 '"driverNumber":"42"'
 call GET /drivers '' "$MAJA";           check "dispatcher lists drivers" 200 '"surname":"Novak"'
-call PUT /drivers/1/categories '[2]' "$ADMIN";  check "vehicle category on driver rejected" 400
-call PUT /drivers/1/categories '[1]' "$ADMIN";  check "driver category assigned" 204
+call PUT /drivers/1/categories "[$CAT_VEH]" "$ADMIN";  check "vehicle category on driver rejected" 400
+call PUT /drivers/1/categories "[$CAT_DRV]" "$ADMIN";  check "driver category assigned" 204
 call GET '/drivers?categoryId=1' '' "$MAJA";    check "filter drivers by category" 200 '"total":1'
 call GET /drivers/1/payment-info '' "$MAJA";    check "dispatcher can't see payment info" 403
 call PUT /drivers/1/payment-info '{"accountHolder":"Janez Novak","iban":"si56 1910 0000 0123 438","bankName":"Test bank","taxNumber":"12345678","vatPayer":false}' "$ADMIN"
@@ -205,8 +205,8 @@ call POST /vehicles "$VEHICLE" "$ADMIN";  check "vehicle created, registration n
 call POST /vehicles '{"registration":"lj-ab 123","make":"VW","model":"Passat","seats":4}' "$ADMIN"
 check "duplicate registration -> 409" 409 'ix_vehicles_registration'
 call POST /vehicles '{"registration":"LJ XY-999","make":"VW","model":"Passat","seats":0}' "$ADMIN";  check "0 seats -> 400" 400
-call PUT /vehicles/1/categories '[1]' "$ADMIN";  check "driver category on vehicle rejected" 400
-call PUT /vehicles/1/categories '[2]' "$ADMIN";  check "vehicle category assigned" 204
+call PUT /vehicles/1/categories "[$CAT_DRV]" "$ADMIN";  check "driver category on vehicle rejected" 400
+call PUT /vehicles/1/categories "[$CAT_VEH]" "$ADMIN";  check "vehicle category assigned" 204
 call GET '/vehicles?categoryId=2' '' "$MAJA";    check "filter vehicles by category" 200 '"total":1'
 call GET '/vehicles?search=ab-123' '' "$MAJA";   check "search by registration in any format" 200 '"vehicleNumber":"7"'
 call GET '/vehicles?minSeats=5' '' "$MAJA";      check "no vehicle with 5+ seats" 200 '"total":0'
@@ -407,10 +407,10 @@ if [[ "$BODY" == *'"feedOk":true'*'"feedId":'* ]]; then
   # order form: nearest cars to a point, only those that meet ALL ticked special requests
   NEAR='/units/nearest?lat=46.0514&lng=14.5060&limit=10'
   call GET "$NEAR" '' "$MAJA";  check "order form: nearest cars to the pickup include D1" 200 '"title":"D1"'
-  call GET "$NEAR&categoryIds=2" '' "$MAJA";  check_absent "Station wagon requested: D1 (none) left out" '"title":"D1"'
-  call PUT /vehicles/$D1_VEHICLE/categories '[2]' "$ADMIN";  check "D1 becomes a Station wagon" 204
-  call GET "$NEAR&categoryIds=2" '' "$MAJA";  check "Station wagon requested: D1 offered" 200 '"title":"D1"'
-  call GET "$NEAR&categoryIds=2&categoryIds=1" '' "$MAJA";  check_absent "plus Speaks German: D1's driver lacks it" '"title":"D1"'
+  call GET "$NEAR&categoryIds=$CAT_VEH" '' "$MAJA";  check_absent "Station wagon requested: D1 (none) left out" '"title":"D1"'
+  call PUT /vehicles/$D1_VEHICLE/categories "[$CAT_VEH]" "$ADMIN";  check "D1 becomes a Station wagon" 204
+  call GET "$NEAR&categoryIds=$CAT_VEH" '' "$MAJA";  check "Station wagon requested: D1 offered" 200 '"title":"D1"'
+  call GET "$NEAR&categoryIds=$CAT_VEH&categoryIds=$CAT_DRV" '' "$MAJA";  check_absent "plus Speaks German: D1's driver lacks it" '"title":"D1"'
   call GET '/units/nearest?lat=123&lng=14.5' '' "$MAJA";  check "nearest to an invalid point -> 400" 400
   call POST /rides/$RIDE_N/assign "{\"driverId\":$D1_DRIVER}" "$MAJA";  check "assign D1's driver (default vehicle)" 200
   call GET /rides/$RIDE_N/nearest-units '' "$MAJA";  check_absent "busy car (D1) no longer offered" '"title":"D1"'

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useMemo, useState } from "react";
 import { useOpenRides, useUnits } from "../api/hooks";
 import { send, useSync, type DispatchState } from "../sync";
@@ -38,7 +39,7 @@ export function MapWindow() {
     <div className="layout map-window">
       <Header units={units.data}>
         <span className={`link-state${linked ? " on" : ""}`}>
-          {linked ? "Linked to call center" : "Call center window not open"}
+          {linked ? t("Linked to call center") : t("Call center window not open")}
         </span>
       </Header>
       <main className="map-area">

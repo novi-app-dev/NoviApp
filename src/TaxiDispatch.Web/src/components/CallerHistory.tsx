@@ -3,6 +3,7 @@ import { api, q } from "../api/client";
 import type { CallerInfo, Paged, Ride } from "../api/types";
 import { dateTime, RIDE_STATUS_LABEL } from "../format";
 
+import { t } from "../i18n";
 const OPEN = new Set(["Ordered", "Assigned", "PickedUp"]);
 
 export type CallerState =
@@ -30,7 +31,7 @@ export function CallerSummary({ phone, caller, name, exceptRideId, onOpenRide, o
     enabled,
     staleTime: 15000,
   });
-  if (caller.state === "loading") return <div className="caller-summary muted">Looking up…</div>;
+  if (caller.state === "loading") return <div className="caller-summary muted">{t("Looking up…")}</div>;
   if (!enabled && !name) return null;
 
   const info = caller.state === "known" || caller.state === "unknown" ? caller.info : undefined;
@@ -41,29 +42,29 @@ export function CallerSummary({ phone, caller, name, exceptRideId, onOpenRide, o
   const unknown = !name && !(info?.isKnown);
 
   const facts = [
-    info && `${info.callCount} call${info.callCount === 1 ? "" : "s"}`,
-    info && `${info.completedRides} completed`,
-    info && `last call ${info.lastCallAt ? dateTime(info.lastCallAt) : "—"}`,
+    info && t("{n} calls", { n: info.callCount }),
+    info && t("{n} completed", { n: info.completedRides }),
+    info && t("last call {time}", { time: info.lastCallAt ? dateTime(info.lastCallAt) : "—" }),
   ].filter(Boolean).join(" · ");
-  const full = [name || (unknown ? "Unknown number" : ""), facts,
-    last && `last ride #${last.id} ${RIDE_STATUS_LABEL[last.status]}${last.cancelReason ? ` (${last.cancelReason})` : ""}`,
-    client?.isBlocked && client.notes ? `Blocked: ${client.notes}` : ""].filter(Boolean).join(" · ");
+  const full = [name || (unknown ? t("Unknown number") : ""), facts,
+    last && t("last ride #{id} {status}", { id: last.id, status: RIDE_STATUS_LABEL[last.status] }) + (last.cancelReason ? ` (${last.cancelReason})` : ""),
+    client?.isBlocked && client.notes ? t("Blocked: {notes}", { notes: client.notes }) : ""].filter(Boolean).join(" · ");
 
   return (
     <div className="caller-summary" title={full}>
-      {name ? <b className="caller-name">{name}</b> : unknown && enabled && <span className="muted">Unknown number</span>}
-      {client?.isVip && <span className="chip vip">VIP</span>}
-      {client?.isBlocked && <span className="chip blocked">BLOCKED</span>}
-      {name && <button type="button" className="link" onClick={onClear}>Not this caller</button>}
+      {name ? <b className="caller-name">{name}</b> : unknown && enabled && <span className="muted">{t("Unknown number")}</span>}
+      {client?.isVip && <span className="chip vip">{t("VIP")}</span>}
+      {client?.isBlocked && <span className="chip blocked">{t("BLOCKED")}</span>}
+      {name && <button type="button" className="link" onClick={onClear}>{t("Not this caller")}</button>}
       {facts && <span className="caller-facts muted">{facts}</span>}
       {enabled && rides.data && (last ? (
         <span className="caller-last">
-          <span className="muted">last ride</span>
+          <span className="muted">{t("last ride")}</span>
           <span className={`status ${last.status}`}>{RIDE_STATUS_LABEL[last.status]}</span>
           <span className="muted">#{last.id}</span>
-          {OPEN.has(last.status) && <button type="button" onClick={() => onOpenRide(last.id)}>Open ride</button>}
+          {OPEN.has(last.status) && <button type="button" onClick={() => onOpenRide(last.id)}>{t("Open ride")}</button>}
         </span>
-      ) : <span className="muted" title="Rides older than 90 days are in the archive">no recent rides</span>)}
+      ) : <span className="muted" title={t("Rides older than 90 days are in the archive")}>{t("no recent rides")}</span>)}
     </div>
   );
 }

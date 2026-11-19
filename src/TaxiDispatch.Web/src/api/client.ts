@@ -1,5 +1,6 @@
 // Fetch wrapper: JWT from sessionStorage (same key as /map), ProblemDetails → ApiError, 401 → back to login.
 import { send } from "../sync";
+import { currentLang, t } from "../i18n";
 
 const TOKEN_KEY = "taxi.token";
 
@@ -40,6 +41,7 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
   const headers: Record<string, string> = {};
   if (init?.body !== undefined) headers["Content-Type"] = "application/json";
   if (token && !init?.anonymous) headers.Authorization = "Bearer " + token;
+  headers["Accept-Language"] = currentLang();
 
   let res: Response;
   try {
@@ -49,12 +51,12 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
       body: init?.body === undefined ? undefined : JSON.stringify(init.body),
     });
   } catch {
-    throw new ApiError(0, "API not reachable");
+    throw new ApiError(0, t("API not reachable"));
   }
 
   if (res.status === 401 && !init?.anonymous) {
     auth.set(null);
-    throw new ApiError(401, "Logged out");
+    throw new ApiError(401, t("Logged out"));
   }
   if (!res.ok) throw new ApiError(res.status, await problemText(res));
   if (res.status === 204) return undefined as T;
@@ -67,9 +69,9 @@ async function problemText(res: Response): Promise<string> {
   try {
     const p = await res.json();
     const errors = p.errors ? Object.values(p.errors as Record<string, string[]>).flat() : [];
-    return [p.title, ...errors].filter(Boolean).join(" – ") || `Error ${res.status}`;
+    return [p.title, ...errors].filter(Boolean).join(" – ") || t("Error {status}", { status: res.status });
   } catch {
-    return `Error ${res.status}`;
+    return t("Error {status}", { status: res.status });
   }
 }
 
@@ -80,11 +82,11 @@ export const q = (params: Record<string, string | number | boolean | null | unde
 export async function download(path: string, fallbackName: string): Promise<void> {
   let res: Response;
   try {
-    res = await fetch(path, { headers: token ? { Authorization: "Bearer " + token } : {} });
+    res = await fetch(path, { headers: { ...(token ? { Authorization: "Bearer " + token } : {}), "Accept-Language": currentLang() } });
   } catch {
-    throw new ApiError(0, "API not reachable");
+    throw new ApiError(0, t("API not reachable"));
   }
-  if (res.status === 401) { auth.set(null); throw new ApiError(401, "Logged out"); }
+  if (res.status === 401) { auth.set(null); throw new ApiError(401, t("Logged out")); }
   if (!res.ok) throw new ApiError(res.status, await problemText(res));
   const name = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get("Content-Disposition") ?? "")?.[1];
   const url = URL.createObjectURL(await res.blob());

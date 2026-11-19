@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStandQueues } from "../api/hooks";
 import type { StandQueue } from "../api/types";
 
+import { t } from "../i18n";
 /** "S - BTC" → "BTC": the old system prefixes every stand with "S - ". */
 export const shortStand = (title: string) => title.replace(/^S\s*-\s*/i, "");
 
@@ -29,8 +30,8 @@ export function StandStrip() {
   const current = queues.data.find(s => s.standId === open);
 
   return (
-    <div className="stand-strip" ref={ref} aria-label="Taxi stands">
-      <span className="muted small stand-strip-label">Stands · {waiting} waiting</span>
+    <div className="stand-strip" ref={ref} aria-label={t("Taxi stands")}>
+      <span className="muted small stand-strip-label">{t("Stands · {n} waiting", { n: waiting })}</span>
       {queues.data.map(s => (
         <button key={s.standId} type="button" aria-expanded={open === s.standId}
           className={`stand-chip${s.cars.length ? "" : " idle"}${open === s.standId ? " on" : ""}`}
@@ -45,16 +46,16 @@ export function StandStrip() {
 
 export function QueueList({ queue }: { queue: StandQueue }) {
   return (
-    <div className="stand-queue" role="dialog" aria-label={`Queue at ${queue.title}`}>
+    <div className="stand-queue" role="dialog" aria-label={t("Queue at {stand}", { stand: queue.title })}>
       <b>{queue.title}</b>
-      {queue.cars.length === 0 ? <p className="muted small">No car waiting.</p> : (
+      {queue.cars.length === 0 ? <p className="muted small">{t("No car waiting.")}</p> : (
         <ol>
           {queue.cars.map(c => (
             <li key={c.feedId}>
               <b>{c.title}</b>
-              <span>{c.vehicle?.registration ?? <span className="muted">unknown car</span>}</span>
-              <span>{c.driver?.name ?? <span className="muted">no driver</span>}</span>
-              <span className="muted">{c.waitingMin} min</span>
+              <span>{c.vehicle?.registration ?? <span className="muted">{t("unknown car")}</span>}</span>
+              <span>{c.driver?.name ?? <span className="muted">{t("no driver")}</span>}</span>
+              <span className="muted">{t("{n} min", { n: c.waitingMin })}</span>
             </li>
           ))}
         </ol>

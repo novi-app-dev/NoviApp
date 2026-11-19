@@ -7,6 +7,7 @@ import { useRoute } from "../api/hooks";
 import type { NearestUnit, Ride, Unit, UnitStatusName } from "../api/types";
 import { isUpcomingPrebooking, RIDE_STATUS_LABEL, rideWho, UNIT_STATUSES } from "../format";
 
+import { t } from "../i18n";
 export type LatLng = [number, number];
 
 /** What the order form shows on the map while it is being filled in. */
@@ -38,7 +39,7 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
   useEffect(() => {
     api<{ tileUrl: string; attribution: string }>("/api/units/map-config", { anonymous: true })
       .then(setTiles)
-      .catch(() => setTiles({ tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: "© OpenStreetMap contributors" }));
+      .catch(() => setTiles({ tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: t("© OpenStreetMap contributors") }));
   }, []);
 
   const toggle = (s: UnitStatusName) => {
@@ -58,12 +59,12 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
   return (
     <div className={`map-wrap${picking ? " picking" : ""}`}>
       <div className="map-tools">
-        <input type="search" placeholder="Car number" value={search} onChange={e => setSearch(e.target.value)} aria-label="Find car" />
+        <input type="search" placeholder={t("Car number")} value={search} onChange={e => setSearch(e.target.value)} aria-label={t("Find car")} />
         {UNIT_STATUSES.filter(([s]) => s !== "unknown").map(([s, label]) => (
           <label key={s}><input type="checkbox" checked={!hidden.has(s)} onChange={() => toggle(s)} /><i className={`dot ${s}`} />{label}</label>
         ))}
       </div>
-      {picking && <div className="pick-hint">Click the map to set the address · Esc to cancel</div>}
+      {picking && <div className="pick-hint">{t("Click the map to set the address · Esc to cancel")}</div>}
       <MapContainer center={CENTER} zoom={13} className="map">
         {tiles && <TileLayer url={tiles.tileUrl} attribution={tiles.attribution} maxZoom={19} />}
         <ClickPicker active={picking} onPick={onPick} />
@@ -112,9 +113,9 @@ function UnitPopup({ u }: { u: Unit }) {
     <div className="popup">
       <h3>{u.title} <span className={`badge ${u.statusName}`}>{label}</span></h3>
       {u.vehicle ? <p><b>{u.vehicle.registration}</b> · {u.vehicle.make} {u.vehicle.model}{u.vehicle.color ? ` · ${u.vehicle.color}` : ""}</p>
-        : <p className="muted">No active vehicle with number {u.title}</p>}
+        : <p className="muted">{t("No active vehicle with number {title}", { title: u.title })}</p>}
       {u.drivers.map(d => <p key={d.id}>{d.name}{d.driverNumber ? ` (${d.driverNumber})` : ""}{d.phone ? ` · ${d.phone}` : ""}</p>)}
-      {u.ride && <p>Ride #{u.ride.id} ({RIDE_STATUS_LABEL[u.ride.status]}){u.ride.passengerName ? `, ${u.ride.passengerName}` : ""}<br />
+      {u.ride && <p>{t("Ride #{id}", { id: u.ride.id })} ({RIDE_STATUS_LABEL[u.ride.status]}){u.ride.passengerName ? `, ${u.ride.passengerName}` : ""}<br />
         {u.ride.pickupAddress}{u.ride.destinationAddress ? ` → ${u.ride.destinationAddress}` : ""}</p>}
     </div>
   );

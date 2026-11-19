@@ -6,6 +6,7 @@ import { can, useForm, useList, useOne, useWrite } from "../useCrud";
 import { AreasOverview, PolygonEditor, type Pt } from "../PolygonEditor";
 import type { AdminZone, ZoneRequest } from "../types";
 
+import { t } from "../../i18n";
 const ZONE_COLOR = "#2563eb";
 const ALL = "/api/zones";
 
@@ -16,14 +17,14 @@ export function Zones({ sel, go }: SectionProps) {
   const zones = all.data?.items ?? [];
   const canWrite = can("supervisor");
   return (
-    <Split missing={one.error} hint="Select a zone, or add a new one."
+    <Split missing={one.error} hint={t("Select a zone, or add a new one.")}
       list={<ListPane<AdminZone> name="zones" url={() => ALL} localSearch={(z, s) => z.title.toLowerCase().includes(s)}
-        row={z => ({ title: z.title, sub: `Order ${z.orderValue} · ${z.polygon.length} corners` })}
+        row={z => ({ title: z.title, sub: `${t("Order {n}", { n: z.orderValue })} · ${t("{n} corners", { n: z.polygon.length })}` })}
         getId={z => z.id} selectedId={typeof sel === "number" ? sel : null} onSelect={go}
-        onNew={canWrite ? () => go("new") : undefined} newLabel="New zone" />}>
+        onNew={canWrite ? () => go("new") : undefined} newLabel={t(t("New zone"))} />}>
       {sel === null && zones.length > 0 && (
         <div>
-          <div className="record-head"><h2>All zones</h2><span className="muted small">{zones.length} zones · click one to open it</span></div>
+          <div className="record-head"><h2>{t("All zones")}</h2><span className="muted small">{t("{n} zones · click one to open it", { n: zones.length })}</span></div>
           <AreasOverview areas={zones.map(z => ({ id: z.id, title: z.title, points: z.polygon }))} color={ZONE_COLOR} onSelect={go} />
         </div>
       )}
@@ -58,40 +59,40 @@ function ZoneForm({ zone: z, zones, canWrite, onSaved, onDeleted }: {
       backupZoneIds: backups.filter((b): b is number => b != null), polygon,
     };
     try {
-      if (z) await write.run(`${ALL}/${z.id}`, "PUT", body, "Zone saved");
-      else onSaved((await write.run<AdminZone>(ALL, "POST", body, "Zone created")).id);
+      if (z) await write.run(`${ALL}/${z.id}`, "PUT", body, t("Zone saved"));
+      else onSaved((await write.run<AdminZone>(ALL, "POST", body, t("Zone created"))).id);
     } catch { /* toast shown */ }
   }
 
   const ro = !canWrite;
   return (
     <form className="record" onSubmit={submit}>
-      <div className="record-head"><h2>{z ? z.title : "New zone"}</h2></div>
+      <div className="record-head"><h2>{z ? z.title : t("New zone")}</h2></div>
       <div className="form-grid">
-        <TextField label="Title" value={v.title} onChange={set("title")} required maxLength={100} disabled={ro} />
-        <NumberField label="Order" value={v.orderValue} onChange={set("orderValue")} min={0} required disabled={ro} hint="Position in lists" />
-        <NumberField label="Auto dispatch distance limit (m)" value={v.autodispatchDistanceLimit} onChange={set("autodispatchDistanceLimit")}
-          min={0} step={50} disabled={ro} hint="Empty = no limit" />
-        <NumberField label="Driver pickup maximum (min)" value={v.driverPickupMaximumMinutes} onChange={set("driverPickupMaximumMinutes")}
-          min={0} disabled={ro} hint="Empty = no limit" />
+        <TextField label={t("Title")} value={v.title} onChange={set("title")} required maxLength={100} disabled={ro} />
+        <NumberField label={t("Order")} value={v.orderValue} onChange={set("orderValue")} min={0} required disabled={ro} hint={t("Position in lists")} />
+        <NumberField label={t("Auto dispatch distance limit (m)")} value={v.autodispatchDistanceLimit} onChange={set("autodispatchDistanceLimit")}
+          min={0} step={50} disabled={ro} hint={t("Empty = no limit")} />
+        <NumberField label={t("Driver pickup maximum (min)")} value={v.driverPickupMaximumMinutes} onChange={set("driverPickupMaximumMinutes")}
+          min={0} disabled={ro} hint={t("Empty = no limit")} />
       </div>
-      <h3 className="sub-head">Backup zones <span className="muted small">— searched in this order when the zone has no free car</span></h3>
+      <h3 className="sub-head">{t("Backup zones")}{" "}<span className="muted small">{t("— searched in this order when the zone has no free car")}</span></h3>
       <div className="form-grid">
         {backups.map((b, i) => (
-          <SelectField<number> key={i} label={`Backup ${i + 1}`} value={b} empty="—" disabled={ro}
+          <SelectField<number> key={i} label={t("Backup {n}", { n: i + 1 })} value={b} empty="—" disabled={ro}
             options={others.filter(o => o.id === b || !backups.includes(o.id)).map(o => [o.id, o.title])}
             onChange={id => setBackups(list => list.map((x, j) => (j === i ? id : x)))} />
         ))}
       </div>
-      <h3 className="sub-head">Area</h3>
+      <h3 className="sub-head">{t("Area")}</h3>
       <PolygonEditor readOnly={ro} active="zone" onActive={() => {}}
-        layers={[{ key: "zone", label: "Zone", color: ZONE_COLOR, points: polygon }]}
+        layers={[{ key: "zone", label: t("Zone"), color: ZONE_COLOR, points: polygon }]}
         onChange={(_, pts) => setPolygon(pts)}
         context={others.map(o => ({ id: o.id, title: o.title, points: o.polygon }))} />
-      {polygon.length < 3 && canWrite && <p className="warn small">Draw the zone on the map (at least 3 corners) before saving.</p>}
+      {polygon.length < 3 && canWrite && <p className="warn small">{t("Draw the zone on the map (at least 3 corners) before saving.")}</p>}
       <FormActions canWrite={canWrite} busy={write.busy} isNew={!z}
-        onDelete={z ? () => confirmDelete(`zone ${z.title}`)
-          && write.run(`${ALL}/${z.id}`, "DELETE", undefined, "Zone deleted").then(onDeleted, () => {}) : undefined} />
+        onDelete={z ? () => confirmDelete(t("zone {name}", { name: z.title }))
+          && write.run(`${ALL}/${z.id}`, "DELETE", undefined, t("Zone deleted")).then(onDeleted, () => {}) : undefined} />
     </form>
   );
 }

@@ -15,6 +15,8 @@ import { Users } from "./sections/Users";
 import { Zones } from "./sections/Zones";
 import { Stands } from "./sections/Stands";
 
+import { t } from "../i18n";
+import { LanguagePicker } from "../components/LanguagePicker";
 /** Selected record: an id, "new", or nothing. */
 export type Sel = number | "new" | null;
 export interface SectionProps { sel: Sel; go: (sel: Sel) => void }
@@ -22,18 +24,18 @@ export interface SectionProps { sel: Sel; go: (sel: Sel) => void }
 interface SectionDef { key: string; label: string; component: ComponentType<SectionProps>; read?: Level; group: string }
 
 const SECTIONS: SectionDef[] = [
-  { key: "companies", label: "Companies", component: Companies, group: "Customers" },
-  { key: "clients", label: "Clients", component: Clients, group: "Customers" },
-  { key: "phone-numbers", label: "Phone numbers", component: PhoneNumbers, group: "Customers" },
-  { key: "drivers", label: "Drivers", component: Drivers, group: "Fleet" },
-  { key: "vehicles", label: "Vehicles", component: Vehicles, group: "Fleet" },
-  { key: "zones", label: "Zones", component: Zones, group: "Map areas" },
-  { key: "stands", label: "Stands", component: Stands, group: "Map areas" },
-  { key: "tariffs", label: "Tariffs", component: Tariffs, group: "Settings" },
-  { key: "payment-types", label: "Payment types", component: PaymentTypes, group: "Settings" },
-  { key: "categories", label: "Categories", component: Categories, group: "Settings" },
-  { key: "users", label: "Users", component: Users, group: "Settings", read: "supervisor" },
-  { key: "settings", label: "System settings", component: Settings, group: "Settings", read: "supervisor" },
+  { key: "companies", label: t("Companies"), component: Companies, group: t("Customers") },
+  { key: "clients", label: t("Clients"), component: Clients, group: t("Customers") },
+  { key: "phone-numbers", label: t("Phone numbers"), component: PhoneNumbers, group: t("Customers") },
+  { key: "drivers", label: t("Drivers"), component: Drivers, group: t("Fleet") },
+  { key: "vehicles", label: t("Vehicles"), component: Vehicles, group: t("Fleet") },
+  { key: "zones", label: t("Zones"), component: Zones, group: t("Map areas") },
+  { key: "stands", label: t("Stands"), component: Stands, group: t("Map areas") },
+  { key: "tariffs", label: t("Tariffs"), component: Tariffs, group: t("Settings") },
+  { key: "payment-types", label: t("Payment types"), component: PaymentTypes, group: t("Settings") },
+  { key: "categories", label: t("Categories"), component: Categories, group: t("Settings") },
+  { key: "users", label: t("Users"), component: Users, group: t("Settings"), read: "supervisor" },
+  { key: "settings", label: t("System settings"), component: Settings, group: t("Settings"), read: "supervisor" },
 ];
 
 /** "#drivers/12" → { section: "drivers", sel: 12 }; "#drivers/new" → sel "new". */
@@ -63,13 +65,14 @@ export function Admin() {
   return (
     <div className="admin">
       <header className="top">
-        <h1>TaxiDispatch · Admin</h1>
+        <h1>{t("TaxiDispatch · Admin")}</h1>
         <TopNav />
-        <span className="muted small">Changes apply to the call center at once.</span>
-        <span className="user" style={{ marginLeft: "auto" }}>{user?.name} <span className="muted small">({user?.roles.join(", ")})</span></span>
-        <button onClick={() => auth.set(null)}>Log out</button>
+        <span className="muted small">{t("Changes apply to the call center at once.")}</span>
+        <LanguagePicker style={{ marginLeft: "auto" }} />
+        <span className="user">{user?.name} <span className="muted small">({user?.roles.join(", ")})</span></span>
+        <button onClick={() => auth.set(null)}>{t("Log out")}</button>
       </header>
-      <nav className="admin-menu" aria-label="Admin sections">
+      <nav className="admin-menu" aria-label={t("Admin sections")}>
         {[...new Set(visible.map(s => s.group))].map(group => (
           <div key={group}>
             <h2>{group}</h2>
@@ -93,7 +96,7 @@ export function Split({ list, children, hint, missing }: { list: ReactNode; chil
     <div className="split">
       {list}
       <div className="detail">
-        {!empty ? children : missing ? <p className="error pad">{missing instanceof ApiError && missing.status === 404 ? "This record doesn't exist (any more)." : missing.message}</p>
+        {!empty ? children : missing ? <p className="error pad">{missing instanceof ApiError && missing.status === 404 ? t("This record doesn't exist (any more).") : missing.message}</p>
           : <p className="muted pad">{hint}</p>}
       </div>
     </div>

@@ -3,13 +3,14 @@ import { useQuery } from "@tanstack/react-query";
 import { api, q } from "../api/client";
 import type { GeoPlace } from "../api/types";
 
+import { t } from "../i18n";
 /** An address as typed; lat/lng set once picked from the list or the map (else the API geocodes it on save). */
 export interface Addr { text: string; lat: number | null; lng: number | null }
 export const emptyAddr: Addr = { text: "", lat: null, lng: null };
 
 export function useDebounced<T>(value: T, ms: number) {
   const [v, setV] = useState(value);
-  useEffect(() => { const t = setTimeout(() => setV(value), ms); return () => clearTimeout(t); }, [value, ms]);
+  useEffect(() => { const tItem = setTimeout(() => setV(value), ms); return () => clearTimeout(tItem); }, [value, ms]);
   return v;
 }
 
@@ -55,7 +56,7 @@ export function AddressInput({ label, value, onChange, onPickOnMap, picking, req
 
   return (
     <div className="field address">
-      <label htmlFor={id}>{label}{value.lat != null && <span className="located" title="Location known">●</span>}</label>
+      <label htmlFor={id}>{label}{value.lat != null && <span className="located" title={t("Location known")}>●</span>}</label>
       <div className="address-row">
         <input id={id} value={value.text} required={required} autoFocus={autoFocus} autoComplete="off"
           role="combobox" aria-expanded={hits.length > 0} aria-controls={`${id}-list`}
@@ -69,7 +70,7 @@ export function AddressInput({ label, value, onChange, onPickOnMap, picking, req
             if (e.key === "Enter") { e.preventDefault(); choose(hits[active]); }
             if (e.key === "Escape") setOpen(false);
           }} />
-        <button type="button" className={`map-pick${picking ? " active" : ""}`} onClick={onPickOnMap} title="Pick on the map">📍</button>
+        <button type="button" className={`map-pick${picking ? " active" : ""}`} onClick={onPickOnMap} title={t("Pick on the map")}>📍</button>
       </div>
       {hits.length > 0 && (
         <ul className="suggestions" id={`${id}-list`} role="listbox">

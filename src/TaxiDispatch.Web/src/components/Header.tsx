@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import { auth } from "../api/client";
+import { LanguagePicker } from "./LanguagePicker";
 import { useLiveConnected } from "../api/live";
 import type { UnitsResponse } from "../api/types";
 import { time, UNIT_STATUSES } from "../format";
 
+import { t } from "../i18n";
 interface Props {
   units: UnitsResponse | undefined;
   onNewOrder?: () => void; // call center window only
@@ -17,13 +19,13 @@ export function Header({ units, onNewOrder, children }: Props) {
   for (const u of units?.units ?? []) counts[u.statusName] = (counts[u.statusName] ?? 0) + 1;
 
   let feed = "…";
-  if (units) feed = units.feedOk ? `Cars ${time(units.fetchedAt)}`
-    : units.fetchedAt ? `Car feed down since ${time(units.failingSince)}` : "Car feed not available";
+  if (units) feed = units.feedOk ? t("Cars {time}", { time: time(units.fetchedAt) })
+    : units.fetchedAt ? t("Car feed down since {time}", { time: time(units.failingSince) }) : t("Car feed not available");
 
   return (
     <header className="top">
       <h1>TaxiDispatch</h1>
-      {onNewOrder && <button className="primary" onClick={onNewOrder} title="F2">+ New order <kbd>F2</kbd></button>}
+      {onNewOrder && <button className="primary" onClick={onNewOrder} title="F2">{t("+ New order")}{" "}<kbd>F2</kbd></button>}
       {children}
       <div className="counts">
         {UNIT_STATUSES.filter(([s]) => s !== "unknown" || counts[s]).map(([s, label]) => (
@@ -31,11 +33,12 @@ export function Header({ units, onNewOrder, children }: Props) {
         ))}
       </div>
       <span className={`feed${units && !units.feedOk ? " down" : ""}`}>{feed}</span>
-      <span className={`live${live ? " on" : ""}`} title={live ? "Live updates connected" : "Live updates down: refreshing every 5 s"}>
-        <i className="dot" />{live ? "Live" : "Polling"}
+      <span className={`live${live ? " on" : ""}`} title={live ? t("Live updates connected") : t("Live updates down: refreshing every 5 s")}>
+        <i className="dot" />{live ? t("Live") : t("Polling")}
       </span>
+      <LanguagePicker />
       <span className="user">{user?.name}</span>
-      <button onClick={() => auth.set(null)}>Log out</button>
+      <button onClick={() => auth.set(null)}>{t("Log out")}</button>
     </header>
   );
 }

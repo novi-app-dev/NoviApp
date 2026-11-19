@@ -37,7 +37,7 @@ public class StatementsController(TaxiDbContext db, CompanyStatements statements
     {
         if (ParseMonth(month) is not (int y, int m)) return BadMonth();
         if (await statements.CompanyAsync(companyId, y, m, ct) is not { } s) return NotFound();
-        return File(CompanyStatements.Excel(s), XlsxType, $"statement-{FileName(s.Company.Name)}-{y}-{m:00}.xlsx");
+        return File(CompanyStatements.Excel(s, Languages.FromRequest(HttpContext)), XlsxType, $"statement-{FileName(s.Company.Name)}-{y}-{m:00}.xlsx");
     }
 
     /// <summary>All companies of the month in one Excel file: a summary sheet and one sheet per company.</summary>
@@ -47,7 +47,7 @@ public class StatementsController(TaxiDbContext db, CompanyStatements statements
         if (ParseMonth(month) is not (int y, int m)) return BadMonth();
         var summary = await statements.SummaryAsync(y, m, delayedOnly, ct);
         var list = await statements.CompaniesAsync(y, m, summary, ct);
-        return File(CompanyStatements.Excel(y, m, summary, list), XlsxType, $"statements-{y}-{m:00}.xlsx");
+        return File(CompanyStatements.Excel(y, m, summary, list, Languages.FromRequest(HttpContext)), XlsxType, $"statements-{y}-{m:00}.xlsx");
     }
 
     private static (int Year, int Month)? ParseMonth(string? month)

@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import type { Ride, RideStatus } from "../api/types";
 import { dayLabel, isPrebooked, isUpcomingPrebooking, minutesSince, PREBOOK_LEAD_MIN, rideWho, time } from "../format";
 
-const GROUPS: [RideStatus, string][] = [["Ordered", "Waiting for a car"], ["Assigned", "Car on the way"], ["PickedUp", "With passenger"]];
+import { t } from "../i18n";
+const GROUPS: [RideStatus, string][] = [["Ordered", t("Waiting for a car")], ["Assigned", t("Car on the way")], ["PickedUp", t("With passenger")]];
 const LATE_MIN = 5;
 
 interface Props {
@@ -19,12 +20,12 @@ interface Props {
  */
 export function RideBoard({ rides, loading, error, selectedId, onSelect }: Props) {
   const [now, setNow] = useState(Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(t); }, []);
+  useEffect(() => { const tItem = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(tItem); }, []);
   // one search text per list
   const [search, setSearch] = useState<Record<string, string>>({});
   const setFor = (key: string) => (text: string) => setSearch(s => ({ ...s, [key]: text }));
 
-  if (loading) return <p className="muted pad">Loading rides…</p>;
+  if (loading) return <p className="muted pad">{t("Loading rides…")}</p>;
   if (error && !rides) return <p className="error pad">{error.message}</p>;
 
   const all = rides ?? [];
@@ -42,15 +43,15 @@ export function RideBoard({ rides, loading, error, selectedId, onSelect }: Props
         return (
           <section key={status} className="group">
             <GroupHead title={title} dot={status} shown={list.length} total={listAll.length} text={text} onText={setFor(status)} />
-            {list.length === 0 && <p className="muted empty">{text ? "No match" : "None"}</p>}
+            {list.length === 0 && <p className="muted empty">{text ? t("No match") : t("None")}</p>}
             {list.map(r => <RideCard key={r.id} ride={r} now={now} selected={r.id === selectedId} onSelect={onSelect} />)}
           </section>
         );
       })}
       <section className="group prebooked-group">
-        <GroupHead title="Pre-booked" dot="prebook" shown={upcoming.length} total={upcomingAll.length} text={search.prebooked ?? ""}
-          onText={setFor("prebooked")} hint={`Shown here until ${PREBOOK_LEAD_MIN} minutes before pickup`} />
-        {upcoming.length === 0 && <p className="muted empty">{search.prebooked ? "No match" : "None"}</p>}
+        <GroupHead title={t("Pre-booked")} dot="prebook" shown={upcoming.length} total={upcomingAll.length} text={search.prebooked ?? ""}
+          onText={setFor("prebooked")} hint={t("Shown here until {n} minutes before pickup", { n: PREBOOK_LEAD_MIN })} />
+        {upcoming.length === 0 && <p className="muted empty">{search.prebooked ? t("No match") : t("None")}</p>}
         {upcoming.map((r, i) => {
           const day = dayLabel(r.pickupAt!, now);
           const newDay = i === 0 || dayLabel(upcoming[i - 1].pickupAt!, now) !== day;
@@ -68,7 +69,7 @@ export function RideBoard({ rides, loading, error, selectedId, onSelect }: Props
 
 /** List heading with its count and a search field; both stay on top while the list scrolls. */
 function GroupHead({ title, dot, shown, total, text, onText, hint }: {
-  title: string; dot: string; shown: number; total: number; text: string; onText: (t: string) => void; hint?: string;
+  title: string; dot: string; shown: number; total: number; text: string; onText: (tItem: string) => void; hint?: string;
 }) {
   return (
     <div className="group-head">
@@ -76,7 +77,7 @@ function GroupHead({ title, dot, shown, total, text, onText, hint }: {
         <span className={`pin-dot ${dot}`} />{title}
         <span className="count">{text ? `${shown} / ${total}` : total}</span>
       </h2>
-      <input type="search" className="group-search" placeholder="Search…" value={text} aria-label={`Search ${title}`}
+      <input type="search" className="group-search" placeholder={t("Search…")} value={text} aria-label={t("Search {list}", { list: title })}
         onChange={e => onText(e.target.value)} onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); onText(""); } }} />
     </div>
   );
@@ -107,9 +108,9 @@ function RideCard({ ride: r, now, selected, onSelect }: { ride: Ride; now: numbe
   let when: string;
   if (upcoming) when = time(dueAt);
   // pickup still ahead (within 30 min): its time and how soon; once due: minutes waiting
-  else if (r.status === "Ordered") when = inFuture ? `at ${time(dueAt)} (in ${Math.ceil((new Date(dueAt).getTime() - now) / 60000)} min)` : `${waiting} min`;
-  else if (r.status === "Assigned") when = prebooked ? `pickup ${time(dueAt)}` : `assigned ${time(r.assignedAt)}`;
-  else when = `since ${time(r.pickedUpAt)}`;
+  else if (r.status === "Ordered") when = inFuture ? t("at {time} (in {n} min)", { time: time(dueAt), n: Math.ceil((new Date(dueAt).getTime() - now) / 60000) }) : t("{n} min", { n: waiting });
+  else if (r.status === "Assigned") when = prebooked ? t("pickup {time}", { time: time(dueAt) }) : t("assigned {time}", { time: time(r.assignedAt) });
+  else when = t("since {time}", { time: time(r.pickedUpAt) });
 
   return (
     <button className={`card${selected ? " selected" : ""}`} onClick={() => onSelect(r.id)}>
@@ -121,10 +122,10 @@ function RideCard({ ride: r, now, selected, onSelect }: { ride: Ride; now: numbe
       <div className="addr">{r.pickupAddress}</div>
       {r.destinationAddress && <div className="addr dest">→ {r.destinationAddress}</div>}
       <div className="card-bottom">
-        {r.driver && <span className="car">{r.vehicle ?? "no car"} · {r.driver}</span>}
-        {upcoming && !r.driver && <span className="car">no car yet</span>}
-        {r.zone && <span className="chip zone" title={r.stand ? `Stand ${r.stand}` : undefined}>{r.zone}</span>}
-        {r.passengers > 1 && <span className="chip">{r.passengers} passengers</span>}
+        {r.driver && <span className="car">{r.vehicle ?? t("no car")} · {r.driver}</span>}
+        {upcoming && !r.driver && <span className="car">{t("no car yet")}</span>}
+        {r.zone && <span className="chip zone" title={r.stand ? t("Stand {stand}", { stand: r.stand }) : undefined}>{r.zone}</span>}
+        {r.passengers > 1 && <span className="chip">{t("{n} passengers", { n: r.passengers })}</span>}
         {r.specialRequests.map(c => <span key={c.id} className="chip">{c.name}</span>)}
       </div>
     </button>

@@ -17,6 +17,7 @@ import { CallerSummary, type CallerState } from "./CallerHistory";
 import type { Draft, LatLng } from "./DispatchMap";
 import { useToast } from "./Toast";
 
+import { t } from "../i18n";
 interface Props {
   ride?: Ride; // edit when set
   onDraft: (d: Draft | null) => void;
@@ -194,7 +195,7 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!asap && !pickupAt) { setError("Enter the pickup time or choose As soon as possible"); return; }
+    if (!asap && !pickupAt) { setError(t("Enter the pickup time or choose As soon as possible")); return; }
     setSaving(true);
     setError("");
     const body: RideRequest = {
@@ -217,7 +218,7 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
       if (ride) { await rideApi.update(ride.id, body); id = ride.id; }
       else id = (await rideApi.create(body)).id;
       refreshAll(qc);
-      toast(ride ? `Ride #${id} changed` : `Ride #${id} ordered`, "success");
+      toast(ride ? t("Ride #{id} changed", { id }) : t("Ride #{id} ordered", { id }), "success");
       onSaved(id);
     } catch (err) {
       setError((err as Error).message);
@@ -227,7 +228,7 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
   }
 
   const byType = useMemo(() => groupByType(categories.data ?? []), [categories.data]);
-  const defaultTariff = tariffs.data?.find(t => t.isDefault);
+  const defaultTariff = tariffs.data?.find(tItem => tItem.isDefault);
   const info = caller.state === "known" ? caller.info : null;
   const selectedCompany = partners.data?.find(c => c.id === companyId);
   const est = estimate.data;
@@ -241,27 +242,27 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
   return (
     <form className="panel order" onSubmit={submit} ref={formRef} onKeyDown={e => handleFormKeys(e, tabOrder)}>
       <div className="panel-head">
-        <h2>{ride ? `Edit ride #${ride.id}` : "New order"}</h2>
+        <h2>{ride ? t("Edit ride #{id}", { id: ride.id }) : t("New order")}</h2>
         {/* who is calling, in the title row so the form below never moves */}
         <CallerSummary phone={lookedUp} caller={caller} name={clientLabel || info?.company?.name || ""} exceptRideId={ride?.id}
           onOpenRide={onOpenRide} onClear={clearCaller} />
-        <button type="button" className="icon" onClick={onClose} aria-label="Close">×</button>
+        <button type="button" className="icon" onClick={onClose} aria-label={t("Close")}>×</button>
       </div>
 
       {/* phone, passenger name and passengers on one line; caller details below */}
       <div className="row">
         <div className="field phone" data-field="phone">
-          <label htmlFor="phone">Phone</label>
+          <label htmlFor="phone">{t("Phone")}</label>
           <input id="phone" value={phone} onChange={e => setPhone(e.target.value)} onBlur={lookup}
             placeholder="041 123 456" inputMode="tel" />
         </div>
         <div className="field grow" data-field="passengerName">
-          <label htmlFor="pname">Passenger name</label>
+          <label htmlFor="pname">{t("Passenger name")}</label>
           <input id="pname" value={passengerName} onChange={e => setPassengerName(e.target.value)} maxLength={200} />
         </div>
         <div className="field narrow" data-field="passengers">
-          <label htmlFor="pax">Passengers</label>
-          <input id="pax" title="Number of passengers" type="number" min={1} max={20} value={passengers} onChange={e => setPassengers(Number(e.target.value) || 1)} />
+          <label htmlFor="pax">{t("Passengers")}</label>
+          <input id="pax" title={t("Number of passengers")} type="number" min={1} max={20} value={passengers} onChange={e => setPassengers(Number(e.target.value) || 1)} />
         </div>
       </div>
 
@@ -270,9 +271,9 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
       <aside className="order-side">
       {pickup.lat != null && destination.lat != null && (
         <p className="estimate">
-          {estimate.isFetching && !est ? "Calculating…"
-            : est?.distanceKm != null ? <>{est.distanceKm} km · {est.durationMin} min · <b>{priceRange(est.priceMin, est.priceMax)}</b> <span className="muted">({est.tariff}{est.discountPercent ? `, −${est.discountPercent}%` : ""})</span></>
-            : "No route (routing unavailable)"}
+          {estimate.isFetching && !est ? t("Calculating…")
+            : est?.distanceKm != null ? <>{t("{km} km · {min} min", { km: est.distanceKm, min: est.durationMin })} · <b>{priceRange(est.priceMin, est.priceMax)}</b> <span className="muted">({est.tariff}{est.discountPercent ? `, −${est.discountPercent}%` : ""})</span></>
+            : t("No route (routing unavailable)")}
         </p>
       )}
 
@@ -280,50 +281,50 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
       <section className="order-cars">
         <OrderMap pickup={pickupPoint} destination={destination.lat != null ? [destination.lat, destination.lng!] : null}
           route={est?.shape ?? null} picking={picking} onPick={onMapPick} cars={showCars ? shownCars : []} likely={showCars ? shownCars.find(c => c.feedId === likely?.feedId) ?? null : null} />
-        {showCars && !pickupPoint && <p className="muted small">Enter the pickup to see the nearest free cars.</p>}
+        {showCars && !pickupPoint && <p className="muted small">{t("Enter the pickup to see the nearest free cars.")}</p>}
         {showCars && pickupPoint && suggestion.data && (
           <p className={`suggest-line small${likely ? "" : " warn"}`}>
-            {likely ? <>★ <b>{likely.title}</b> · {suggestionReason(suggestion.data)}{likely.etaMin != null ? ` · ${likely.etaMin} min` : ""}</>
+            {likely ? <>★ <b>{likely.title}</b> · {suggestionReason(suggestion.data)}{likely.etaMin != null ? ` · ${t("{n} min", { n: likely.etaMin })}` : ""}</>
               : suggestionReason(suggestion.data)}
           </p>
         )}
         {showCars && pickupPoint && cars.data && (shownCars.length === 0
-          ? <p className="warn small">No free car {wantedNames.length ? `with ${wantedNames.join(", ")} ` : ""}right now.</p>
+          ? <p className="warn small">{wantedNames.length ? t("No free car with {requests} right now.", { requests: wantedNames.join(", ") }) : t("No free car right now.")}</p>
           : <ol className="likely-list">
               {shownCars.map(c => (
                 <li key={c.feedId} className={c.feedId === likely?.feedId ? "likely" : ""}>
-                  <span className="eta">{c.etaMin != null ? `${c.etaMin} min` : "–"}</span>
-                  <span><b>{c.feedId === likely?.feedId ? "★ " : ""}{c.title}</b> · {c.vehicle.registration} · {c.driver?.name ?? <span className="warn">no driver</span>}</span>
-                  <span className="muted small">{c.distanceKm} km{c.byRoad ? "" : " air"}</span>
+                  <span className="eta">{c.etaMin != null ? t("{n} min", { n: c.etaMin }) : "–"}</span>
+                  <span><b>{c.feedId === likely?.feedId ? "★ " : ""}{c.title}</b> · {c.vehicle.registration} · {c.driver?.name ?? <span className="warn">{t("no driver")}</span>}</span>
+                  <span className="muted small">{c.byRoad ? t("{km} km", { km: c.distanceKm }) : t("{km} km air", { km: c.distanceKm })}</span>
                 </li>
               ))}
             </ol>)}
         {showCars && pickupPoint && wantedNames.length > 0 && shownCars.length > 0 &&
-          <p className="muted small">Only cars with: {wantedNames.join(", ")}</p>}
+          <p className="muted small">{t("Only cars with: {requests}", { requests: wantedNames.join(", ") })}</p>}
       </section>
 
       {/* less used fields under the map, so the whole form fits on screen without scrolling */}
       <section className="order-extra">
       <div className="field" data-field="pickupTime">
-        <label>Pickup time</label>
+        <label>{t("Pickup time")}</label>
         <div className="row">
-          <label className="check"><input type="checkbox" checked={asap} onChange={e => setAsap(e.target.checked)} /> As soon as possible</label>
-          {!asap && <input type="datetime-local" value={pickupAt} onChange={e => setPickupAt(e.target.value)} aria-label="Pickup time" />}
+          <label className="check"><input type="checkbox" checked={asap} onChange={e => setAsap(e.target.checked)} />{" "}{t("As soon as possible")}</label>
+          {!asap && <input type="datetime-local" value={pickupAt} onChange={e => setPickupAt(e.target.value)} aria-label={t("Pickup time")} />}
         </div>
       </div>
 
       <div className="row">
         <div className="field grow" data-field="tariff">
-          <label htmlFor="tariff">Tariff</label>
+          <label htmlFor="tariff">{t("Tariff")}</label>
           <select id="tariff" value={tariffId ?? ""} onChange={e => setTariffId(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">{companyId ? "Company default" : `Default${defaultTariff ? ` (${defaultTariff.name})` : ""}`}</option>
-            {tariffs.data?.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            <option value="">{companyId ? t("Company default") : defaultTariff ? t("Default ({tariff})", { tariff: defaultTariff.name }) : t("Default")}</option>
+            {tariffs.data?.map(tItem => <option key={tItem.id} value={tItem.id}>{tItem.name}</option>)}
           </select>
         </div>
         <div className="field grow" data-field="payment">
-          <label htmlFor="payment">Payment</label>
+          <label htmlFor="payment">{t("Payment")}</label>
           <select id="payment" value={paymentTypeId ?? ""} onChange={e => setPaymentTypeId(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">{companyId ? "Company default" : "Not set"}</option>
+            <option value="">{companyId ? t("Company default") : t("Not set")}</option>
             {paymentTypes.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
@@ -331,10 +332,10 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
 
       {byType.length > 0 && (
         <fieldset className="requests" data-field="requests">
-          <legend>Special requests</legend>
+          <legend>{t("Special requests")}</legend>
           {byType.map(([type, list]) => (
             <div key={type} className="request-group">
-              <span className="muted small">{type}</span>
+              <span className="muted small">{t(type)}</span>
               {list.map(c => (
                 <label key={c.id} className="check" title={c.description ?? undefined}>
                   <input type="checkbox" checked={categoryIds.includes(c.id)}
@@ -351,7 +352,7 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
 
       <div className="order-fields">
       <div className="tab-stop" data-field="pickup">
-      <AddressInput label="Pickup" value={pickup} onChange={setPickup} required
+      <AddressInput label={t("Pickup")} value={pickup} onChange={setPickup} required
         onPickOnMap={pickFor(setPickup)} picking={picking} />
       </div>
       <AreaFields located={pickupPoint != null} zone={zone} stand={stand}
@@ -361,12 +362,12 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
           setStand({ id: located.data?.standId ?? null, manual: false });
         }} />
       <div className="tab-stop" data-field="destination">
-      <AddressInput label="Destination" value={destination} onChange={setDestination}
+      <AddressInput label={t("Destination")} value={destination} onChange={setDestination}
         onPickOnMap={pickFor(setDestination)} picking={picking} />
       </div>
 
       <div className="field" data-field="note">
-        <label htmlFor="note">Note for the driver</label>
+        <label htmlFor="note">{t("Note for the driver")}</label>
         <textarea id="note" rows={2} value={note} onChange={e => setNote(e.target.value)} />
       </div>
 
@@ -376,8 +377,8 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
       </div>
       {selectedCompany && (selectedCompany.notes || selectedCompany.signatureRequired || selectedCompany.delayedPayment || selectedCompany.discountPercent) && (
         <div className="company-info">
-          {selectedCompany.signatureRequired && <span className="chip">Signature</span>}
-          {selectedCompany.delayedPayment && <span className="chip">Invoice</span>}
+          {selectedCompany.signatureRequired && <span className="chip">{t("Signature")}</span>}
+          {selectedCompany.delayedPayment && <span className="chip">{t("Invoice")}</span>}
           {selectedCompany.discountPercent ? <span className="chip">−{selectedCompany.discountPercent}%</span> : null}
           {selectedCompany.notes && <p className="small">{selectedCompany.notes}</p>}
         </div>
@@ -385,8 +386,8 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
 
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
-        <button className="primary" disabled={saving} data-field="submit">{saving ? "Saving…" : ride ? "Save changes" : "Order ride"}</button>
-        <button type="button" onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={saving} data-field="submit">{saving ? t("Saving…") : ride ? t("Save changes") : t("Order ride")}</button>
+        <button type="button" onClick={onClose}>{t("Cancel")}</button>
       </div>
       </div>
       </div>

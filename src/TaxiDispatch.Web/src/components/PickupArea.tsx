@@ -1,5 +1,6 @@
 import { useStandQueues, useZoneList } from "../api/hooks";
 
+import { t } from "../i18n";
 /** One drop-down's value: filled in from the pickup point until the dispatcher picks by hand. */
 export interface AreaChoice { id: number | null; manual: boolean }
 
@@ -28,31 +29,31 @@ export function AreaFields({ located, zone, stand, onZone, onStand, onReset }: P
     <div className="area-fields">
       <div className="row">
         <div className="field grow" data-field="stand">
-          <label htmlFor="stand">Stand</label>
+          <label htmlFor="stand">{t("Stand")}</label>
           <select id="stand" value={stand.id ?? ""} onChange={e => onStand(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">— no stand —</option>
+            <option value="">{t("— no stand —")}</option>
             {queues.data?.map(s => (
-              <option key={s.standId} value={s.standId}>{s.title} ({s.cars.length} waiting)</option>
+              <option key={s.standId} value={s.standId}>{s.title} ({t("{n} waiting", { n: s.cars.length })})</option>
             ))}
           </select>
         </div>
         <div className="field grow" data-field="zone">
-          <label htmlFor="zone">Zone</label>
+          <label htmlFor="zone">{t("Zone")}</label>
           <select id="zone" value={zone.id ?? ""} onChange={e => onZone(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">— no zone —</option>
+            <option value="">{t("— no zone —")}</option>
             {zones.data?.map(z => <option key={z.id} value={z.id}>{z.title}</option>)}
           </select>
         </div>
       </div>
       <span className="small pickup-area" aria-live="polite">
         {manual
-          ? <><span className="muted">{zone.manual && stand.manual ? "zone and stand" : zone.manual ? "zone" : "stand"} chosen by hand</span>{" "}
-            <button type="button" className="link" onClick={onReset}>use the address</button></>
-          : <span className="muted">{located ? "from the pickup address" : "enter the pickup to find its zone and stand"}</span>}
+          ? <><span className="muted">{zone.manual && stand.manual ? t("zone and stand chosen by hand") : zone.manual ? t("zone chosen by hand") : t("stand chosen by hand")}</span>{" "}
+            <button type="button" className="link" onClick={onReset}>{t("use the address")}</button></>
+          : <span className="muted">{located ? t("from the pickup address") : t("enter the pickup to find its zone and stand")}</span>}
         {queue && (queue.cars.length === 0
-          ? <span className="muted"> · no car waiting at the stand</span>
-          : <> · {queue.cars.length} waiting, first <b>{first!.title}</b>
-            {first!.driver && <span className="muted"> ({first!.driver.name}, {first!.waitingMin} min)</span>}</>)}
+          ? <span className="muted">{" "}{t("· no car waiting at the stand")}</span>
+          : <> · {t("{n} waiting, first", { n: queue.cars.length })} <b>{first!.title}</b>
+            {first!.driver && <span className="muted"> ({first!.driver.name}, {t("{n} min", { n: first!.waitingMin })})</span>}</>)}
       </span>
     </div>
   );

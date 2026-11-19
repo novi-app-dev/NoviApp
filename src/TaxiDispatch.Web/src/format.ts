@@ -1,12 +1,13 @@
 import type { CarSuggestion, Ride, RideStatus, UnitStatusName } from "./api/types";
 
+import { currentLang, locale, t } from "./i18n";
 export const time = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleTimeString("sl-SI", { hour: "2-digit", minute: "2-digit" }) : "–";
+  iso ? new Date(iso).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) : "–";
 
 export const dateTime = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString("sl-SI", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
+  iso ? new Date(iso).toLocaleString(locale(), { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
 
-export const money = (v: number | null | undefined) => (v == null ? "–" : v.toLocaleString("sl-SI", { style: "currency", currency: "EUR" }));
+export const money = (v: number | null | undefined) => (v == null ? "–" : v.toLocaleString(locale(), { style: "currency", currency: "EUR" }));
 
 export const priceRange = (min: number | null, max: number | null) =>
   min == null ? null : min === max ? money(min) : `${money(min)} – ${money(max)}`;
@@ -15,17 +16,17 @@ export const priceRange = (min: number | null, max: number | null) =>
 export const minutesSince = (iso: string, now: number) => Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
 
 export const RIDE_STATUS_LABEL: Record<RideStatus, string> = {
-  Ordered: "Ordered", Assigned: "Assigned", PickedUp: "Picked up", Completed: "Completed", Cancelled: "Cancelled", NoShow: "No-show",
+  Ordered: t("Ordered"), Assigned: t("Assigned"), PickedUp: t("Picked up"), Completed: t("Completed"), Cancelled: t("Cancelled"), NoShow: t("No-show"),
 };
 
 export const UNIT_STATUSES: [UnitStatusName, string][] = [
-  ["free", "Free"], ["assigning", "Assigning"], ["to_customer", "To customer"],
-  ["with_customer", "With customer"], ["offline", "Offline"], ["unknown", "Unknown"],
+  ["free", t("Free")], ["assigning", t("Assigning")], ["to_customer", t("To customer")],
+  ["with_customer", t("With customer")], ["offline", t("Offline")], ["unknown", t("Unknown")],
 ];
 
 /** Who the ride is for, as one line. */
 export const rideWho = (r: Ride) =>
-  [r.passengerName ?? r.client, r.company].filter(Boolean).join(" · ") || r.passengerPhone || "Unknown passenger";
+  [r.passengerName ?? r.client, r.company].filter(Boolean).join(" · ") || r.passengerPhone || t("Unknown passenger");
 
 /** Pre-booked = pickup more than 15 minutes after the order. */
 export const isPrebooked = (r: Ride) =>
@@ -36,7 +37,7 @@ export const PREBOOK_LEAD_MIN = 30;
 
 /** Ordered / assigned ride whose pickup is more than PREBOOK_LEAD_MIN minutes away. */
 export const isUpcomingPrebooking = (r: Ride, now: number) =>
-  (r.status === "Ordered" || r.status === "Assigned") && r.pickupAt != null
+  (r.status === t("Ordered") || r.status === "Assigned") && r.pickupAt != null
   && new Date(r.pickupAt).getTime() - now > PREBOOK_LEAD_MIN * 60000;
 
 /** "Today", "Tomorrow" or e.g. "Wed 18. 11." for the pre-booked list. */
@@ -44,9 +45,9 @@ export function dayLabel(iso: string, now: number) {
   const d = new Date(iso), today = new Date(now);
   const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
     - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86400000);
-  if (days === 0) return "Today";
-  if (days === 1) return "Tomorrow";
-  return d.toLocaleDateString("en-GB", { weekday: "short" }) + " " + d.toLocaleDateString("sl-SI", { day: "numeric", month: "numeric" });
+  if (days === 0) return t("Today");
+  if (days === 1) return t("Tomorrow");
+  return d.toLocaleDateString("en-GB", { weekday: "short" }) + " " + d.toLocaleDateString(locale(), { day: "numeric", month: "numeric" });
 }
 
 /** datetime-local input value (local time) ⇄ ISO string. */
@@ -60,22 +61,23 @@ export const fromLocalInput = (value: string) => (value ? new Date(value).toISOS
 
 /** Driver / vehicle document types as the API names them. */
 export const DOCUMENT_LABEL: Record<string, string> = {
-  DrivingLicence: "driving licence", TaxiPermit: "taxi permit",
-  Registration: "registration", Insurance: "insurance", TechnicalInspection: "technical inspection", TaxiLicence: "taxi licence",
+  DrivingLicence: t("driving licence"), TaxiPermit: t("taxi permit"),
+  Registration: t("registration"), Insurance: t("insurance"), TechnicalInspection: t("technical inspection"), TaxiLicence: t("taxi licence"),
 };
 export const docLabel = (type: string) => DOCUMENT_LABEL[type] ?? type;
 
-const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
+const ordinalEn = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
+const ordinal = (n: number) => (currentLang() === "en" ? ordinalEn(n) : `${n}.`);
 
 /** Why this car is suggested, for the dispatcher: "1st in line at S - BTC", "in zone BEŽIGRAD", "nearest free car"… */
 export function suggestionReason(s: CarSuggestion): string {
-  const pos = s.queuePosition != null ? `${ordinal(s.queuePosition)} in line` : "in line";
+  const n = s.queuePosition;
   switch (s.source) {
-    case "Stand": return `${pos} at ${s.area}`;
-    case "BackupStand": return `${pos} at backup stand ${s.area}`;
-    case "Zone": return `in zone ${s.area}`;
-    case "BackupZone": return `in backup zone ${s.area}`;
-    case "Nearest": return "nearest free car";
-    default: return "no free car with a driver";
+    case "Stand": return n != null ? t("{pos} in line at {area}", { pos: ordinal(n), area: s.area, n }) : t("in line at {area}", { area: s.area });
+    case "BackupStand": return n != null ? t("{pos} in line at backup stand {area}", { pos: ordinal(n), area: s.area, n }) : t("in line at backup stand {area}", { area: s.area });
+    case "Zone": return t("in zone {area}", { area: s.area });
+    case "BackupZone": return t("in backup zone {area}", { area: s.area });
+    case "Nearest": return t("nearest free car");
+    default: return t("no free car with a driver");
   }
 }

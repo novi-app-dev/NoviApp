@@ -24,7 +24,8 @@ public class TokenService(IOptions<JwtOptions> options)
             {
                 [Claims.UserId] = user.Id.ToString(),
                 [Claims.Username] = user.Username,
-                [Claims.Role] = roleName
+                [Claims.Role] = roleName,
+                [Claims.Language] = user.Language
             }
         });
         return (token, expiresAt);

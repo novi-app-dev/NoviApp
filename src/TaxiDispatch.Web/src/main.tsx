@@ -3,9 +3,8 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "leaflet/dist/leaflet.css";
 import "./styles.css";
-import { App } from "./App";
-import { ToastProvider } from "./components/Toast";
 import { ApiError } from "./api/client";
+import { currentLang, followOtherWindow, loadLanguage } from "./i18n";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -16,6 +15,12 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+// the user's language first: modules build some labels when they load
+await loadLanguage();
+document.documentElement.lang = currentLang();
+followOtherWindow();
+const [{ App }, { ToastProvider }] = await Promise.all([import("./App"), import("./components/Toast")]);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

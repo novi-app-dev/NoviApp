@@ -3,6 +3,7 @@ import L from "leaflet";
 import { MapContainer, Marker, Polygon, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { useMapConfig } from "../api/hooks";
 
+import { t } from "../i18n";
 export type Pt = [number, number];
 
 /** One polygon the editor can change (a zone has one, a stand two). */
@@ -66,7 +67,7 @@ export function PolygonEditor({ layers, active, onActive, onChange, context = []
     <div className="poly-editor">
       <div className="poly-tools">
         {layers.length > 1 && (
-          <div className="seg" role="tablist" aria-label="Polygon">
+          <div className="seg" role="tablist" aria-label={t("Polygon")}>
             {layers.map(l => (
               <button key={l.key} type="button" role="tab" aria-selected={l.key === layer.key}
                 className={l.key === layer.key ? "on" : ""} onClick={() => onActive(l.key)}>
@@ -77,9 +78,9 @@ export function PolygonEditor({ layers, active, onActive, onChange, context = []
         )}
         {!readOnly && <>
           {drawing
-            ? <button type="button" className="primary" disabled={pts.length < 3} onClick={() => setDrawing(false)}>Finish</button>
-            : <button type="button" onClick={() => { change([]); setDrawing(true); }}>Redraw</button>}
-          <button type="button" disabled={undo.current.length === 0} onClick={stepBack}>Undo</button>
+            ? <button type="button" className="primary" disabled={pts.length < 3} onClick={() => setDrawing(false)}>{t("Finish")}</button>
+            : <button type="button" onClick={() => { change([]); setDrawing(true); }}>{t("Redraw")}</button>}
+          <button type="button" disabled={undo.current.length === 0} onClick={stepBack}>{t("Undo")}</button>
           {tools}
         </>}
       </div>
@@ -116,7 +117,7 @@ export function PolygonEditor({ layers, active, onActive, onChange, context = []
                 contextmenu: () => { if (pts.length > 3) change(pts.filter((_, j) => j !== i)); },
                 dblclick: () => { if (!drawing && pts.length > 3) change(pts.filter((_, j) => j !== i)); },
               }}>
-              {drawing && i === 0 && pts.length >= 3 && <Tooltip direction="top" offset={[0, -8]}>Click to close</Tooltip>}
+              {drawing && i === 0 && pts.length >= 3 && <Tooltip direction="top" offset={[0, -8]}>{t("Click to close")}</Tooltip>}
             </Marker>
           ))}
 
@@ -136,9 +137,9 @@ export function PolygonEditor({ layers, active, onActive, onChange, context = []
       </div>
         {!readOnly && <p className="muted small poly-hint">
           {drawing
-            ? pts.length < 3 ? `Click the map to add corners of “${layer.label}” (${pts.length} so far).`
-              : "Keep clicking to add corners; click the first corner or Finish to close."
-            : "Drag a corner to move it · click a mid-point to add one · right-click a corner to remove it."}
+            ? pts.length < 3 ? t("Click the map to add corners of “{area}” ({n} so far).", { area: layer.label, n: pts.length })
+              : t("Keep clicking to add corners; click the first corner or Finish to close.")
+            : t("Drag a corner to move it · click a mid-point to add one · right-click a corner to remove it.")}
         </p>}
     </div>
   );
@@ -160,12 +161,12 @@ function FitOnce({ layers, context }: { layers: EditLayer[]; context: ContextAre
     const pts = own.length ? own : other;
     if (!pts.length) return;
     // a little later: the container may not have its final size yet on the first render
-    const t = setTimeout(() => {
+    const tItem = setTimeout(() => {
       done.current = true;
       map.invalidateSize();
       map.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 17 });
     }, 50);
-    return () => clearTimeout(t);
+    return () => clearTimeout(tItem);
   }, [own.length, other.length]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
@@ -194,8 +195,8 @@ function FitAll({ points }: { points: Pt[] }) {
   const map = useMap();
   useEffect(() => {
     if (!points.length) return;
-    const t = setTimeout(() => { map.invalidateSize(); map.fitBounds(L.latLngBounds(points), { padding: [20, 20], maxZoom: 15 }); }, 50);
-    return () => clearTimeout(t);
+    const tItem = setTimeout(() => { map.invalidateSize(); map.fitBounds(L.latLngBounds(points), { padding: [20, 20], maxZoom: 15 }); }, 50);
+    return () => clearTimeout(tItem);
   }, [points, map]);
   return null;
 }

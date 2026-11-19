@@ -1,4 +1,5 @@
 using ClosedXML.Excel;
+using TaxiDispatch.Api.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Data;
 using TaxiDispatch.Api.Entities;
@@ -103,55 +104,59 @@ public class CompanyStatements(TaxiDbContext db, HistoryDbContext history, IConf
 
     // ---- Excel ----
 
-    public static byte[] Excel(Statement s)
+    public static byte[] Excel(Statement s, string lang = Languages.Default)
     {
         using var wb = new XLWorkbook();
-        AddSheet(wb, s, SheetName(s.Company.Name, []));
+        AddSheet(wb, s, SheetName(s.Company.Name, []), lang);
         return Save(wb);
     }
 
     /// <summary>Summary sheet plus one sheet per company.</summary>
-    public static byte[] Excel(int year, int month, List<StatementSummary> summary, List<Statement> statements)
+    public static byte[] Excel(int year, int month, List<StatementSummary> summary, List<Statement> statements,
+        string lang = Languages.Default)
     {
         using var wb = new XLWorkbook();
-        var ws = wb.AddWorksheet("Summary");
-        ws.Cell(1, 1).Value = $"Company ride statements {month:00}/{year}";
+        string T(string text) => Messages.T(text, lang);
+        var summaryName = T("Summary");
+        var ws = wb.AddWorksheet(summaryName);
+        ws.Cell(1, 1).Value = Messages.T("Company ride statements {0}", lang, $"{month:00}/{year}");
         ws.Cell(1, 1).Style.Font.Bold = true;
         ws.Cell(1, 1).Style.Font.FontSize = 14;
-        string[] head = ["Company", "Pays monthly", "Rides", "Without price", "Total €"];
+        string[] head = [T("Company"), T("Pays monthly"), T("Rides"), T("Without price"), T("Total €")];
         for (var i = 0; i < head.Length; i++) ws.Cell(3, i + 1).Value = head[i];
         var row = 4;
         foreach (var x in summary)
         {
             ws.Cell(row, 1).Value = x.CompanyName;
-            ws.Cell(row, 2).Value = x.DelayedPayment ? "Yes" : "";
+            ws.Cell(row, 2).Value = x.DelayedPayment ? T("Yes") : "";
             ws.Cell(row, 3).Value = x.Rides;
             ws.Cell(row, 4).Value = x.WithoutPrice;
             ws.Cell(row, 5).Value = x.Total;
             row++;
         }
-        ws.Cell(row, 1).Value = "Total";
+        ws.Cell(row, 1).Value = T("Total");
         ws.Cell(row, 3).FormulaA1 = $"SUM(C4:C{row - 1})";
         ws.Cell(row, 5).FormulaA1 = $"SUM(E4:E{row - 1})";
         ws.Row(row).Style.Font.Bold = true;
         StyleTable(ws, 3, row, head.Length, moneyColumn: 5);
 
-        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Summary" };
-        foreach (var s in statements) AddSheet(wb, s, SheetName(s.Company.Name, used));
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { summaryName };
+        foreach (var s in statements) AddSheet(wb, s, SheetName(s.Company.Name, used), lang);
         return Save(wb);
     }
 
-    private static void AddSheet(XLWorkbook wb, Statement s, string name)
+    private static void AddSheet(XLWorkbook wb, Statement s, string name, string lang)
     {
+        string T(string text) => Messages.T(text, lang);
         var ws = wb.AddWorksheet(name);
         ws.Cell(1, 1).Value = s.Company.Name;
         ws.Cell(1, 1).Style.Font.Bold = true;
         ws.Cell(1, 1).Style.Font.FontSize = 14;
-        ws.Cell(2, 1).Value = $"Rides {s.Month:00}/{s.Year}";
+        ws.Cell(2, 1).Value = Messages.T("Rides {0}", lang, $"{s.Month:00}/{s.Year}");
         if (s.Company.Address is { } address) ws.Cell(3, 1).Value = address;
 
-        string[] head = ["Date", "Time", "Ride", "Client / passenger", "From", "To", "Driver", "Vehicle", "Payment", "Km",
-            "Waiting min", "Discount %", "Signature", "Price €", "Note"];
+        string[] head = [T("Date"), T("Time"), T("Ride"), T("Client / passenger"), T("From"), T("To"), T("Driver"), T("Vehicle"),
+            T("Payment"), T("Km"), T("Waiting min"), T("Discount %"), T("Signature"), T("Price €"), T("Note")];
         const int top = 5;
         for (var i = 0; i < head.Length; i++) ws.Cell(top, i + 1).Value = head[i];
         var row = top + 1;
@@ -170,12 +175,12 @@ public class CompanyStatements(TaxiDbContext db, HistoryDbContext history, IConf
             if (l.DistanceKm is { } km) ws.Cell(row, 10).Value = km;
             if (l.WaitMinutes is { } wait) ws.Cell(row, 11).Value = wait;
             if (l.DiscountPercent is { } disc and > 0) ws.Cell(row, 12).Value = disc;
-            ws.Cell(row, 13).Value = l.SignatureRequired ? "Yes" : "";
+            ws.Cell(row, 13).Value = l.SignatureRequired ? T("Yes") : "";
             if (l.Price is { } price) ws.Cell(row, 14).Value = price;
             ws.Cell(row, 15).Value = l.Note ?? "";
             row++;
         }
-        ws.Cell(row, 1).Value = "Total";
+        ws.Cell(row, 1).Value = T("Total");
         ws.Cell(row, 3).Value = s.Lines.Count;
         ws.Cell(row, 14).FormulaA1 = s.Lines.Count == 0 ? "0" : $"SUM(N{top + 1}:N{row - 1})";
         ws.Row(row).Style.Font.Bold = true;

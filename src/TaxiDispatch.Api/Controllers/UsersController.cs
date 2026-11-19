@@ -49,6 +49,7 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
             FullName = req.FullName,
             RoleId = req.RoleId,
             Extension = CleanExtension(req.Extension),
+            Language = Languages.IsSupported(req.Language) ? req.Language! : Languages.Default,
             CreatedById = actingUserId,
             CreatedAt = DateTime.UtcNow
         };
@@ -71,6 +72,11 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
         user.RoleId = req.RoleId;
         // extension left out = unchanged (older clients / scripts); "" clears it
         if (req.Extension is not null) user.Extension = CleanExtension(req.Extension);
+        if (req.Language is not null)
+        {
+            if (!Languages.IsSupported(req.Language)) return ValidationProblem("Language must be en, sl, de or sr");
+            user.Language = req.Language;
+        }
         if (!string.IsNullOrEmpty(req.NewPassword))
             user.PasswordHash = hasher.HashPassword(user, req.NewPassword);
         await Db.SaveChangesAsync();
@@ -112,11 +118,12 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
 }
 
 public record UserDto(int Id, string Username, string FullName, int RoleId, string Role,
-    int? CreatedById, DateTime CreatedAt, int? DisabledById, DateTime? DisabledAt, bool IsActive, string? Extension)
+    int? CreatedById, DateTime CreatedAt, int? DisabledById, DateTime? DisabledAt, bool IsActive, string? Extension,
+    string Language)
 {
     public static readonly System.Linq.Expressions.Expression<Func<User, UserDto>> Projection =
         u => new UserDto(u.Id, u.Username, u.FullName, u.RoleId, u.Role.Name,
-            u.CreatedById, u.CreatedAt, u.DisabledById, u.DisabledAt, u.DisabledAt == null, u.Extension);
+            u.CreatedById, u.CreatedAt, u.DisabledById, u.DisabledAt, u.DisabledAt == null, u.Extension, u.Language);
 }
 
 public record CreateUserRequest(
@@ -124,11 +131,13 @@ public record CreateUserRequest(
     [Required, MaxLength(200)] string FullName,
     [Required, MinLength(8)] string Password,
     [Range(1, int.MaxValue)] int RoleId,
-    [MaxLength(20)] string? Extension = null);
+    [MaxLength(20)] string? Extension = null,
+    [MaxLength(5)] string? Language = null);
 
 public record UpdateUserRequest(
     [Required, MaxLength(50)] string Username,
     [Required, MaxLength(200)] string FullName,
     [Range(1, int.MaxValue)] int RoleId,
     [MinLength(8)] string? NewPassword,
-    [MaxLength(20)] string? Extension = null);
+    [MaxLength(20)] string? Extension = null,
+    [MaxLength(5)] string? Language = null);

@@ -4,6 +4,7 @@ import { useList, useWrite } from "./useCrud";
 import { confirmDelete, DateField, SelectField, TextField } from "./fields";
 import { useWarnDays } from "../api/hooks";
 
+import { t, locale } from "../i18n";
 /** Default warning period; the real one is the DocumentWarnDays setting (Admin → Settings). */
 export const DEFAULT_WARN_DAYS = 30;
 
@@ -26,29 +27,29 @@ export function DocumentsTable({ baseUrl, types, licenceCategories, canWrite }: 
   const warnDays = useWarnDays();
   const write = useWrite();
   const [editing, setEditing] = useState<AdminDocument | "new" | null>(null);
-  const label = (t: string) => types.find(x => x[0] === t)?.[1] ?? t;
+  const label = (tItem: string) => types.find(x => x[0] === tItem)?.[1] ?? tItem;
   const docs = [...(list.data?.items ?? [])].sort((a, b) => b.validUntil.localeCompare(a.validUntil));
 
   return (
     <section className="sub">
       <div className="sub-head">
-        <h3>Documents</h3>
-        {canWrite && !editing && <button onClick={() => setEditing("new")}>+ Add document</button>}
+        <h3>{t("Documents")}</h3>
+        {canWrite && !editing && <button onClick={() => setEditing("new")}>{t("+ Add document")}</button>}
       </div>
       {editing && (
         <DocForm key={editing === "new" ? "new" : editing.id} doc={editing === "new" ? null : editing} types={types}
           licenceCategories={licenceCategories} busy={write.busy}
           onCancel={() => setEditing(null)}
           onSave={async body => {
-            if (editing === "new") await write.run(baseUrl, "POST", body, "Document added");
-            else await write.run(`${baseUrl}/${editing.id}`, "PUT", body, "Document saved");
+            if (editing === "new") await write.run(baseUrl, "POST", body, t("Document added"));
+            else await write.run(`${baseUrl}/${editing.id}`, "PUT", body, t("Document saved"));
             setEditing(null);
           }} />
       )}
-      {list.data && docs.length === 0 && <p className="muted small">No documents.</p>}
+      {list.data && docs.length === 0 && <p className="muted small">{t("No documents.")}</p>}
       {docs.length > 0 && (
         <table className="grid">
-          <thead><tr><th>Type</th><th>Number</th>{licenceCategories && <th>Cat.</th>}<th>Valid until</th><th /></tr></thead>
+          <thead><tr><th>{t("Type")}</th><th>{t("Number")}</th>{licenceCategories && <th>{t("Cat.")}</th>}<th>{t("Valid until")}</th><th /></tr></thead>
           <tbody>
             {docs.map(d => {
               const state = documentState(d.validUntil, warnDays);
@@ -57,12 +58,12 @@ export function DocumentsTable({ baseUrl, types, licenceCategories, canWrite }: 
                   <td>{label(d.documentType)}</td>
                   <td>{d.documentNumber}{d.issuedBy ? <span className="muted small"> · {d.issuedBy}</span> : null}</td>
                   {licenceCategories && <td>{d.licenceCategories}</td>}
-                  <td>{new Date(d.validUntil).toLocaleDateString("sl-SI")}{state === "expired" ? " (expired)" : state === "soon" ? " (soon)" : ""}</td>
+                  <td>{new Date(d.validUntil).toLocaleDateString(locale())}{state === "expired" ? ` (${t("expired")})` : state === "soon" ? ` (${t("soon")})` : ""}</td>
                   <td className="row-actions">
                     {canWrite && <>
-                      <button className="link" onClick={() => setEditing(d)}>Edit</button>
-                      <button className="link danger" onClick={() => confirmDelete(`document ${d.documentNumber}`) &&
-                        write.run(`${baseUrl}/${d.id}`, "DELETE", undefined, "Document deleted")}>Delete</button>
+                      <button className="link" onClick={() => setEditing(d)}>{t("Edit")}</button>
+                      <button className="link danger" onClick={() => confirmDelete(t("document {number}", { number: d.documentNumber })) &&
+                        write.run(`${baseUrl}/${d.id}`, "DELETE", undefined, t("Document deleted"))}>{t("Delete")}</button>
                     </>}
                   </td>
                 </tr>
@@ -97,15 +98,15 @@ function DocForm({ doc, types, licenceCategories, busy, onSave, onCancel }: {
 
   return (
     <form className="dialog form-grid" onSubmit={submit}>
-      <SelectField label="Type" value={type} onChange={setType} options={types} required />
-      <TextField label="Number" value={number} onChange={setNumber} required maxLength={50} />
-      {licenceCategories && type === "DrivingLicence" && <TextField label="Licence categories" value={cats} onChange={setCats} maxLength={50} placeholder="B, C" />}
-      <TextField label="Issued by" value={issuedBy} onChange={setIssuedBy} maxLength={100} />
-      <DateField label="Issued on" value={issuedOn} onChange={setIssuedOn} />
-      <DateField label="Valid until" value={validUntil} onChange={setValidUntil} required />
+      <SelectField label={t("Type")} value={type} onChange={setType} options={types} required />
+      <TextField label={t("Number")} value={number} onChange={setNumber} required maxLength={50} />
+      {licenceCategories && type === "DrivingLicence" && <TextField label={t("Licence categories")} value={cats} onChange={setCats} maxLength={50} placeholder="B, C" />}
+      <TextField label={t("Issued by")} value={issuedBy} onChange={setIssuedBy} maxLength={100} />
+      <DateField label={t("Issued on")} value={issuedOn} onChange={setIssuedOn} />
+      <DateField label={t("Valid until")} value={validUntil} onChange={setValidUntil} required />
       <div className="actions wide">
-        <button className="primary" disabled={busy}>{doc ? "Save" : "Add"}</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <button className="primary" disabled={busy}>{doc ? t("Save") : t("Add")}</button>
+        <button type="button" onClick={onCancel}>{t("Cancel")}</button>
       </div>
     </form>
   );
