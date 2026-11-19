@@ -5,7 +5,7 @@ import { api, ApiError, q } from "./client";
 import type {
   AssignResult, Category, Driver, Estimate, ExpiringDocuments, GeoRoute, NearestUnit, Paged, PartnerCompany, PaymentType, Ride,
   RideRequest, Tariff,
-  UnitsResponse, AreaHit, StandQueue, StandArea,
+  UnitsResponse, AreaHit, StandQueue, StandArea, CarSuggestion,
 } from "./types";
 import { useToast } from "../components/Toast";
 import { useLiveConnected } from "./live";
@@ -92,6 +92,35 @@ export const useMapConfig = () =>
  * Order form: free cars nearest to the pickup that meet all the ticked special requests, fastest first.
  * Refreshed every 10 s while the form is open (cars move).
  */
+/**
+ * Order form: the car to send for this pickup (stand queue → backup stand → zone → backup zones → nearest).
+ * standId / zoneId as in the form's drop-downs: null = let the API find them, 0 = none. Refreshed every 10 s.
+ */
+export const useSuggestionForPoint = (point: [number, number] | null, standId: number | null, zoneId: number | null,
+  categoryIds: number[]) =>
+  useQuery({
+    queryKey: ["nearest", "suggest", point, standId, zoneId, [...categoryIds].sort()],
+    queryFn: () => {
+      const params = new URLSearchParams({ lat: String(point![0]), lng: String(point![1]) });
+      if (standId != null) params.set("standId", String(standId));
+      if (zoneId != null) params.set("zoneId", String(zoneId));
+      categoryIds.forEach(id => params.append("categoryIds", String(id)));
+      return api<CarSuggestion>(`/api/units/suggest?${params}`);
+    },
+    enabled: !!point,
+    refetchInterval: 10000,
+    placeholderData: prev => prev,
+  });
+
+/** Ride details: the car to send for a waiting ride (its saved stand, zone and requests). */
+export const useRideSuggestion = (ride: Ride | undefined) =>
+  useQuery({
+    queryKey: ["nearest", "suggestion", ride?.id],
+    queryFn: () => api<CarSuggestion>(`/api/rides/${ride!.id}/suggestion`),
+    enabled: !!ride && ride.status === "Ordered" && ride.pickupLat != null && !isUpcomingPrebooking(ride, Date.now()),
+    refetchInterval: 10000,
+  });
+
 export const useNearestToPoint = (point: [number, number] | null, categoryIds: number[], limit = 3) =>
   useQuery({
     queryKey: ["nearest-point", point, [...categoryIds].sort(), limit],

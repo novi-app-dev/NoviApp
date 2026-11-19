@@ -4,8 +4,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { refreshAll, rideApi, useDriverSearch, useRideAction } from "../api/hooks";
 import type { NearestUnit, Ride } from "../api/types";
+import { useRideSuggestion } from "../api/hooks";
 import { useDebounced } from "./AddressInput";
-import { dateTime, docLabel, isUpcomingPrebooking, money, PREBOOK_LEAD_MIN, priceRange, RIDE_STATUS_LABEL, time } from "../format";
+import { dateTime, docLabel, isUpcomingPrebooking, money, PREBOOK_LEAD_MIN, priceRange, RIDE_STATUS_LABEL, time, suggestionReason } from "../format";
 import { useToast } from "./Toast";
 
 interface Props {
@@ -99,20 +100,28 @@ function useAssign(ride: Ride) {
 
 function NearestList({ ride, nearest }: { ride: Ride; nearest: UseQueryResult<NearestUnit[]> }) {
   const { assign, busy } = useAssign(ride);
+  const suggestion = useRideSuggestion(ride);
   if (ride.pickupLat == null) return <p className="muted small">Nearest cars need the pickup location.</p>;
-  const list = nearest.data ?? [];
+  const suggested = suggestion.data?.car ?? null;
+  // the suggested car first, then the nearest ones
+  const list = suggested ? [suggested, ...(nearest.data ?? []).filter(n => n.feedId !== suggested.feedId)] : nearest.data ?? [];
   return (
     <section className="nearest">
       <h3>Nearest free cars</h3>
+      {suggestion.data && (
+        <p className={`suggest-line small${suggested ? "" : " warn"}`}>
+          {suggested ? <>★ Suggested: <b>{suggested.title}</b> · {suggestionReason(suggestion.data)}</> : suggestionReason(suggestion.data)}
+        </p>
+      )}
       {nearest.isLoading && <p className="muted small">Searching…</p>}
       {nearest.error && <p className="error small">{nearest.error.message}</p>}
       {nearest.data && list.length === 0 && <p className="muted small">No free car with a known vehicle right now.</p>}
       <ol>
         {list.map(n => (
-          <li key={n.feedId} className={n.vehicle.id === ride.vehicleId ? "current" : ""}>
+          <li key={n.feedId} className={`${n.vehicle.id === ride.vehicleId ? "current" : ""}${n.feedId === suggested?.feedId ? " suggested" : ""}`}>
             <div className="eta">{n.etaMin != null ? <><b>{n.etaMin}</b> min</> : "–"}<span>{n.distanceKm} km{n.byRoad ? "" : " air"}</span></div>
             <div className="who">
-              <b>{n.title}</b> · {n.vehicle.registration} <span className="muted">{n.vehicle.make} {n.vehicle.model}</span>
+              <b>{n.feedId === suggested?.feedId ? "★ " : ""}{n.title}</b> · {n.vehicle.registration} <span className="muted">{n.vehicle.make} {n.vehicle.model}</span>
               <div className="small">{n.driver ? n.driver.name : <span className="warn">No driver set for this car</span>}</div>
               {n.missingSpecialRequests.length > 0 && <div className="small warn">Missing: {n.missingSpecialRequests.map(c => c.name).join(", ")}</div>}
             </div>

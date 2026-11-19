@@ -1,4 +1,4 @@
-import type { Ride, RideStatus, UnitStatusName } from "./api/types";
+import type { CarSuggestion, Ride, RideStatus, UnitStatusName } from "./api/types";
 
 export const time = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleTimeString("sl-SI", { hour: "2-digit", minute: "2-digit" }) : "–";
@@ -64,3 +64,18 @@ export const DOCUMENT_LABEL: Record<string, string> = {
   Registration: "registration", Insurance: "insurance", TechnicalInspection: "technical inspection", TaxiLicence: "taxi licence",
 };
 export const docLabel = (type: string) => DOCUMENT_LABEL[type] ?? type;
+
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
+
+/** Why this car is suggested, for the dispatcher: "1st in line at S - BTC", "in zone BEŽIGRAD", "nearest free car"… */
+export function suggestionReason(s: CarSuggestion): string {
+  const pos = s.queuePosition != null ? `${ordinal(s.queuePosition)} in line` : "in line";
+  switch (s.source) {
+    case "Stand": return `${pos} at ${s.area}`;
+    case "BackupStand": return `${pos} at backup stand ${s.area}`;
+    case "Zone": return `in zone ${s.area}`;
+    case "BackupZone": return `in backup zone ${s.area}`;
+    case "Nearest": return "nearest free car";
+    default: return "no free car with a driver";
+  }
+}

@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, q } from "../api/client";
 import {
-  refreshAll, rideApi, useCategories, useEstimate, useLocate, useNearestToPoint, useOrderFormSetting, usePartnerCompanies, usePaymentTypes, useTariffs,
+  refreshAll, rideApi, useCategories, useEstimate, useLocate, useNearestToPoint, useOrderFormSetting, useSuggestionForPoint, usePartnerCompanies, usePaymentTypes, useTariffs,
 } from "../api/hooks";
 import { OrderMap } from "./OrderMap";
 import type { CallerInfo, Category, GeoPlace, Ride, RideRequest } from "../api/types";
 import type { LiveCall } from "../api/live";
-import { fromLocalInput, priceRange, toLocalInput } from "../format";
+import { fromLocalInput, priceRange, suggestionReason, toLocalInput } from "../format";
 import { AddressInput, emptyAddr, shortPlace, type Addr } from "./AddressInput";
 import { CompanyInput } from "./CompanyInput";
 import { AreaFields, type AreaChoice } from "./PickupArea";
@@ -231,8 +231,11 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
   const info = caller.state === "known" ? caller.info : null;
   const selectedCompany = partners.data?.find(c => c.id === companyId);
   const est = estimate.data;
-  // nearest suitable cars: the first one with a driver is the likely pick
-  const likely = cars.data?.find(c => c.driver) ?? null;
+  // the car to send: stand queue → backup stand → zone → backup zones → nearest (the API decides; shown with ★)
+  const suggestion = useSuggestionForPoint(showCars ? pickupPoint : null, areaValue(stand), areaValue(zone), categoryIds);
+  const likely = suggestion.data?.car ?? null;
+  // map + list: the nearest cars, with the suggested one first even when it isn't among them
+  const shownCars = likely ? [likely, ...(cars.data ?? []).filter(c => c.feedId !== likely.feedId)].slice(0, 3) : cars.data ?? [];
   const wantedNames = (categories.data ?? []).filter(c => categoryIds.includes(c.id)).map(c => c.name);
 
   return (
@@ -276,20 +279,26 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
       {/* route + the 3 nearest free cars that meet the ticked special requests; ★ = the car that would be assigned */}
       <section className="order-cars">
         <OrderMap pickup={pickupPoint} destination={destination.lat != null ? [destination.lat, destination.lng!] : null}
-          route={est?.shape ?? null} picking={picking} onPick={onMapPick} cars={showCars ? cars.data ?? [] : []} likely={showCars ? likely : null} />
+          route={est?.shape ?? null} picking={picking} onPick={onMapPick} cars={showCars ? shownCars : []} likely={showCars ? shownCars.find(c => c.feedId === likely?.feedId) ?? null : null} />
         {showCars && !pickupPoint && <p className="muted small">Enter the pickup to see the nearest free cars.</p>}
-        {showCars && pickupPoint && cars.data && (cars.data.length === 0
+        {showCars && pickupPoint && suggestion.data && (
+          <p className={`suggest-line small${likely ? "" : " warn"}`}>
+            {likely ? <>★ <b>{likely.title}</b> · {suggestionReason(suggestion.data)}{likely.etaMin != null ? ` · ${likely.etaMin} min` : ""}</>
+              : suggestionReason(suggestion.data)}
+          </p>
+        )}
+        {showCars && pickupPoint && cars.data && (shownCars.length === 0
           ? <p className="warn small">No free car {wantedNames.length ? `with ${wantedNames.join(", ")} ` : ""}right now.</p>
           : <ol className="likely-list">
-              {cars.data.map(c => (
-                <li key={c.feedId} className={c === likely ? "likely" : ""}>
+              {shownCars.map(c => (
+                <li key={c.feedId} className={c.feedId === likely?.feedId ? "likely" : ""}>
                   <span className="eta">{c.etaMin != null ? `${c.etaMin} min` : "–"}</span>
-                  <span><b>{c === likely ? "★ " : ""}{c.title}</b> · {c.vehicle.registration} · {c.driver?.name ?? <span className="warn">no driver</span>}</span>
+                  <span><b>{c.feedId === likely?.feedId ? "★ " : ""}{c.title}</b> · {c.vehicle.registration} · {c.driver?.name ?? <span className="warn">no driver</span>}</span>
                   <span className="muted small">{c.distanceKm} km{c.byRoad ? "" : " air"}</span>
                 </li>
               ))}
             </ol>)}
-        {showCars && pickupPoint && wantedNames.length > 0 && cars.data && cars.data.length > 0 &&
+        {showCars && pickupPoint && wantedNames.length > 0 && shownCars.length > 0 &&
           <p className="muted small">Only cars with: {wantedNames.join(", ")}</p>}
       </section>
 

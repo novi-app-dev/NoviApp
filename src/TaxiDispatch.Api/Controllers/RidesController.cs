@@ -17,7 +17,8 @@ namespace TaxiDispatch.Api.Controllers;
 /// Rides are never deleted; finished ones move to the history database after RideArchive:AfterDays.
 /// </summary>
 public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmClient osrm, PhoneNormalizer phones,
-    NearestUnitFinder nearest, UnitTracker tracker, DispatchNotifier notify, DocumentExpiry documents, MapAreas areas)
+    NearestUnitFinder nearest, UnitTracker tracker, DispatchNotifier notify, DocumentExpiry documents, MapAreas areas,
+    CarSuggester suggester)
     : ApiControllerBase(db)
 {
     /// <param name="phone">A caller's rides, any format: rides from that number's calls or with it as passenger phone.</param>
@@ -202,6 +203,19 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         // all free cars, those missing a special request carry a warning (the dispatcher decides)
         var categoryIds = await Db.RideCategories.Where(rc => rc.RideId == id).Select(rc => rc.CategoryId).ToListAsync(ct);
         return await nearest.FindAsync(new GeoPoint((double)plat, (double)plng), categoryIds, onlyMatching: false, limit, ct);
+    }
+
+    /// <summary>The car to send for a waiting ride, by its stand, zone and special requests (see <see cref="CarSuggester"/>).</summary>
+    [HttpGet("{id:long}/suggestion")]
+    public async Task<ActionResult<CarSuggestion>> Suggestion(long id, CancellationToken ct = default)
+    {
+        var r = await Db.Rides.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (r is null) return NotFound();
+        if (r.Status is not RideStatus.Ordered) return WrongState(r, "assigned");
+        if (r is not { PickupLat: { } plat, PickupLng: { } plng })
+            return Problem(statusCode: 400, title: "The ride has no pickup coordinates");
+        var categoryIds = await Db.RideCategories.Where(rc => rc.RideId == id).Select(rc => rc.CategoryId).ToListAsync(ct);
+        return await suggester.SuggestAsync(new GeoPoint((double)plat, (double)plng), r.StandId, r.ZoneId, categoryIds, ct);
     }
 
     /// <summary>

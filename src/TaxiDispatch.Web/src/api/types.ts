@@ -246,3 +246,7 @@ export interface StandQueue { standId: number; title: string; cars: QueuedCar[] 
 
 /** GET /api/stands (only what the screens need). */
 export interface StandArea { id: number; title: string; locationPolygon: [number, number][] }
+
+export type SuggestionSource = "Stand" | "BackupStand" | "Zone" | "BackupZone" | "Nearest" | "None";
+/** GET /api/units/suggest, /api/rides/{id}/suggestion: the car to send and why. */
+export interface CarSuggestion { car: NearestUnit | null; source: SuggestionSource; area: string | null; queuePosition: number | null }

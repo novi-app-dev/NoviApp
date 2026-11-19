@@ -11,7 +11,15 @@ namespace TaxiDispatch.Api.Services;
 public class MapAreas(IServiceScopeFactory scopes)
 {
     public record Area(int Id, string Title, double[][] Polygon);
-    public record Snapshot(IReadOnlyList<Area> Zones, IReadOnlyList<Area> StandLocations, IReadOnlyList<Area> StandAddresses);
+    /// <summary>Dispatch rules of a zone: limits (null = none) and backup zones in order.</summary>
+    public record ZoneRules(int? DistanceLimitM, int? MaxPickupMinutes, IReadOnlyList<int> BackupZoneIds);
+
+    public record Snapshot(IReadOnlyList<Area> Zones, IReadOnlyList<Area> StandLocations, IReadOnlyList<Area> StandAddresses,
+        IReadOnlyDictionary<int, ZoneRules> Rules, IReadOnlyDictionary<int, int?> BackupStand)
+    {
+        public Area? Zone(int id) => Zones.FirstOrDefault(z => z.Id == id);
+        public Area? StandLocation(int id) => StandLocations.FirstOrDefault(x => x.Id == id);
+    }
 
     private volatile Snapshot? _current;
     private readonly SemaphoreSlim _loading = new(1, 1);
@@ -28,13 +36,21 @@ public class MapAreas(IServiceScopeFactory scopes)
             using var scope = scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<TaxiDbContext>();
             var zones = await db.Zones.AsNoTracking().OrderBy(z => z.OrderValue).ThenBy(z => z.Id)
-                .Select(z => new { z.Id, z.Title, z.Polygon }).ToListAsync(ct);
+                .Select(z => new
+                {
+                    z.Id, z.Title, z.Polygon, z.AutodispatchDistanceLimit, z.DriverPickupMaximumMinutes,
+                    z.BackupZone1Id, z.BackupZone2Id, z.BackupZone3Id, z.BackupZone4Id, z.BackupZone5Id,
+                }).ToListAsync(ct);
             var stands = await db.Stands.AsNoTracking().OrderBy(x => x.OrderValue).ThenBy(x => x.Id)
-                .Select(x => new { x.Id, x.Title, x.LocationPolygon, x.AddressPolygon }).ToListAsync(ct);
+                .Select(x => new { x.Id, x.Title, x.LocationPolygon, x.AddressPolygon, x.BackupStandId }).ToListAsync(ct);
             var snap = new Snapshot(
                 zones.Select(z => new Area(z.Id, z.Title, z.Polygon)).ToList(),
                 stands.Select(x => new Area(x.Id, x.Title, x.LocationPolygon)).ToList(),
-                stands.Select(x => new Area(x.Id, x.Title, x.AddressPolygon)).ToList());
+                stands.Select(x => new Area(x.Id, x.Title, x.AddressPolygon)).ToList(),
+                zones.ToDictionary(z => z.Id, z => new ZoneRules(z.AutodispatchDistanceLimit, z.DriverPickupMaximumMinutes,
+                    new[] { z.BackupZone1Id, z.BackupZone2Id, z.BackupZone3Id, z.BackupZone4Id, z.BackupZone5Id }
+                        .OfType<int>().ToList())),
+                stands.ToDictionary(x => x.Id, x => x.BackupStandId));
             _current = snap;
             return snap;
         }

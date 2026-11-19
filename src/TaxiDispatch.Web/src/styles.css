@@ -444,3 +444,7 @@ td .chip.zone { margin-left: 6px; }
 .order-extra { margin-top: 10px; }
 .order-extra fieldset.requests { margin-bottom: 0; }
 .order-extra .request-group > span { width: auto; margin-right: 2px; } /* "Driver: ☐ … Vehicle: ☐ …" on one line each */
+
+/* suggested car (stand → zone → nearest) */
+.suggest-line { margin: 4px 0 2px; }
+.nearest li.suggested { background: #eafaf1; border-radius: 6px; }

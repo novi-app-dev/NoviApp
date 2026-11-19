@@ -60,6 +60,7 @@ builder.Services.AddSingleton<UnitTracker>();
 builder.Services.AddSingleton<MapAreas>();
 builder.Services.AddSingleton<StandQueue>();
 builder.Services.AddScoped<NearestUnitFinder>();
+builder.Services.AddScoped<CarSuggester>();
 builder.Services.AddScoped<DashboardStats>();
 builder.Services.AddScoped<DocumentExpiry>();
 builder.Services.AddScoped<CompanyStatements>();

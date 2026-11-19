@@ -181,7 +181,16 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   matches no vehicle are listed as unknown). Front end `useStandQueues` (key `["units","stand-queues"]` → refreshed by
   the `unitsChanged` push), `components/StandStrip.tsx` (call center row under the header, click = queue list),
   `components/StandLayer.tsx` (map window: purple stand outlines with "NAME · n" labels, click = queue popup; not
-  clickable while picking). Not yet: suggesting the car by stand → zone (step 3).
+  clickable while picking).
+  Car suggestion (`Services/Units/CarSuggester.cs`, scoped): free car with an unblocked vehicle, a driver, no ride and ALL
+  requests, in this order: 1. first such car in the pickup stand's queue (`QueuePosition` = its place), 2. backup stand
+  chain, 3. fastest in the pickup zone, 4. backup zones 1–5 in order — zone steps only within the PICKUP zone's limits
+  (distance ≤ autodispatch_distance_limit m, ETA ≤ driver_pickup_maximum_minutes; minutes only checked when OSRM routes),
+  5. nearest anywhere (no limits), else None. `MapAreas.Snapshot` carries `Rules` (limits + backups) and `BackupStand`.
+  `NearestUnitFinder` split into `FreeCarsAsync` / `RankAsync` / `ToDto` for it. `GET /api/units/suggest?lat&lng&standId&zoneId&categoryIds`
+  (null = from polygons, 0 = none) for the order form (★ line + ★ car first in the list/map, `useSuggestionForPoint`),
+  `GET /api/rides/{id}/suggestion` (Ordered only; ride's stand/zone/requests) for ride details (★ Suggested row first,
+  `useRideSuggestion`). Reason text `suggestionReason` (format.ts). Cars whose feed title matches no vehicle never qualify.
 
 ## Decisions already made by the user (don't re-ask)
 - Phone numbers may have no owner; owner is client OR company (never both). Counters live on `phone_numbers`.

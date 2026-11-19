@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Data;
 using TaxiDispatch.Api.Entities;
 using TaxiDispatch.Api.Infrastructure;
+using TaxiDispatch.Api.Services;
 using TaxiDispatch.Api.Services.Geo;
 using TaxiDispatch.Api.Services.Units;
 
@@ -38,6 +39,25 @@ public class UnitsController(TaxiDbContext db, UnitTracker tracker, IConfigurati
     public async Task<List<NearestUnitDto>> Nearest([Range(-90, 90)] double lat, [Range(-180, 180)] double lng,
         [FromQuery] int[]? categoryIds, [FromServices] NearestUnitFinder finder, int limit = 3, CancellationToken ct = default) =>
         await finder.FindAsync(new GeoPoint(lat, lng), categoryIds ?? [], onlyMatching: true, Math.Clamp(limit, 1, 10), ct);
+
+    /// <summary>
+    /// For the order form: the car to send (stand queue → backup stand → zone → backup zones → nearest, see
+    /// <see cref="CarSuggester"/>). standId / zoneId: null = from the pickup's polygons, 0 = none (the form's drop-downs).
+    /// </summary>
+    [HttpGet("suggest")]
+    public async Task<CarSuggestion> Suggest([Range(-90, 90)] double lat, [Range(-180, 180)] double lng, int? standId, int? zoneId,
+        [FromQuery] int[]? categoryIds, [FromServices] CarSuggester suggester, [FromServices] MapAreas areas,
+        CancellationToken ct = default)
+    {
+        if (standId is null || zoneId is null)
+        {
+            var (zone, stand) = await areas.LocateAsync(lat, lng, ct);
+            standId ??= stand?.Id;
+            zoneId ??= zone?.Id;
+        }
+        return await suggester.SuggestAsync(new GeoPoint(lat, lng), standId is 0 ? null : standId, zoneId is 0 ? null : zoneId,
+            categoryIds ?? [], ct);
+    }
 
     /// <summary>Saved positions of one feed unit, oldest first. Default: the last hour; at most 24 hours.</summary>
     [HttpGet("{feedId:int}/track")]

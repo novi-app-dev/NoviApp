@@ -24,31 +24,45 @@ public class NearestUnitFinder(TaxiDbContext db, UnitTracker tracker, OsrmClient
     public async Task<List<NearestUnitDto>> FindAsync(GeoPoint pickup, IReadOnlyCollection<int> categoryIds, bool onlyMatching,
         int limit, CancellationToken ct = default)
     {
+        var cars = (await FreeCarsAsync(categoryIds, ct)).Where(c => !onlyMatching || c.Missing.Count == 0);
+        return await RankAsync(cars, pickup, limit, ct);
+    }
+
+    /// <summary>A free car that could take a ride: feed unit, its vehicle, the default driver (or null), missing requests.</summary>
+    public record FreeCar(MatchedUnit Match, UnitDriver? Driver, GeoPoint Point, List<CategoryDto> Missing);
+
+    /// <summary>Free feed units with an active, unblocked vehicle and no assigned / picked-up ride.</summary>
+    public async Task<List<FreeCar>> FreeCarsAsync(IReadOnlyCollection<int> categoryIds, CancellationToken ct = default)
+    {
         var free = tracker.Current.Units.Where(u => UnitStatuses.FromFeed(u.Status) == UnitStatus.Free).ToList();
         var cars = (await UnitMatcher.MatchAsync(db, free, ct))
             .Where(m => m is { Vehicle: not null, VehicleBlocked: false, Ride: null })
             .Select(m => (Match: m, Driver: m.Drivers.FirstOrDefault(d => !d.Blocked)?.Driver, Point: new GeoPoint(m.Unit.Lat, m.Unit.Lng)))
             .ToList();
         var missing = await MissingAsync(categoryIds, cars.Select(c => (c.Driver?.Id, (int?)c.Match.Vehicle!.Id)).ToList(), ct);
+        return cars.Select(c => new FreeCar(c.Match, c.Driver, c.Point, missing[(c.Driver?.Id, c.Match.Vehicle!.Id)])).ToList();
+    }
 
-        var candidates = cars
-            .Select(c => (c.Match, c.Driver, c.Point, Missing: missing[(c.Driver?.Id, c.Match.Vehicle!.Id)]))
-            .Where(c => !onlyMatching || c.Missing.Count == 0)
-            .OrderBy(c => c.Point.DistanceKm(pickup))
-            .Take(Candidates)
-            .ToList();
-
+    /// <summary>
+    /// The given cars fastest by road to the pickup first (the nearest few by straight line are asked from OSRM; cars it
+    /// can't route, or all when it is down, follow by straight line).
+    /// </summary>
+    public async Task<List<NearestUnitDto>> RankAsync(IEnumerable<FreeCar> cars, GeoPoint pickup, int limit, CancellationToken ct = default)
+    {
+        var candidates = cars.OrderBy(c => c.Point.DistanceKm(pickup)).Take(Candidates).ToList();
+        if (candidates.Count == 0) return [];
         var legs = await osrm.TableAsync(candidates.Select(c => c.Point).ToList(), pickup, ct);
         return candidates
             .Select((c, i) => (c, Leg: legs?[i], Km: legs?[i]?.DistanceKm ?? Math.Round((decimal)c.Point.DistanceKm(pickup), 2)))
-            // by road first (fastest first), then cars OSRM couldn't route, by straight line
             .OrderBy(x => x.Leg is null).ThenBy(x => x.Leg?.DurationMin).ThenBy(x => x.Km)
             .Take(limit)
-            .Select(x => new NearestUnitDto(
-                x.c.Match.Unit.FeedId, x.c.Match.Unit.Title, x.c.Match.Unit.Lat, x.c.Match.Unit.Lng, x.c.Match.Unit.Heading,
-                x.c.Match.Vehicle!, x.c.Driver, x.Km, x.Leg?.DurationMin, x.Leg is not null, x.c.Missing))
+            .Select(x => ToDto(x.c, x.Km, x.Leg?.DurationMin, x.Leg is not null))
             .ToList();
     }
+
+    public static NearestUnitDto ToDto(FreeCar c, decimal km, int? etaMin, bool byRoad) => new(
+        c.Match.Unit.FeedId, c.Match.Unit.Title, c.Match.Unit.Lat, c.Match.Unit.Lng, c.Match.Unit.Heading,
+        c.Match.Vehicle!, c.Driver, km, etaMin, byRoad, c.Missing);
 
     /// <summary>
     /// Requested categories each driver / vehicle pair doesn't meet: driver categories the driver lacks, vehicle categories
