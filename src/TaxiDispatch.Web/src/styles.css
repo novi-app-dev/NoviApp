@@ -141,10 +141,17 @@ label.check, .row > label.check { display: inline-flex; flex-direction: row; ali
 .suggestions li { padding: 6px 10px; cursor: pointer; font-size: 13px; }
 .suggestions li.active, .suggestions li:hover { background: #e8f0fe; }
 .estimate { margin: -2px 0 12px; padding: 6px 10px; background: #e8f0fe; border-radius: 6px; }
-fieldset.requests { border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px 8px; margin: 0 0 10px; }
+fieldset.requests { border: none; padding: 0; margin: 0 0 10px; min-width: 0; }
 fieldset.requests legend { font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 4px; }
-.request-group { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin: 2px 0; }
-.request-group > span { width: 100%; }
+/* special requests: one tinted box per category type, checkboxes in columns of the same width (aligned across boxes) */
+.request-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 0 10px; align-items: center;
+  border: 1px solid; border-radius: 6px; padding: 2px 8px 3px; margin: 3px 0 0; font-size: 13px; line-height: 1.45; }
+.request-group .check { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.request-group .request-type { grid-column: 1 / -1; font-size: 11px; font-weight: 600; line-height: 1.5; }
+.request-group.driver { background: #eef4ff; border-color: #c7d7fe; }
+.request-group.driver .request-type { color: #1d4ed8; }
+.request-group.vehicle { background: #edf8f1; border-color: #bfe3cc; }
+.request-group.vehicle .request-type { color: #15803d; }
 .actions { display: flex; gap: 8px; margin-top: 8px; }
 .actions.wrap { flex-wrap: wrap; margin: 4px 0 12px; }
 .facts { display: grid; grid-template-columns: 92px 1fr; gap: 4px 10px; margin: 0 0 8px; }
@@ -314,7 +321,7 @@ fieldset.owner legend { font-size: 12px; font-weight: 600; color: var(--muted); 
 .dialog-box.wide { width: min(1180px, 100%); }
 .order-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 22px; align-items: start; }
 .order-side { padding-top: 2px; order: 2; } /* map + less used fields on the right, main fields on the left */
-.order-side .order-map { height: clamp(170px, calc(100vh - 660px), 300px); } /* shrinks on short screens: the form never scrolls */
+.order-side .order-map { height: clamp(150px, calc(100vh - 680px), 300px); } /* shrinks on short screens: the form never scrolls */
 .order-side .order-cars { margin-bottom: 0; }
 .order-fields { min-width: 0; }
 @media (max-width: 900px) {
@@ -443,7 +450,6 @@ td .chip.zone { margin-left: 6px; }
 /* order form: pickup time, tariff, payment, special requests under the map */
 .order-extra { margin-top: 10px; }
 .order-extra fieldset.requests { margin-bottom: 0; }
-.order-extra .request-group > span { width: auto; margin-right: 2px; } /* "Driver: ☐ … Vehicle: ☐ …" on one line each */
 
 /* suggested car (stand → zone → nearest) */
 .suggest-line { margin: 4px 0 2px; }
@@ -451,3 +457,11 @@ td .chip.zone { margin-left: 6px; }
 
 /* header language drop-down */
 .lang-picker { width: auto; padding: 4px 6px; font-size: 13px; }
+
+/* pre-booked rides: "send ahead" drop-down next to the pickup time; red card when it is time to send */
+.pickup-time-row { flex-wrap: nowrap; align-items: center; }
+.pickup-time-row > label.check { flex: none; display: inline-flex; flex-direction: row; font-size: 14px; font-weight: 400; color: inherit; white-space: nowrap; }
+.pickup-time-row input[type="datetime-local"] { flex: 1 1 auto; min-width: 0; }
+.prebook-alert { width: auto; flex: none; }
+.card.due { border-color: var(--danger); background: #fdecec; box-shadow: inset 4px 0 0 var(--danger); }
+.card.due .when { color: var(--danger); font-weight: 700; }

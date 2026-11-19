@@ -36,4 +36,30 @@ public class SettingsTests(ApiFactory api)
             await admin.PutAsJsonAsync(url, new { tabOrder = new[] { "pickup", "destination", "note", "company", "submit" } }).Ok();
         }
     }
+
+    [Fact]
+    public async Task Prebook_send_ahead_minutes_from_the_setting_and_per_ride()
+    {
+        var admin = api.Client(api.AdminToken);
+        var dispatcher = api.Client((await api.NewUserAsync()).Token);
+        const string url = "/api/settings/prebook";
+
+        var setting = await dispatcher.GetJsonAsync<JsonElement>(url);
+        Assert.Equal([15, 30, 45, 60], setting.GetProperty("options").EnumerateArray().Select(x => x.GetInt32()).ToArray());
+        Assert.Equal(15, setting.GetProperty("defaultMinutes").GetInt32());
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(url, new { options = new[] { 15, 30 }, defaultMinutes = 45 })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await dispatcher.PutAsJsonAsync(url, new { options = new[] { 15 }, defaultMinutes = 15 })).StatusCode);
+
+        object Ride(DateTime? pickupAt, int? minutes) => new
+        {
+            source = "Phone", pickupAddress = "Test pickup", pickupLat = 46.0514m, pickupLng = 14.506m, pickupAt, prebookAlertMinutes = minutes,
+        };
+        var later = DateTime.UtcNow.AddHours(3);
+        var chosen = await dispatcher.PostJsonAsync<JsonElement>("/api/rides", Ride(later, 45));
+        Assert.Equal(45, chosen.GetProperty("prebookAlertMinutes").GetInt32());
+        var byDefault = await dispatcher.PostJsonAsync<JsonElement>("/api/rides", Ride(later, null));
+        Assert.Equal(15, byDefault.GetProperty("prebookAlertMinutes").GetInt32());
+        var asap = await dispatcher.PostJsonAsync<JsonElement>("/api/rides", Ride(null, 30));
+        Assert.Equal(JsonValueKind.Null, asap.GetProperty("prebookAlertMinutes").ValueKind);
+    }
 }

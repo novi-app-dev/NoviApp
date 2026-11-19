@@ -19,6 +19,10 @@ public class Company
     public string? Phone { get; set; }
     public string? Email { get; set; }
     public string? Address { get; set; }
+    public string? PostCode { get; set; }
+
+    /// <summary>Tax number (davčna številka).</summary>
+    public string? TaxId { get; set; }
 
     /// <summary>True = pays at the end of the month.</summary>
     public bool DelayedPayment { get; set; }

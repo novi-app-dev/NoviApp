@@ -61,6 +61,16 @@ namespace TaxiDispatch.Api.Data.Migrations
                         {
                             Key = "OrderFormTabOrder",
                             Value = "pickup,destination,note,company,submit"
+                        },
+                        new
+                        {
+                            Key = "PrebookAlertOptions",
+                            Value = "15,30,45,60"
+                        },
+                        new
+                        {
+                            Key = "PrebookAlertDefault",
+                            Value = "15"
                         });
                 });
 
@@ -333,6 +343,11 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("phone");
 
+                    b.Property<string>("PostCode")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("post_code");
+
                     b.Property<string>("ShortName")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
@@ -341,6 +356,11 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.Property<bool>("SignatureRequired")
                         .HasColumnType("boolean")
                         .HasColumnName("signature_required");
+
+                    b.Property<string>("TaxId")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("tax_id");
 
                     b.Property<bool>("TaxableEntity")
                         .HasColumnType("boolean")
@@ -368,6 +388,9 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                     b.HasIndex("ShortName")
                         .HasDatabaseName("ix_companies_short_name");
+
+                    b.HasIndex("TaxId")
+                        .HasDatabaseName("ix_companies_tax_id");
 
                     b.HasIndex("UpdatedById")
                         .HasDatabaseName("ix_companies_updated_by_id");
@@ -1066,6 +1089,10 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasColumnType("numeric(9,6)")
                         .HasColumnName("pickup_lng");
 
+                    b.Property<int?>("PrebookAlertMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("prebook_alert_minutes");
+
                     b.Property<decimal?>("RouteDistanceKm")
                         .HasPrecision(8, 2)
                         .HasColumnType("numeric(8,2)")
@@ -1199,6 +1226,8 @@ namespace TaxiDispatch.Api.Data.Migrations
                             t.HasCheckConstraint("chk_rides_passengers", "passengers BETWEEN 1 AND 20");
 
                             t.HasCheckConstraint("chk_rides_picked_up", "status NOT IN ('picked_up', 'completed') OR picked_up_at IS NOT NULL");
+
+                            t.HasCheckConstraint("chk_rides_prebook_alert", "prebook_alert_minutes IS NULL OR prebook_alert_minutes BETWEEN 0 AND 1440");
 
                             t.HasCheckConstraint("chk_rides_source", "source IN ('phone', 'app', 'web')");
 

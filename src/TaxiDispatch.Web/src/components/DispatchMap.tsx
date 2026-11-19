@@ -80,7 +80,7 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
           </Marker>
         ))}
 
-        {/* pre-bookings far ahead stay off the map until 30 min before pickup (or while selected) */}
+        {/* pre-bookings stay off the map until their "send ahead" time (or while selected) */}
         {rides.filter(r => r.pickupLat != null && r.status !== "PickedUp"
           && (r.id === selected?.id || !isUpcomingPrebooking(r, Date.now()))).map(r => (
           <Marker key={`ride-${r.id}`} position={[r.pickupLat!, r.pickupLng!]} icon={rideIcon(r, r.id === selected?.id)}

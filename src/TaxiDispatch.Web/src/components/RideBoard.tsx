@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Ride, RideStatus } from "../api/types";
-import { dayLabel, isPrebooked, isUpcomingPrebooking, minutesSince, PREBOOK_LEAD_MIN, rideWho, time } from "../format";
+import { dayLabel, inPrebookList, isPrebookDue, isPrebooked, minutesSince, rideWho, time } from "../format";
 
 import { t } from "../i18n";
 const GROUPS: [RideStatus, string][] = [["Ordered", t("Waiting for a car")], ["Assigned", t("Car on the way")], ["PickedUp", t("With passenger")]];
@@ -29,10 +29,10 @@ export function RideBoard({ rides, loading, error, selectedId, onSelect }: Props
   if (error && !rides) return <p className="error pad">{error.message}</p>;
 
   const all = rides ?? [];
-  const upcomingAll = all.filter(r => isUpcomingPrebooking(r, now))
+  const upcomingAll = all.filter(r => inPrebookList(r, now))
     .sort((a, b) => a.pickupAt!.localeCompare(b.pickupAt!));
   const upcoming = upcomingAll.filter(r => matches(r, search.prebooked ?? ""));
-  const current = all.filter(r => !isUpcomingPrebooking(r, now));
+  const current = all.filter(r => !inPrebookList(r, now));
 
   return (
     <>
@@ -50,7 +50,7 @@ export function RideBoard({ rides, loading, error, selectedId, onSelect }: Props
       })}
       <section className="group prebooked-group">
         <GroupHead title={t("Pre-booked")} dot="prebook" shown={upcoming.length} total={upcomingAll.length} text={search.prebooked ?? ""}
-          onText={setFor("prebooked")} hint={t("Shown here until {n} minutes before pickup", { n: PREBOOK_LEAD_MIN })} />
+          onText={setFor("prebooked")} hint={t("Waits here until a car is assigned; turns red when it is time to send it (the minutes chosen on the order)")} />
         {upcoming.length === 0 && <p className="muted empty">{search.prebooked ? t("No match") : t("None")}</p>}
         {upcoming.map((r, i) => {
           const day = dayLabel(r.pickupAt!, now);
@@ -101,19 +101,21 @@ export function matches(r: Ride, text: string) {
 
 function RideCard({ ride: r, now, selected, onSelect }: { ride: Ride; now: number; selected: boolean; onSelect: (id: number) => void }) {
   const prebooked = isPrebooked(r);
-  const upcoming = isUpcomingPrebooking(r, now);
+  const upcoming = inPrebookList(r, now);
+  const due = isPrebookDue(r, now);
   const dueAt = r.pickupAt ?? r.createdAt;
   const inFuture = new Date(dueAt).getTime() > now;
   const waiting = r.status === "Ordered" && !inFuture ? minutesSince(dueAt, now) : null;
   let when: string;
-  if (upcoming) when = time(dueAt);
+  if (due) when = t("{time} · send now", { time: time(dueAt) });
+  else if (upcoming) when = time(dueAt);
   // pickup still ahead (within 30 min): its time and how soon; once due: minutes waiting
   else if (r.status === "Ordered") when = inFuture ? t("at {time} (in {n} min)", { time: time(dueAt), n: Math.ceil((new Date(dueAt).getTime() - now) / 60000) }) : t("{n} min", { n: waiting });
   else if (r.status === "Assigned") when = prebooked ? t("pickup {time}", { time: time(dueAt) }) : t("assigned {time}", { time: time(r.assignedAt) });
   else when = t("since {time}", { time: time(r.pickedUpAt) });
 
   return (
-    <button className={`card${selected ? " selected" : ""}`} onClick={() => onSelect(r.id)}>
+    <button className={`card${selected ? " selected" : ""}${due ? " due" : ""}`} onClick={() => onSelect(r.id)}>
       <div className="card-top">
         <b>#{r.id}</b>
         <span className="who">{rideWho(r)}</span>

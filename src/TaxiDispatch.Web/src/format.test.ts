@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Ride } from "./api/types";
-import { docLabel, isUpcomingPrebooking, PREBOOK_LEAD_MIN } from "./format";
+import { docLabel, inPrebookList, isPrebookDue, isUpcomingPrebooking } from "./format";
+import { setDictionaryForTests } from "./i18n";
+import sl from "./i18n/sl";
 import { matches } from "./components/RideBoard";
 import { documentState } from "./admin/DocumentsTable";
 
@@ -13,7 +15,7 @@ const ride = (over: Partial<Ride> = {}): Ride => ({
   pickupAddress: "Prešernov trg 1, Ljubljana", pickupLat: null, pickupLng: null, destinationAddress: "Letališče Brnik",
   destinationLat: null, destinationLng: null, pickupAt: null, routeDistanceKm: null, routeDurationMin: null, tariffId: 1,
   tariff: "City", paymentTypeId: null, paymentType: null, discountPercent: null, signatureRequired: false,
-  estimatedPriceMin: null, estimatedPriceMax: null, finalPrice: null, finalDistanceKm: null, waitMinutes: null,
+  prebookAlertMinutes: null, estimatedPriceMin: null, estimatedPriceMax: null, finalPrice: null, finalDistanceKm: null, waitMinutes: null,
   zoneId: 6, zone: "CENTER - J", standId: 6, stand: "S - TRG OF",
   driverId: null, driver: "Janez Novak", driverNumber: "7", vehicleId: null, vehicle: "LJAB123", assignedAt: null,
   pickedUpAt: null, completedAt: null, cancelledAt: null, cancelReason: null, note: "ring twice",
@@ -21,15 +23,29 @@ const ride = (over: Partial<Ride> = {}): Ride => ({
   createdById: 1, createdAt: min(-5), ...over,
 });
 
-describe("isUpcomingPrebooking", () => {
-  it("is a pre-booking only while pickup is more than the lead time away", () => {
-    expect(isUpcomingPrebooking(ride({ pickupAt: min(PREBOOK_LEAD_MIN + 1) }), NOW)).toBe(true);
-    expect(isUpcomingPrebooking(ride({ pickupAt: min(PREBOOK_LEAD_MIN - 1) }), NOW)).toBe(false);
-    expect(isUpcomingPrebooking(ride({ pickupAt: null }), NOW)).toBe(false);
+describe("pre-booked rides", () => {
+  it("wait in the Pre-booked list until a car is assigned or the pickup time passes", () => {
+    expect(inPrebookList(ride({ pickupAt: min(120) }), NOW)).toBe(true);
+    expect(inPrebookList(ride({ pickupAt: min(5) }), NOW)).toBe(true);
+    expect(inPrebookList(ride({ pickupAt: min(120), status: "Assigned" }), NOW)).toBe(false);
+    expect(inPrebookList(ride({ pickupAt: min(-1) }), NOW)).toBe(false);
+    expect(inPrebookList(ride({ pickupAt: null }), NOW)).toBe(false);
   });
-  it("only for rides not yet under way", () => {
-    expect(isUpcomingPrebooking(ride({ pickupAt: min(120), status: "Assigned" }), NOW)).toBe(true);
+  it("turn red at their own send-ahead minutes (15 when none saved)", () => {
+    expect(isPrebookDue(ride({ pickupAt: min(20), prebookAlertMinutes: 30 }), NOW)).toBe(true);
+    expect(isPrebookDue(ride({ pickupAt: min(40), prebookAlertMinutes: 30 }), NOW)).toBe(false);
+    expect(isPrebookDue(ride({ pickupAt: min(14), prebookAlertMinutes: null }), NOW)).toBe(true);
+    expect(isPrebookDue(ride({ pickupAt: min(16), prebookAlertMinutes: null }), NOW)).toBe(false);
+  });
+  it("stay off the map / nearest cars until then, also when already assigned", () => {
+    expect(isUpcomingPrebooking(ride({ pickupAt: min(120), status: "Assigned", prebookAlertMinutes: 45 }), NOW)).toBe(true);
+    expect(isUpcomingPrebooking(ride({ pickupAt: min(40), prebookAlertMinutes: 45 }), NOW)).toBe(false);
     expect(isUpcomingPrebooking(ride({ pickupAt: min(120), status: "PickedUp" }), NOW)).toBe(false);
+  });
+  it("work the same when the screen is not in English (status values are not translated)", () => {
+    setDictionaryForTests("sl", sl);
+    try { expect(inPrebookList(ride({ pickupAt: min(120) }), NOW)).toBe(true); }
+    finally { setDictionaryForTests("en", {}); }
   });
 });
 

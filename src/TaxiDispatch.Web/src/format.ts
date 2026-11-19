@@ -32,13 +32,24 @@ export const rideWho = (r: Ride) =>
 export const isPrebooked = (r: Ride) =>
   r.pickupAt != null && new Date(r.pickupAt).getTime() - new Date(r.createdAt).getTime() > 15 * 60000;
 
-/** A pre-booking stays in the pre-booked list until this many minutes before pickup. */
-export const PREBOOK_LEAD_MIN = 30;
+/** "Send ahead" minutes when a ride has none saved (rides from before the setting existed). */
+export const PREBOOK_ALERT_FALLBACK = 15;
 
-/** Ordered / assigned ride whose pickup is more than PREBOOK_LEAD_MIN minutes away. */
+/** Minutes before pickup when this pre-booking must be sent to the drivers (it turns red then). */
+export const prebookAlertMinutes = (r: Ride) => r.prebookAlertMinutes ?? PREBOOK_ALERT_FALLBACK;
+
+/** In the board's Pre-booked list: waiting for a car with a pickup time still ahead (a car assigned takes it out). */
+export const inPrebookList = (r: Ride, now: number) =>
+  r.status === "Ordered" && r.pickupAt != null && new Date(r.pickupAt).getTime() > now;
+
+/** Pre-booking whose "send ahead" time has come: red in the Pre-booked list. */
+export const isPrebookDue = (r: Ride, now: number) =>
+  inPrebookList(r, now) && new Date(r.pickupAt!).getTime() - now <= prebookAlertMinutes(r) * 60000;
+
+/** Ordered / assigned ride whose pickup is further away than its "send ahead" minutes: off the map, no nearest cars yet. */
 export const isUpcomingPrebooking = (r: Ride, now: number) =>
-  (r.status === t("Ordered") || r.status === "Assigned") && r.pickupAt != null
-  && new Date(r.pickupAt).getTime() - now > PREBOOK_LEAD_MIN * 60000;
+  (r.status === "Ordered" || r.status === "Assigned") && r.pickupAt != null
+  && new Date(r.pickupAt).getTime() - now > prebookAlertMinutes(r) * 60000;
 
 /** "Today", "Tomorrow" or e.g. "Wed 18. 11." for the pre-booked list. */
 export function dayLabel(iso: string, now: number) {

@@ -106,6 +106,9 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.Property(x => x.Phone).HasMaxLength(20);
             e.Property(x => x.Email).HasMaxLength(200);
             e.Property(x => x.Address).HasMaxLength(300);
+            e.Property(x => x.PostCode).HasMaxLength(10);
+            e.Property(x => x.TaxId).HasMaxLength(20);
+            e.HasIndex(x => x.TaxId);
             e.Property(x => x.DiscountPercent).HasPrecision(5, 2);
             e.Property(x => x.DefaultTaxRate).HasPrecision(5, 2);
             e.HasIndex(x => x.ShortName);
@@ -357,6 +360,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
                 t.HasCheckConstraint("chk_rides_status", $"status IN ({SnakeCaseEnumConverter<RideStatus>.SqlList})");
                 t.HasCheckConstraint("chk_rides_source", $"source IN ({SnakeCaseEnumConverter<RideSource>.SqlList})");
                 t.HasCheckConstraint("chk_rides_passengers", "passengers BETWEEN 1 AND 20");
+                t.HasCheckConstraint("chk_rides_prebook_alert", "prebook_alert_minutes IS NULL OR prebook_alert_minutes BETWEEN 0 AND 1440");
                 t.HasCheckConstraint("chk_rides_discount", "discount_percent BETWEEN 0 AND 100");
                 t.HasCheckConstraint("chk_rides_estimate", "estimated_price_min <= estimated_price_max");
                 t.HasCheckConstraint("chk_rides_assigned",
@@ -391,7 +395,10 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.HasData(
                 new AppSetting { Key = AppSetting.CommissionPercent, Value = "0" },
                 // this customer's order form: only these fields on Tab / Enter (user's choice)
-                new AppSetting { Key = AppSetting.OrderFormTabOrder, Value = "pickup,destination,note,company,submit" });
+                new AppSetting { Key = AppSetting.OrderFormTabOrder, Value = "pickup,destination,note,company,submit" },
+                // pre-booked rides: "send ahead" choices in the order form and the preselected one (user's values)
+                new AppSetting { Key = AppSetting.PrebookAlertOptions, Value = "15,30,45,60" },
+                new AppSetting { Key = AppSetting.PrebookAlertDefault, Value = "15" });
         });
 
         b.Entity<Zone>(e =>

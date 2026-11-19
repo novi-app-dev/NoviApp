@@ -89,6 +89,48 @@ public class SettingsController(TaxiDbContext db) : ApiControllerBase(db)
         return NoContent();
     }
 
+    /// <summary>"Send ahead" minutes for pre-booked rides: the choices in the order form and the preselected one.</summary>
+    [Authorize(Policy = Policies.Staff)]
+    [HttpGet("prebook")]
+    public async Task<PrebookSetting> GetPrebook() =>
+        new([.. await PrebookOptionsAsync(Db)], await PrebookDefaultAsync(Db));
+
+    [Authorize(Policy = Policies.Admin)]
+    [HttpPut("prebook")]
+    public async Task<IActionResult> SetPrebook(PrebookSetting req)
+    {
+        if (await ActingUserIdAsync() is not int userId) return NoActingUser();
+        var options = (req.Options ?? []).Distinct().Order().ToList();
+        if (options.Count is < 1 or > 10 || options.Any(m => m is < 1 or > 1440))
+            return ValidationProblem("Give 1 to 10 choices between 1 and 1440 minutes.");
+        if (!options.Contains(req.DefaultMinutes)) return ValidationProblem("The default must be one of the choices.");
+        await SetAsync(AppSetting.PrebookAlertOptions, string.Join(',', options), userId);
+        await SetAsync(AppSetting.PrebookAlertDefault, req.DefaultMinutes.ToString(CultureInfo.InvariantCulture), userId);
+        await Db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    private async Task SetAsync(string key, string value, int userId)
+    {
+        var s = await Db.AppSettings.FindAsync(key);
+        if (s is null) Db.AppSettings.Add(s = new AppSetting { Key = key });
+        s.Value = value;
+        s.UpdatedById = userId;
+        s.UpdatedAt = DateTime.UtcNow;
+    }
+
+    public static async Task<List<int>> PrebookOptionsAsync(TaxiDbContext db)
+    {
+        var v = await db.AppSettings.Where(s => s.Key == AppSetting.PrebookAlertOptions).Select(s => s.Value).FirstOrDefaultAsync();
+        var list = (v ?? "").Split(',').Select(x => int.TryParse(x, out var m) ? m : 0).Where(m => m > 0).ToList();
+        return list.Count > 0 ? list : [15, 30, 45, 60];
+    }
+
+    /// <summary>The preselected "send ahead" minutes (15 when not set).</summary>
+    public static async Task<int> PrebookDefaultAsync(TaxiDbContext db) =>
+        await db.AppSettings.Where(s => s.Key == AppSetting.PrebookAlertDefault).Select(s => s.Value).FirstOrDefaultAsync()
+            is { } v && int.TryParse(v, out var m) ? m : 15;
+
     /// <summary>The global commission %, 0 when not set.</summary>
     public static async Task<decimal> CommissionPercentAsync(TaxiDbContext db) =>
         await db.AppSettings.Where(s => s.Key == AppSetting.CommissionPercent).Select(s => s.Value).FirstOrDefaultAsync()
@@ -101,3 +143,6 @@ public record DocumentSetting([Range(0, 365)] int WarnDays);
 
 /// <param name="TabOrder">Order form field keys (front end names: pickup, destination, note, company, submit…); null = built-in order.</param>
 public record OrderFormSetting(string[]? TabOrder);
+
+/// <param name="Options">Minutes offered in the order form, e.g. 15, 30, 45, 60.</param>
+public record PrebookSetting(int[] Options, int DefaultMinutes);

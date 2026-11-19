@@ -36,8 +36,8 @@ export function CategoryChecks({ url, typeId, title, canWrite }: Props) {
       </div>
       {groups.length === 0 && all.data && <p className="muted small">{t("No categories defined (Admin → Categories).")}</p>}
       {groups.map(([type, list]) => (
-        <div key={type} className="request-group">
-          {typeId == null && <span className="muted small">{t(type)}</span>}
+        <div key={type} className={`request-group ${type === "Driver" ? "driver" : "vehicle"}`}>
+          {typeId == null && <span className="request-type">{t(type)}</span>}
           {list.map(c => (
             <label key={c.id} className="check" title={c.description ?? undefined}>
               <input type="checkbox" disabled={!canWrite || checked == null} checked={checked?.includes(c.id) ?? false}

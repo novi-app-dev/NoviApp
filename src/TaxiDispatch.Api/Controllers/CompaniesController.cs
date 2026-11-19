@@ -11,7 +11,7 @@ namespace TaxiDispatch.Api.Controllers;
 
 public class CompaniesController(TaxiDbContext db, PhoneNormalizer phones) : ApiControllerBase(db)
 {
-    /// <param name="search">part of the name or short name</param>
+    /// <param name="search">part of the name, short name or tax id</param>
     [HttpGet]
     public async Task<PagedResult<CompanyDto>> GetAll(string? search, int page = 1, int pageSize = 50)
     {
@@ -19,7 +19,8 @@ public class CompaniesController(TaxiDbContext db, PhoneNormalizer phones) : Api
         page = Math.Max(page, 1);
         var q = Db.Companies.AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))
-            q = q.Where(c => EF.Functions.ILike(c.Name, $"%{search}%") || EF.Functions.ILike(c.ShortName!, $"%{search}%"));
+            q = q.Where(c => EF.Functions.ILike(c.Name, $"%{search}%") || EF.Functions.ILike(c.ShortName!, $"%{search}%")
+                || EF.Functions.ILike(c.TaxId!, $"%{search}%"));
         var total = await q.CountAsync();
         var items = await q.OrderBy(c => c.Name).Skip((page - 1) * pageSize).Take(pageSize)
             .Select(CompanyDto.Projection).ToListAsync();
@@ -130,7 +131,8 @@ public record CompanyDto(
     bool DelayedPayment, int? DefaultPaymentTypeId, string? DefaultPaymentType,
     int? DefaultTariffId, string? DefaultTariff, decimal? DiscountPercent,
     bool SignatureRequired, bool TaxableEntity, decimal? DefaultTaxRate, string? Notes,
-    int CreatedById, DateTime CreatedAt, int? UpdatedById, DateTime? UpdatedAt)
+    int CreatedById, DateTime CreatedAt, int? UpdatedById, DateTime? UpdatedAt,
+    string? TaxId, string? PostCode)
 {
     public static readonly System.Linq.Expressions.Expression<Func<Company, CompanyDto>> Projection =
         c => new CompanyDto(c.Id, c.Name, c.ShortName, c.Category, c.CompanyType,
@@ -138,7 +140,8 @@ public record CompanyDto(
             c.DelayedPayment, c.DefaultPaymentTypeId, c.DefaultPaymentType!.Name,
             c.DefaultTariffId, c.DefaultTariff!.Name, c.DiscountPercent,
             c.SignatureRequired, c.TaxableEntity, c.DefaultTaxRate, c.Notes,
-            c.CreatedById, c.CreatedAt, c.UpdatedById, c.UpdatedAt);
+            c.CreatedById, c.CreatedAt, c.UpdatedById, c.UpdatedAt,
+            c.TaxId, c.PostCode);
 }
 
 public record CompanyRequest(
@@ -156,7 +159,9 @@ public record CompanyRequest(
     bool SignatureRequired,
     bool TaxableEntity,
     [Range(0, 100)] decimal? DefaultTaxRate,
-    string? Notes) : IValidatableObject
+    string? Notes,
+    [MaxLength(20)] string? TaxId = null,
+    [MaxLength(10)] string? PostCode = null) : IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext _)
     {
@@ -181,5 +186,7 @@ public record CompanyRequest(
         c.TaxableEntity = TaxableEntity;
         c.DefaultTaxRate = DefaultTaxRate;
         c.Notes = Notes;
+        c.TaxId = string.IsNullOrWhiteSpace(TaxId) ? null : TaxId.Trim();
+        c.PostCode = string.IsNullOrWhiteSpace(PostCode) ? null : PostCode.Trim();
     }
 }

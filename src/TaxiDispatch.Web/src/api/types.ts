@@ -31,6 +31,8 @@ export interface Ride {
   destinationLat: number | null;
   destinationLng: number | null;
   pickupAt: string | null;
+  /** Pre-booking: minutes before pickup when it turns red in the Pre-booked list. */
+  prebookAlertMinutes: number | null;
   routeDistanceKm: number | null;
   routeDurationMin: number | null;
   tariffId: number;
@@ -85,6 +87,8 @@ export interface RideRequest {
   note: string | null;
   /** null = the stand of the pickup address (worked out by the API), 0 = no stand. */
   standId?: number | null;
+  /** Pre-booking: minutes before pickup when it turns red (null = the default setting). */
+  prebookAlertMinutes?: number | null;
   /** null = the zone of the pickup address (worked out by the API), 0 = no zone. */
   zoneId?: number | null;
 }

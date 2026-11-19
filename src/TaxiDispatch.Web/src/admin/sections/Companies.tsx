@@ -14,7 +14,7 @@ export function Companies({ sel, go }: SectionProps) {
   const canWrite = can("supervisor");
   return (
     <Split missing={one.error} hint={t("Select a company (hotel, firm…), or add a new one.")}
-      list={<ListPane<AdminCompany> name="companies" searchPlaceholder={t("Name or short name")}
+      list={<ListPane<AdminCompany> name="companies" searchPlaceholder={t("Name, short name or tax number")}
         url={(search, _f, pageSize) => `/api/companies?${q({ search, pageSize })}`}
         row={c => ({
           title: c.name,
@@ -22,7 +22,7 @@ export function Companies({ sel, go }: SectionProps) {
           badge: c.delayedPayment ? <Badge kind="ok">{t("invoice")}</Badge> : null,
         })}
         getId={c => c.id} selectedId={typeof sel === "number" ? sel : null} onSelect={go}
-        onNew={canWrite ? () => go("new") : undefined} newLabel={t(t("New company"))} />}>
+        onNew={canWrite ? () => go("new") : undefined} newLabel={t("New company")} />}>
       {sel === "new" && <CompanyForm key="new" company={null} canWrite={canWrite} onSaved={go} onDeleted={() => go(null)} />}
       {typeof sel === "number" && one.data && (
         <>
@@ -44,7 +44,7 @@ function CompanyForm({ company: c, canWrite, onSaved, onDeleted }: {
   const payments = useList<AdminPaymentType>(["payments-all"], "/api/paymenttypes");
   const { values: v, set } = useForm({
     name: c?.name ?? "", shortName: c?.shortName ?? "", category: c?.category ?? "", companyType: (c?.companyType ?? "External") as CompanyType | null,
-    phone: c?.phone ?? "", email: c?.email ?? "", address: c?.address ?? "", delayedPayment: c?.delayedPayment ?? false,
+    phone: c?.phone ?? "", email: c?.email ?? "", address: c?.address ?? "", postCode: c?.postCode ?? "", taxId: c?.taxId ?? "", delayedPayment: c?.delayedPayment ?? false,
     defaultPaymentTypeId: c?.defaultPaymentTypeId ?? null, defaultTariffId: c?.defaultTariffId ?? null,
     discountPercent: c?.discountPercent ?? null, signatureRequired: c?.signatureRequired ?? false,
     taxableEntity: c?.taxableEntity ?? false, defaultTaxRate: c?.defaultTaxRate ?? null, notes: c?.notes ?? "",
@@ -54,7 +54,7 @@ function CompanyForm({ company: c, canWrite, onSaved, onDeleted }: {
     e.preventDefault();
     const body: CompanyRequest = {
       name: v.name.trim(), shortName: orNull(v.shortName), category: orNull(v.category), companyType: v.companyType ?? "External",
-      phone: orNull(v.phone), email: orNull(v.email), address: orNull(v.address), delayedPayment: v.delayedPayment,
+      phone: orNull(v.phone), email: orNull(v.email), address: orNull(v.address), postCode: orNull(v.postCode), taxId: orNull(v.taxId), delayedPayment: v.delayedPayment,
       defaultPaymentTypeId: v.defaultPaymentTypeId, defaultTariffId: v.defaultTariffId, discountPercent: v.discountPercent,
       signatureRequired: v.signatureRequired, taxableEntity: v.taxableEntity, defaultTaxRate: v.defaultTaxRate, notes: orNull(v.notes),
     };
@@ -78,6 +78,8 @@ function CompanyForm({ company: c, canWrite, onSaved, onDeleted }: {
         <TextField label={t("E-mail")} value={v.email} onChange={set("email")} maxLength={200} disabled={ro} type="email" />
         <TextField label={t("Address")} value={v.address} onChange={set("address")} maxLength={300} disabled={ro}
           hint={t("Used as pickup when the company calls")} />
+        <TextField label={t("Post code")} value={v.postCode} onChange={set("postCode")} maxLength={10} disabled={ro} />
+        <TextField label={t("Tax number")} value={v.taxId} onChange={set("taxId")} maxLength={20} disabled={ro} />
         <SelectField label={t("Default tariff")} value={v.defaultTariffId} onChange={set("defaultTariffId")} disabled={ro} empty={t("Default tariff")}
           options={(tariffs.data?.items ?? []).map(tItem => [tItem.id, tItem.name])} />
         <SelectField label={t("Default payment")} value={v.defaultPaymentTypeId} onChange={set("defaultPaymentTypeId")} disabled={ro} empty={t("None")}

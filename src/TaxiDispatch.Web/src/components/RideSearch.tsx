@@ -6,6 +6,7 @@ import { can } from "../admin/useCrud";
 import { money, RIDE_STATUS_LABEL } from "../format";
 import { Dialog } from "./Dialog";
 import { PageShell } from "./PageShell";
+import { allCompanies } from "../api/hooks";
 
 import { t, locale } from "../i18n";
 /** An archived ride as the history API returns it (names copied in, no links to the main database). */
@@ -62,7 +63,7 @@ export function RideSearch() {
 
   const companies = useQuery({
     queryKey: ["companies-all"], staleTime: 300000,
-    queryFn: async () => (await api<Paged<{ id: number; name: string }>>("/api/companies?pageSize=500")).items,
+    queryFn: () => allCompanies<{ id: number; name: string }>(),
   });
   const drivers = useQuery({
     queryKey: ["drivers-all"], staleTime: 300000,

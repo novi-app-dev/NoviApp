@@ -2,7 +2,7 @@ namespace TaxiDispatch.Api.Entities;
 
 /// <summary>
 /// Key / value settings: how this customer wants the system set up, changed on the admin "System settings" page
-/// (CommissionPercent, DocumentWarnDays, OrderFormTabOrder).
+/// (CommissionPercent, DocumentWarnDays, OrderFormTabOrder, PrebookAlertOptions, PrebookAlertDefault).
 /// </summary>
 public class AppSetting
 {
@@ -11,6 +11,12 @@ public class AppSetting
 
     /// <summary>Comma-separated order form field keys that Tab / Enter visit, in order (missing row = the built-in order).</summary>
     public const string OrderFormTabOrder = "OrderFormTabOrder";
+
+    /// <summary>Comma-separated minutes offered as "send ahead" for pre-booked rides, e.g. "15,30,45,60".</summary>
+    public const string PrebookAlertOptions = "PrebookAlertOptions";
+
+    /// <summary>The preselected "send ahead" minutes (one of the options).</summary>
+    public const string PrebookAlertDefault = "PrebookAlertDefault";
 
     public string Key { get; set; } = null!;
     public string Value { get; set; } = null!;

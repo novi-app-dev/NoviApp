@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { SectionProps } from "../Admin";
-import { FormActions, NumberField } from "../fields";
+import { FormActions, NumberField, SelectField, TextField } from "../fields";
 import { can, useOne, useWrite } from "../useCrud";
 import { DEFAULT_TAB_ORDER, effectiveTabOrder, fieldLabel, ORDER_FORM_FIELDS } from "../../tabOrder";
 
@@ -38,6 +38,7 @@ export function Settings(_: SectionProps) {
         <FormActions canWrite={canWrite} busy={write.busy} isNew={false} />
       </form>
       <DocumentWarnForm />
+      <PrebookForm />
       <TabOrderForm />
     </div>
   );
@@ -121,6 +122,35 @@ function TabOrderForm() {
           <button type="button" disabled={isDefault} onClick={() => setOrder(DEFAULT_TAB_ORDER)}>{t("Every field, as laid out")}</button>
         </div>
       )}
+      <FormActions canWrite={canWrite} busy={write.busy} isNew={false} />
+    </form>
+  );
+}
+
+/** Pre-booked rides: the "send ahead" choices in the order form and the preselected one. */
+function PrebookForm() {
+  const current = useOne<{ options: number[]; defaultMinutes: number }>("/api/settings/prebook");
+  const write = useWrite();
+  const canWrite = can("admin");
+  const [text, setText] = useState("");
+  const [def, setDef] = useState<number | null>(null);
+  useEffect(() => { if (current.data) { setText(current.data.options.join(", ")); setDef(current.data.defaultMinutes); } }, [current.data]);
+  const options = [...new Set(text.split(/[,\s]+/).map(Number).filter(n => Number.isInteger(n) && n > 0))].sort((a, b) => a - b);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    write.run("/api/settings/prebook", "PUT", { options, defaultMinutes: def }, t("Pre-booking settings saved")).catch(() => {});
+  }
+
+  return (
+    <form className="record" onSubmit={submit}>
+      <div className="record-head"><h2>{t("Pre-booked rides")}</h2></div>
+      <p className="muted">{t("A pre-booked ride waits in the Pre-booked list until a car is assigned. It turns red this many minutes before pickup, so the dispatcher knows it is time to send it. The order form offers these choices.")}</p>
+      <div className="form-grid">
+        <TextField label={t("Choices (minutes)")} value={text} onChange={setText} disabled={!canWrite} hint={t("e.g. 15, 30, 45, 60")} />
+        <SelectField<number> label={t("Preselected")} value={def} onChange={setDef} disabled={!canWrite} required
+          options={options.map(m => [m, t("{n} min before", { n: m })])} />
+      </div>
       <FormActions canWrite={canWrite} busy={write.busy} isNew={false} />
     </form>
   );

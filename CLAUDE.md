@@ -83,15 +83,19 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   has a `node:22-alpine` stage that builds it. Dev: `.claude/launch.json` "dispatch-web" = Vite on 5173, `/api` proxied to 8080,
   open `/dispatch/`. The container serves the build baked into the image, so UI changes need `docker compose up -d --build`.
   Refreshed by live push (SignalR, see below); polls `/api/rides/open` + `/api/units` as fallback.
-  Two windows (two monitors): `/dispatch/` = call center (full-width board; new order / edit / ride details in `components/Dialog.tsx` over it, driven by the same `drawer` state; no side panel any more; order form = wide dialog that must never scroll (user rule): main fields left (`.order-fields`: phone row, pickup, stand/zone, destination, note, company, buttons) + right column (`.order-side`, CSS order 2: map whose height follows the window via clamp(), nearest cars, then `.order-extra` = pickup time, tariff, payment, special requests), `CallerSummary` (`components/CallerHistory.tsx`) = one line in the dialog title row (form never grows): caller name + VIP / BLOCKED chips + Not this caller, calls · completed rides (`CallerInfo.completedRides`: main rides by phone_number_id or passenger phone + ride_history by phone) · last call, last ride status from `GET /api/rides?phone=` (active first, "Open ride"); board lists scroll separately (`.board .group` overflow, sticky `.group-head` with a per-list search, `matches()` in RideBoard.tsx); `CallCenter` in App.tsx),
+  Two windows (two monitors): `/dispatch/` = call center (full-width board; new order / edit / ride details in `components/Dialog.tsx` over it, driven by the same `drawer` state; no side panel any more; order form = wide dialog that must never scroll (user rule): main fields left (`.order-fields`: phone row, pickup, stand/zone, destination, note, company, buttons) + right column (`.order-side`, CSS order 2: map whose height follows the window via clamp(), nearest cars, then `.order-extra` = pickup time, tariff, payment, special requests: one tinted box per category type, `.request-group.driver` blue / `.vehicle` green, checkboxes in a grid with equal column widths so they align across boxes — same classes in admin `CategoryChecks`), `CallerSummary` (`components/CallerHistory.tsx`) = one line in the dialog title row (form never grows): caller name + VIP / BLOCKED chips + Not this caller, calls · completed rides (`CallerInfo.completedRides`: main rides by phone_number_id or passenger phone + ride_history by phone) · last call, last ride status from `GET /api/rides?phone=` (active first, "Open ride"); board lists scroll separately (`.board .group` overflow, sticky `.group-head` with a per-list search, `matches()` in RideBoard.tsx); `CallCenter` in App.tsx),
   `/dispatch/map` = map (`components/MapWindow.tsx`, chosen by `isMapWindow()` from the path; no router).
   `src/sync.ts` BroadcastChannel "taxi-dispatch": call center sends `state` (selected ride id, nearest list, order draft,
   picking); map sends `select` / `pick` / `cancelPick`; `hello` / `bye` / `mapBye` for linking; `token` keeps login/logout
   in step (`auth.set(token, fromOtherWindow)`). Each window polls the API itself.
-  Pre-bookings: `isUpcomingPrebooking` (format.ts, pickup > `PREBOOK_LEAD_MIN` = 30 min ahead) puts ordered/assigned rides
-  in the board's "Pre-booked" group (by day), hides them from the map unless selected, and skips nearest cars for them;
-  edit / cancel / assign ahead work as for any open ride (rides are cancelled, never deleted).
-  Order form company = type-ahead `components/CompanyInput.tsx` over External companies (`usePartnerCompanies`, `/api/companies?pageSize=500` filtered
+  Pre-bookings (user's rules): each ride has `rides.prebook_alert_minutes` ("send ahead", set only with a pickup time;
+  order form drop-down right of the date/time, choices + preselected from app_settings `PrebookAlertOptions` "15,30,45,60" /
+  `PrebookAlertDefault` 15, `GET/PUT /api/settings/prebook`, System settings "Pre-booked rides"; API fills the default when
+  none is sent). format.ts: `inPrebookList` = Ordered with pickup ahead → board "Pre-booked" group (by day) until a car is
+  assigned (or pickup passes → Waiting for a car); `isPrebookDue` = within its minutes → red `.card.due` "· send now";
+  `isUpcomingPrebooking` = Ordered/Assigned further away than its minutes → off the map, no nearest cars / suggestion,
+  no pickup / no-show buttons. Status comparisons use raw enum values (never t("Ordered")). Rides are cancelled, never deleted.
+  Order form company = type-ahead `components/CompanyInput.tsx` over External companies (`usePartnerCompanies` via `allCompanies()` = every page of `/api/companies` (max 500 per page; ~700 companies), filtered
   client-side); picking one applies its tariff / payment / special requests / address like the phone lookup does.
   Order form map (`components/OrderMap.tsx`): route from the estimate + `GET /api/units/nearest` (`useNearestToPoint`,
   every 10 s) = nearest free cars meeting ALL ticked requests (`NearestUnitFinder` in `Services/Units`, also behind
@@ -214,6 +218,12 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
 - Only one month of calls kept. Users are disabled (disabled_by/at), never deleted.
 - `roles` = id, role, description. `categories` = one table for driver + vehicle categories, `type_id` → `category_types`;
   no audit columns on `categories`. Companies get categories via `company_categories`.
+- Companies imported from the old system (Companys.xlsx, 701 rows, old ids kept) by migration `ImportCompanies`
+  (`*.Seed.cs`, generated). User's choices: one-time migration; new columns `tax_id` + `post_code` (admin form, list search
+  matches tax id); old payment type 1 = Cash, 2 = Card, -1 = none; tariff ids kept; internal_company → internal;
+  `inserted` → created_at; e-invoice / contract number / coupon etc. dropped. Special requests (`default_type1..20`,
+  `default_vehicle_type1..20`) NOT imported: no number → category mapping yet (user can send one). Inserted only when a
+  user exists (created_by = first active admin), so empty DBs (tests, e2e, fresh install) get none.
 - Tariff and payment type fields exactly as in the entities (payment_types has `code`, `call_center`, `user`).
 - Driver fields as listed by the user + `driver_number` (they picked it); payment info and documents tables were designed by Claude
   and accepted. Driver ↔ vehicle link = `drivers.default_vehicle_id` (nullable, several drivers may share a car).

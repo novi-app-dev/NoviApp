@@ -6,7 +6,7 @@ import { refreshAll, rideApi, useDriverSearch, useRideAction } from "../api/hook
 import type { NearestUnit, Ride } from "../api/types";
 import { useRideSuggestion } from "../api/hooks";
 import { useDebounced } from "./AddressInput";
-import { dateTime, docLabel, isUpcomingPrebooking, money, PREBOOK_LEAD_MIN, priceRange, RIDE_STATUS_LABEL, time, suggestionReason } from "../format";
+import { dateTime, docLabel, isUpcomingPrebooking, money, prebookAlertMinutes, priceRange, RIDE_STATUS_LABEL, time, suggestionReason } from "../format";
 import { useToast } from "./Toast";
 
 import { t } from "../i18n";
@@ -26,7 +26,7 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
   const canAssign = r.status === "Ordered" || r.status === "Assigned";
   // every open ride can be changed (also with passenger, e.g. a new destination); cancel only before pickup
   const isOpen = canAssign || r.status === "PickedUp";
-  // pre-booking more than 30 min ahead: edit / cancel / assign ahead; pickup, no-show and nearest cars come later
+  // pre-booking before its "send ahead" time: edit / cancel / assign ahead; pickup, no-show and nearest cars come later
   const upcoming = isUpcomingPrebooking(r, Date.now());
 
   return (
@@ -66,7 +66,7 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
       {dialog === "complete" && <CompleteForm ride={r} onCancel={() => setDialog("none")} onDone={onClose} />}
 
       {canAssign && !upcoming && <NearestList ride={r} nearest={nearest} />}
-      {upcoming && <p className="muted small">{t("Nearest free cars show from {n} minutes before pickup. You can assign a driver ahead below.", { n: PREBOOK_LEAD_MIN })}</p>}
+      {upcoming && <p className="muted small">{t("Nearest free cars show from {n} minutes before pickup. You can assign a driver ahead below.", { n: prebookAlertMinutes(r) })}</p>}
       {canAssign && <DriverAssign ride={r} />}
     </div>
   );

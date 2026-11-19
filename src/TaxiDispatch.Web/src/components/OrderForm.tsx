@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, q } from "../api/client";
 import {
-  refreshAll, rideApi, useCategories, useEstimate, useLocate, useNearestToPoint, useOrderFormSetting, useSuggestionForPoint, usePartnerCompanies, usePaymentTypes, useTariffs,
+  refreshAll, rideApi, useCategories, useEstimate, useLocate, useNearestToPoint, useOrderFormSetting, usePrebookSetting, useSuggestionForPoint, usePartnerCompanies, usePaymentTypes, useTariffs,
 } from "../api/hooks";
 import { OrderMap } from "./OrderMap";
 import type { CallerInfo, Category, GeoPlace, Ride, RideRequest } from "../api/types";
@@ -58,6 +58,10 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
     ? { text: ride.destinationAddress, lat: ride.destinationLat, lng: ride.destinationLng } : emptyAddr);
   const [asap, setAsap] = useState(!ride?.pickupAt);
   const [pickupAt, setPickupAt] = useState(toLocalInput(ride?.pickupAt ?? null));
+  // pre-booking: minutes before pickup when it turns red in the Pre-booked list (null = the setting's default)
+  const prebook = usePrebookSetting();
+  const [alertMinutes, setAlertMinutes] = useState<number | null>(ride?.prebookAlertMinutes ?? null);
+  const shownAlert = alertMinutes ?? prebook.data?.defaultMinutes ?? null;
   const [tariffId, setTariffId] = useState<number | null>(ride?.tariffId ?? null);
   const [paymentTypeId, setPaymentTypeId] = useState<number | null>(ride?.paymentTypeId ?? null);
   const [categoryIds, setCategoryIds] = useState<number[]>(ride?.specialRequests.map(c => c.id) ?? []);
@@ -209,6 +213,7 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
       destinationLat: destination.text.trim() ? destination.lat : null,
       destinationLng: destination.text.trim() ? destination.lng : null,
       pickupAt: asap ? null : fromLocalInput(pickupAt),
+      prebookAlertMinutes: asap ? null : shownAlert,
       tariffId, paymentTypeId, categoryIds, note: note.trim() || null,
       zoneId: areaValue(zone), standId: areaValue(stand),
       callId: ride ? undefined : call?.callId ?? null,
@@ -307,9 +312,16 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
       <section className="order-extra">
       <div className="field" data-field="pickupTime">
         <label>{t("Pickup time")}</label>
-        <div className="row">
+        <div className="row pickup-time-row">
           <label className="check"><input type="checkbox" checked={asap} onChange={e => setAsap(e.target.checked)} />{" "}{t("As soon as possible")}</label>
           {!asap && <input type="datetime-local" value={pickupAt} onChange={e => setPickupAt(e.target.value)} aria-label={t("Pickup time")} />}
+          {!asap && (
+            <select className="prebook-alert" value={shownAlert ?? ""} onChange={e => setAlertMinutes(Number(e.target.value))}
+              aria-label={t("Send ahead")} title={t("Turns red in the Pre-booked list this many minutes before pickup")}>
+              {[...new Set([...(prebook.data?.options ?? []), ...(shownAlert != null ? [shownAlert] : [])])].sort((a, b) => a - b)
+                .map(m => <option key={m} value={m}>{t("{n} min before", { n: m })}</option>)}
+            </select>
+          )}
         </div>
       </div>
 
@@ -334,8 +346,8 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
         <fieldset className="requests" data-field="requests">
           <legend>{t("Special requests")}</legend>
           {byType.map(([type, list]) => (
-            <div key={type} className="request-group">
-              <span className="muted small">{t(type)}</span>
+            <div key={type} className={`request-group ${type === "Driver" ? "driver" : "vehicle"}`}>
+              <span className="request-type">{t(type)}</span>
               {list.map(c => (
                 <label key={c.id} className="check" title={c.description ?? undefined}>
                   <input type="checkbox" checked={categoryIds.includes(c.id)}

@@ -39,6 +39,14 @@ export const useStandQueues = () => {
   return useQuery({ queryKey: ["units", "stand-queues"], queryFn: () => api<StandQueue[]>("/api/stands/queues"), refetchInterval });
 };
 
+/** "Send ahead" minutes for pre-booked rides (choices + preselected), from the System settings. */
+export const usePrebookSetting = () =>
+  useQuery({
+    queryKey: ["settings", "prebook"],
+    queryFn: () => api<{ options: number[]; defaultMinutes: number }>("/api/settings/prebook"),
+    staleTime: 5 * 60_000,
+  });
+
 /** Order form Tab / Enter order from the System settings (null = built-in order). */
 export const useOrderFormSetting = () =>
   useQuery({
@@ -163,10 +171,20 @@ export const usePaymentTypes = () =>
   useQuery({ queryKey: ["payment-types"], queryFn: () => api<PaymentType[]>("/api/paymenttypes?callCenter=true"), staleTime: 300000 });
 
 /** External (partner) companies for the order form's company drop-down, by name. */
+/** Every company (the list endpoint caps a page at 500; the customer has ~700). */
+export async function allCompanies<T>(): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 1; ; page++) {
+    const res = await api<Paged<T>>(`/api/companies?${q({ page, pageSize: 500 })}`);
+    items.push(...res.items);
+    if (!res.items.length || items.length >= res.total) return items;
+  }
+}
+
 export const usePartnerCompanies = () =>
   useQuery({
     queryKey: ["partner-companies"],
-    queryFn: async () => (await api<Paged<PartnerCompany>>("/api/companies?pageSize=500")).items
+    queryFn: async () => (await allCompanies<PartnerCompany>())
       .filter(c => c.companyType === "External"),
     staleTime: 60000,
   });

@@ -61,6 +61,9 @@ public class Ride
     /// <summary>NULL = as soon as possible; set = pre-booked.</summary>
     public DateTime? PickupAt { get; set; }
 
+    /// <summary>Pre-booking: minutes before pickup when the ride turns red in the Pre-booked list (time to send it). NULL for ASAP rides.</summary>
+    public int? PrebookAlertMinutes { get; set; }
+
     /// <summary>From OSRM. NULL when there is no destination or routing was unavailable.</summary>
     public decimal? RouteDistanceKm { get; set; }
     public int? RouteDurationMin { get; set; }

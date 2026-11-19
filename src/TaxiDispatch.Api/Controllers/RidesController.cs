@@ -376,6 +376,10 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         r.Passengers = req.Passengers ?? 1;
         r.Source = req.Source;
         r.PickupAt = req.PickupAt?.ToUniversalTime();
+        // only a pre-booking has a "send ahead" time; left out on an edit = unchanged
+        if (r.PickupAt is null) r.PrebookAlertMinutes = null;
+        else if (req.PrebookAlertMinutes is { } alert) r.PrebookAlertMinutes = alert;
+        else r.PrebookAlertMinutes ??= await SettingsController.PrebookDefaultAsync(Db);
         r.Note = req.Note;
 
         // tariff, payment type, discount, signature: from the request, else the company, else the default tariff
@@ -530,6 +534,7 @@ public record RideDto(
     string? PassengerName, string? PassengerPhone, short Passengers,
     string PickupAddress, decimal? PickupLat, decimal? PickupLng,
     string? DestinationAddress, decimal? DestinationLat, decimal? DestinationLng, DateTime? PickupAt,
+    int? PrebookAlertMinutes,
     decimal? RouteDistanceKm, int? RouteDurationMin,
     int TariffId, string Tariff, int? PaymentTypeId, string? PaymentType, decimal? DiscountPercent, bool SignatureRequired,
     decimal? EstimatedPriceMin, decimal? EstimatedPriceMax, decimal? FinalPrice, decimal? FinalDistanceKm, int? WaitMinutes,
@@ -547,6 +552,7 @@ public record RideDto(
             r.PassengerName, r.PassengerPhone, r.Passengers,
             r.PickupAddress, r.PickupLat, r.PickupLng,
             r.DestinationAddress, r.DestinationLat, r.DestinationLng, r.PickupAt,
+            r.PrebookAlertMinutes,
             r.RouteDistanceKm, r.RouteDurationMin,
             r.TariffId, r.Tariff.Name, r.PaymentTypeId, r.PaymentType!.Name, r.DiscountPercent, r.SignatureRequired,
             r.EstimatedPriceMin, r.EstimatedPriceMax, r.FinalPrice, r.FinalDistanceKm, r.WaitMinutes,
@@ -564,6 +570,7 @@ public record RideDto(
 /// <param name="CategoryIds">Special requests. Null = take the company's (new ride or other company).</param>
 /// <param name="StandId">Stand picked in the order form. Null = the stand whose address area holds the pickup
 /// (re-checked when the pickup changes), 0 = no stand.</param>
+/// <param name="PrebookAlertMinutes">Pre-booking: minutes before pickup when it turns red in the Pre-booked list; null = the default setting.</param>
 /// <param name="ZoneId">Zone picked in the order form; null = the zone polygon holding the pickup, 0 = no zone.</param>
 public record RideRequest(
     long? CallId,
@@ -585,7 +592,8 @@ public record RideRequest(
     List<int>? CategoryIds,
     string? Note,
     int? StandId = null,
-    int? ZoneId = null) : IValidatableObject
+    int? ZoneId = null,
+    [Range(0, 1440)] int? PrebookAlertMinutes = null) : IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext _)
     {

@@ -36,6 +36,7 @@ export interface AdminCompany {
   phone: string | null; email: string | null; address: string | null; delayedPayment: boolean;
   defaultPaymentTypeId: number | null; defaultPaymentType: string | null; defaultTariffId: number | null; defaultTariff: string | null;
   discountPercent: number | null; signatureRequired: boolean; taxableEntity: boolean; defaultTaxRate: number | null; notes: string | null;
+  taxId: string | null; postCode: string | null;
 }
 export type CompanyRequest = Omit<AdminCompany, "id" | "defaultPaymentType" | "defaultTariff">;
 
