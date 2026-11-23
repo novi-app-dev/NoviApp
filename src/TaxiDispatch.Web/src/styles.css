@@ -126,7 +126,9 @@ header.top h1 { font-size: 16px; margin: 0; }
 .unit.offline circle, .unit.offline path { fill: var(--offline); } .unit.free circle, .unit.free path { fill: var(--free); }
 .unit.assigning circle, .unit.assigning path { fill: var(--assigning); } .unit.to_customer circle, .unit.to_customer path { fill: var(--to_customer); }
 .unit.with_customer circle, .unit.with_customer path { fill: var(--with_customer); }
-.unit span { position: absolute; left: 50%; top: 31px; transform: translateX(-50%); background: #fff; border: 1px solid #555; border-radius: 3px; padding: 0 3px; font: 600 11px/14px system-ui, sans-serif; color: #111; white-space: nowrap; }
+.unit span { position: absolute; left: 50%; top: 31px; transform: translateX(-50%); background: #fff; border: 1px solid #555; border-radius: 3px; padding: 0 4px; font: 600 13px/17px system-ui, sans-serif; color: #111; white-space: nowrap; transition: font-size .12s, line-height .12s, padding .12s; }
+/* mouse over a car = bigger number (the marker also rises above its neighbours: riseOnHover) */
+.unit:hover span { font-size: 18px; line-height: 23px; padding: 1px 6px; border-width: 2px; }
 .unit.nomatch span { border-style: dashed; color: #555; }
 .unit.hit span { background: #ffeb3b; }
 .ride-pin { width: 28px; height: 28px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--Ordered); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; }

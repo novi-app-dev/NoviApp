@@ -37,7 +37,7 @@ export function OrderMap({ pickup, destination, route, cars, likely, picking, on
           pathOptions={c === likely ? { color: "#1f9d55", weight: 3, opacity: .9 } : { color: "#667085", weight: 2, opacity: .7, dashArray: "4 6" }} />
       ))}
       {cars.map(c => (
-        <Marker key={c.feedId} position={[c.lat, c.lng]} icon={carIcon(c, c === likely)} zIndexOffset={c === likely ? 500 : 0}>
+        <Marker key={c.feedId} position={[c.lat, c.lng]} icon={carIcon(c, c === likely)} zIndexOffset={c === likely ? 500 : 0} riseOnHover riseOffset={3000}>
           <Tooltip direction="top" offset={[0, -14]}>
             {c.title} · {c.vehicle.registration}{c.driver ? ` · ${c.driver.name}` : ` · ${t("no driver")}`}<br />
             {c.etaMin != null ? t("{n} min", { n: c.etaMin }) : "–"} · {c.distanceKm} km{c.byRoad ? "" : ` (${t("air")})`}

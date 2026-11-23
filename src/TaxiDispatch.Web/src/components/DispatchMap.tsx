@@ -121,7 +121,7 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
 
         {visibleUnits.map(u => (
           <Marker key={u.feedId} position={[u.lat, u.lng]} icon={unitIcon(u, needle !== "" && u.title.toLowerCase() === needle)}
-            zIndexOffset={nearestIds.has(u.feedId) ? 500 : 0}>
+            zIndexOffset={nearestIds.has(u.feedId) ? 500 : 0} riseOnHover riseOffset={3000}>
             <Popup minWidth={200}><UnitPopup u={u} onShowRoute={() => showRouteOf(u.title)} /></Popup>
           </Marker>
         ))}
