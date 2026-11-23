@@ -98,6 +98,25 @@ header.top h1 { font-size: 16px; margin: 0; }
 .map-tools input[type="search"] { width: 120px; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
 .map-tools select.map-category { max-width: 180px; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
 .map-tools select.map-category.on { border-color: var(--accent, #2563eb); background: #e6efff; font-weight: 600; }
+.map-tools .map-route-btn { box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+.map-tools .map-route-btn.on { background: #e6efff; border-color: var(--accent, #2563eb); font-weight: 600; }
+.map-wrap.routing .unit { opacity: .35; }
+.route-panel { position: absolute; z-index: 1001; left: 10px; bottom: 24px; width: min(620px, calc(100% - 20px)); background: var(--panel, #fff);
+  border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0,0,0,.2); padding: 8px 10px; }
+.route-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.route-panel input:not([type="range"]), .route-panel select { width: auto; }
+.route-form input[size] { width: 90px; }
+.route-form input[type="datetime-local"] { width: 180px; }
+.route-panel p { margin: 6px 0 0; }
+.route-player { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.route-player input[type="range"] { flex: 1; min-width: 120px; }
+.route-now { white-space: nowrap; min-width: 140px; }
+.route-stop { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 2px solid #475467; color: #475467; font-size: 11px;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.route-car { width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 3px solid var(--unknown); display: flex; align-items: center;
+  justify-content: center; font-size: 13px; box-shadow: 0 1px 5px rgba(0,0,0,.4); }
+.route-car.free { border-color: var(--free); } .route-car.assigning { border-color: var(--assigning); }
+.route-car.to_customer { border-color: var(--to_customer); } .route-car.with_customer { border-color: var(--with_customer); } .route-car.offline { border-color: var(--offline); }
 .map-category-count { background: rgba(255,255,255,.92); padding: 3px 8px; border-radius: 12px; font-size: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 .map-tools label { display: inline-flex; align-items: center; gap: 4px; background: rgba(255,255,255,.92); padding: 3px 8px; border-radius: 12px; font-size: 12px; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 .pick-hint { position: absolute; z-index: 1000; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: 6px 14px; border-radius: 16px; }

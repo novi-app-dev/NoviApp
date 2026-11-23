@@ -23,5 +23,6 @@ const en: Dictionary = {
   "Phone": "Phone",
   "App": "App",
   "Web": "Web",
+  "{n} stops": { one: "{n} stop", other: "{n} stops" },
 };
 export default en;

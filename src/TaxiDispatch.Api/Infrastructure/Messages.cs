@@ -78,6 +78,8 @@ public static partial class Messages
             "Ein Standplatz kann nicht sein eigener Ersatz sein.", "Stajalište ne može biti sopstvena rezerva."),
         ["A zone can't be its own backup."] = new("Cona ne more biti sama sebi rezerva.",
             "Eine Zone kann nicht ihre eigene Ersatzzone sein.", "Zona ne može biti sopstvena rezerva."),
+        ["Car positions are only kept for {0} days"] = new("Položaji vozil se hranijo samo {0} dni",
+            "Fahrzeugpositionen werden nur {0} Tage aufbewahrt", "Pozicije vozila se čuvaju samo {0} dana"),
         ["At most 24 hours of track"] = new("Največ 24 ur poti", "Höchstens 24 Stunden Fahrtverlauf", "Najviše 24 sata putanje"),
         ["At most 5 backup zones."] = new("Največ 5 rezervnih con.", "Höchstens 5 Ersatzzonen.", "Najviše 5 rezervnih zona."),
         ["Backup stand not found."] = new("Rezervnega postajališča ni.", "Ersatz-Standplatz nicht gefunden.", "Rezervno stajalište nije pronađeno."),

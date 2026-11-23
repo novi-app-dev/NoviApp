@@ -476,6 +476,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.Property(x => x.Lng).HasPrecision(9, 6);
             e.HasIndex(x => new { x.FeedUnitId, x.RecordedAt });
             e.HasIndex(x => new { x.VehicleId, x.RecordedAt });
+            e.HasIndex(x => new { x.UnitTitle, x.RecordedAt }); // map route by car number
         });
     }
 }

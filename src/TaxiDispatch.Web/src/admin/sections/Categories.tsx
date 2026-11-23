@@ -14,10 +14,11 @@ export function Categories({ sel, go }: SectionProps) {
   return (
     <Split missing={one.error} hint={t("Categories describe drivers (languages…) and vehicles (station wagon, child seat…). Companies and rides use them as special requests.")}
       list={<ListPane<Category> name="categories" url={() => "/api/categories"}
-        localSearch={(c, s) => `${c.type} ${c.name}`.toLowerCase().includes(s)}
+        // the type shows translated ("Voznik"), so it is searched in the user's language and in English
+        localSearch={(c, s) => `${t(c.type)} ${c.type} ${c.name} ${c.description ?? ""}`.toLowerCase().includes(s)}
         row={c => ({ title: c.name, sub: `${t(c.type)}${c.description ? ` · ${c.description}` : ""}` })}
         getId={c => c.id} selectedId={typeof sel === "number" ? sel : null} onSelect={go}
-        onNew={canWrite ? () => go("new") : undefined} newLabel={t(t("New category"))} />}>
+        onNew={canWrite ? () => go("new") : undefined} newLabel={t("New category")} />}>
       {sel === "new" && <CategoryForm key="new" item={null} canWrite={canWrite} onSaved={go} onDeleted={() => go(null)} />}
       {typeof sel === "number" && one.data &&
         <CategoryForm key={one.data.id} item={one.data} canWrite={canWrite} onSaved={go} onDeleted={() => go(null)} />}

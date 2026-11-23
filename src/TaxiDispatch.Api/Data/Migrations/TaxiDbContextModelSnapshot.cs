@@ -1622,6 +1622,9 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.HasIndex("FeedUnitId", "RecordedAt")
                         .HasDatabaseName("ix_unit_positions_feed_unit_id_recorded_at");
 
+                    b.HasIndex("UnitTitle", "RecordedAt")
+                        .HasDatabaseName("ix_unit_positions_unit_title_recorded_at");
+
                     b.HasIndex("VehicleId", "RecordedAt")
                         .HasDatabaseName("ix_unit_positions_vehicle_id_recorded_at");
 

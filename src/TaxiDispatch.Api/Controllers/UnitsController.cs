@@ -72,6 +72,32 @@ public class UnitsController(TaxiDbContext db, UnitTracker tracker, IConfigurati
             categoryIds ?? [], ct);
     }
 
+    /// <summary>
+    /// Route of one car (car number = feed title; typed lower case also finds D1) between from and to, oldest first, for the map window's
+    /// route view. At most 24 hours at once; positions are kept Units:TrackKeepDays (30). Empty when the car didn't report.
+    /// </summary>
+    [HttpGet("route")]
+    public async Task<ActionResult<List<RoutePoint>>> Route([Required, MaxLength(50)] string car, DateTime from, DateTime to,
+        CancellationToken ct)
+    {
+        var start = from.ToUniversalTime();
+        var end = to.ToUniversalTime();
+        if (start >= end) return Problem(statusCode: 400, title: "from must be before to");
+        if (end - start > TimeSpan.FromHours(24)) return Problem(statusCode: 400, title: "At most 24 hours of track");
+        var keepDays = config.GetValue("Units:TrackKeepDays", 30);
+        if (start < DateTime.UtcNow.AddDays(-keepDays))
+            return Problem(statusCode: 400, title: $"Car positions are only kept for {keepDays} days");
+
+        var title = car.Trim();
+        var upper = title.ToUpperInvariant();   // feed titles are numbers or upper case (D1); both forms use the index
+        return await Db.UnitPositions.AsNoTracking()
+            .Where(p => p.RecordedAt >= start && p.RecordedAt <= end
+                && (p.UnitTitle == title || p.UnitTitle == upper))
+            .OrderBy(p => p.RecordedAt)
+            .Select(p => new RoutePoint(p.RecordedAt, p.Lat, p.Lng, p.Status, p.Heading))
+            .ToListAsync(ct);
+    }
+
     /// <summary>Saved positions of one feed unit, oldest first. Default: the last hour; at most 24 hours.</summary>
     [HttpGet("{feedId:int}/track")]
     public async Task<ActionResult<List<TrackPoint>>> Track(int feedId, DateTime? from, DateTime? to, CancellationToken ct)
@@ -102,5 +128,7 @@ public record UnitDto(int FeedId, string Title, double Lat, double Lng, short He
 public record UnitVehicle(int Id, string VehicleNumber, string Registration, string Make, string Model, string? Color);
 public record UnitDriver(int Id, string Name, string? DriverNumber, string? Phone);
 public record UnitRide(long Id, RideStatus Status, string PickupAddress, string? DestinationAddress, string? PassengerName);
+/// <param name="Status">Feed status: &lt; 0 offline, 0 free, 1 assigning, 2 to the customer, 3 with the customer.</param>
+public record RoutePoint(DateTime At, decimal Lat, decimal Lng, short Status, short Heading);
 public record TrackPoint(DateTime At, decimal Lat, decimal Lng, short Heading, short Status);
 public record MapConfig(string TileUrl, string Attribution);

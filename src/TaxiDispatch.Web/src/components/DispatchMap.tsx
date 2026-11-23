@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { StandLayer } from "./StandLayer";
+import { RouteLayer, RoutePanel, useCarRoute, type RouteQuery } from "./RouteView";
 import { api } from "../api/client";
 import { useCategories, useRoute } from "../api/hooks";
 import type { NearestUnit, Ride, Unit, UnitStatusName } from "../api/types";
@@ -36,6 +37,15 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
   const [tiles, setTiles] = useState<{ tileUrl: string; attribution: string } | null>(null);
   const [hidden, setHidden] = useState<Set<UnitStatusName>>(() => new Set(loadHidden()));
   const [search, setSearch] = useState("");
+  // route view (one car, a period): panel open, popup request, what is shown, slider position
+  const [routeOpen, setRouteOpen] = useState(false);
+  const [routeRequest, setRouteRequest] = useState<{ car: string; n: number } | null>(null);
+  const [routeQuery, setRouteQuery] = useState<RouteQuery | null>(null);
+  const [playhead, setPlayhead] = useState<number | null>(null);
+  const carRoute = useCarRoute(routeQuery);
+  const routePoints = routeQuery ? carRoute.data : undefined;
+  const showRouteOf = (car: string) => { setRouteOpen(true); setRouteRequest(r => ({ car, n: (r?.n ?? 0) + 1 })); };
+  const closeRoute = () => { setRouteOpen(false); setRouteQuery(null); setRouteRequest(null); setPlayhead(null); };
   const categories = useCategories();
   const [categoryId, setCategoryId] = useState<number | null>(() => {
     try { const v = Number(localStorage.getItem(CATEGORY_KEY)); return v > 0 ? v : null; } catch { return null; }
@@ -70,7 +80,7 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
   const route = useRoute(pickup, destination);
 
   return (
-    <div className={`map-wrap${picking ? " picking" : ""}`}>
+    <div className={`map-wrap${picking ? " picking" : ""}${routePoints?.length ? " routing" : ""}`}>
       <div className="map-tools">
         <input type="search" placeholder={t("Car number")} value={search} onChange={e => setSearch(e.target.value)} aria-label={t("Find car")} />
         <select className={`map-category${activeCategory != null ? " on" : ""}`} value={activeCategory ?? ""} aria-label={t("Category")}
@@ -91,7 +101,15 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
         {UNIT_STATUSES.filter(([s]) => s !== "unknown").map(([s, label]) => (
           <label key={s}><input type="checkbox" checked={!hidden.has(s)} onChange={() => toggle(s)} /><i className={`dot ${s}`} />{label}</label>
         ))}
+        <button type="button" className={`map-route-btn${routeOpen ? " on" : ""}`} onClick={() => (routeOpen ? closeRoute() : setRouteOpen(true))}>
+          {t("Route")}
+        </button>
       </div>
+      {routeOpen && (
+        <RoutePanel request={routeRequest} query={routeQuery} points={routePoints} loading={carRoute.isFetching}
+          error={carRoute.error ? (carRoute.error as Error).message : null} playhead={playhead} onPlayhead={setPlayhead}
+          onShow={qr => { setRouteQuery(qr); setPlayhead(null); }} onClose={closeRoute} />
+      )}
       {picking && <div className="pick-hint">{t("Click the map to set the address · Esc to cancel")}</div>}
       <MapContainer center={CENTER} zoom={13} className="map">
         {tiles && <TileLayer url={tiles.tileUrl} attribution={tiles.attribution} maxZoom={19} />}
@@ -104,7 +122,7 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
         {visibleUnits.map(u => (
           <Marker key={u.feedId} position={[u.lat, u.lng]} icon={unitIcon(u, needle !== "" && u.title.toLowerCase() === needle)}
             zIndexOffset={nearestIds.has(u.feedId) ? 500 : 0}>
-            <Popup minWidth={200}><UnitPopup u={u} /></Popup>
+            <Popup minWidth={200}><UnitPopup u={u} onShowRoute={() => showRouteOf(u.title)} /></Popup>
           </Marker>
         ))}
 
@@ -130,12 +148,13 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
         {draft?.pickup && <Marker position={draft.pickup} icon={flagIcon("A")} />}
         {draft?.destination && <Marker position={draft.destination} icon={flagIcon("B")} />}
         {/* the order's route is shown on the map inside the order form, not here */}
+        {routePoints && <RouteLayer points={routePoints} playhead={playhead} />}
       </MapContainer>
     </div>
   );
 }
 
-function UnitPopup({ u }: { u: Unit }) {
+function UnitPopup({ u, onShowRoute }: { u: Unit; onShowRoute: () => void }) {
   const label = UNIT_STATUSES.find(s => s[0] === u.statusName)?.[1] ?? u.statusName;
   return (
     <div className="popup">
@@ -145,6 +164,7 @@ function UnitPopup({ u }: { u: Unit }) {
       {u.drivers.map(d => <p key={d.id}>{d.name}{d.driverNumber ? ` (${d.driverNumber})` : ""}{d.phone ? ` · ${d.phone}` : ""}</p>)}
       {u.ride && <p>{t("Ride #{id}", { id: u.ride.id })} ({RIDE_STATUS_LABEL[u.ride.status]}){u.ride.passengerName ? `, ${u.ride.passengerName}` : ""}<br />
         {u.ride.pickupAddress}{u.ride.destinationAddress ? ` → ${u.ride.destinationAddress}` : ""}</p>}
+      <button type="button" className="small" onClick={onShowRoute}>{t("Show route")}</button>
     </div>
   );
 }
