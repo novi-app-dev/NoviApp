@@ -104,10 +104,11 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         if (req.CallId is long callId)
         {
             var call = await Db.Calls.Where(c => c.Id == callId)
-                .Select(c => new { c.PhoneNumberId, c.PhoneNumber.Phone, c.PhoneNumber.ClientId, c.PhoneNumber.CompanyId })
+                .Select(c => new { c.PhoneNumberId, c.PhoneNumber.Phone, c.PhoneNumber.ClientId, c.PhoneNumber.CompanyId, c.AnsweredAt })
                 .FirstOrDefaultAsync();
             if (call is null) return Problem(statusCode: 400, title: "Call not found");
             r.CallId = callId;
+            r.CallAnsweredAt = call.AnsweredAt;
             r.PhoneNumberId = call.PhoneNumberId;
             r.ClientId = call.ClientId;
             r.CompanyId = call.CompanyId;
@@ -604,7 +605,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
 
 public record RideDto(
     long Id, RideStatus Status, RideSource Source,
-    long? CallId, int? PhoneNumberId, int? ClientId, string? Client, int? CompanyId, string? Company,
+    long? CallId, DateTime? CallAnsweredAt, int? PhoneNumberId, int? ClientId, string? Client, int? CompanyId, string? Company,
     string? PassengerName, string? PassengerPhone, short Passengers,
     string PickupAddress, decimal? PickupLat, decimal? PickupLng,
     string? DestinationAddress, decimal? DestinationLat, decimal? DestinationLng, DateTime? PickupAt,
@@ -623,7 +624,7 @@ public record RideDto(
 {
     public static readonly System.Linq.Expressions.Expression<Func<Ride, RideDto>> Projection =
         r => new RideDto(r.Id, r.Status, r.Source,
-            r.CallId, r.PhoneNumberId, r.ClientId, r.Client!.Name, r.CompanyId, r.Company!.Name,
+            r.CallId, r.CallAnsweredAt, r.PhoneNumberId, r.ClientId, r.Client!.Name, r.CompanyId, r.Company!.Name,
             r.PassengerName, r.PassengerPhone, r.Passengers,
             r.PickupAddress, r.PickupLat, r.PickupLng,
             r.DestinationAddress, r.DestinationLat, r.DestinationLng, r.PickupAt,

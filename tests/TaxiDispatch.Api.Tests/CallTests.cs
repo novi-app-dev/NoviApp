@@ -86,6 +86,29 @@ public class CallTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Ride_keeps_the_time_the_call_was_answered()
+    {
+        var (_, token) = await api.NewUserAsync();
+        var staff = api.Client(token);
+        var call = await api.PhoneSystem().PostJsonAsync<JsonElement>("/api/calls/incoming", new { phone = Data.Phone() });
+        var callId = call.GetProperty("callId").GetInt64();
+        await staff.PostAsync($"/api/calls/{callId}/answer", null).Ok();
+        var answeredAt = (await staff.GetJsonAsync<JsonElement>($"/api/calls/{callId}")).GetProperty("answeredAt").GetDateTime();
+
+        var ride = await staff.PostJsonAsync<JsonElement>("/api/rides", new
+        {
+            callId, source = "Phone", pickupAddress = "Prešernov trg 1, Ljubljana", pickupLat = 46.0514, pickupLng = 14.506,
+        });
+        Assert.Equal(answeredAt, ride.GetProperty("callAnsweredAt").GetDateTime(), TimeSpan.FromMilliseconds(1));
+
+        // the call is gone after a month: the ride keeps the time
+        await api.Client(api.AdminToken).DeleteAsync($"/api/calls/{callId}").Ok();
+        var after = await staff.GetJsonAsync<JsonElement>($"/api/rides/{ride.GetProperty("id").GetInt64()}");
+        Assert.Equal(JsonValueKind.Null, after.GetProperty("callId").ValueKind);
+        Assert.Equal(answeredAt, after.GetProperty("callAnsweredAt").GetDateTime(), TimeSpan.FromMilliseconds(1));
+    }
+
+    [Fact]
     public async Task Caller_lookup_counts_completed_rides()
     {
         var admin = api.Client(api.AdminToken);

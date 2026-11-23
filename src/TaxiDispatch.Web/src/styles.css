@@ -432,6 +432,9 @@ dl.details dd { margin: 0; }
 fieldset.requests.read-only { margin: 0; }
 .request-group .request-name { font-size: 13px; line-height: 1.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) { .ride-view { grid-template-columns: 1fr; } }
+/* ride window: time each step took ("+2:55") after its time */
+.step-time { margin-left: 10px; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+.step-time.total { margin-left: 0; font-weight: 600; color: inherit; }
 /* ride status chips take their colours from ride_statuses (inline style); the hairline keeps white ones visible */
 .status-badge { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15); }
 .color-row { gap: 6px; align-items: center; }

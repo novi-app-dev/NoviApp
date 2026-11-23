@@ -109,3 +109,11 @@ VALUES ('20261123141206_HistoryStops', '10.0.14');
 
 COMMIT;
 
+START TRANSACTION;
+ALTER TABLE ride_history ADD call_answered_at timestamp with time zone;
+
+INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
+VALUES ('20261123160621_HistoryCallAnsweredAt', '10.0.14');
+
+COMMIT;
+

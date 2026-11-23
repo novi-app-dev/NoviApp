@@ -10,7 +10,7 @@ const NOW = new Date("2026-11-17T10:00:00Z").getTime();
 const min = (m: number) => new Date(NOW + m * 60000).toISOString();
 
 const ride = (over: Partial<Ride> = {}): Ride => ({
-  id: 42, status: "Ordered", source: "Phone", callId: null, phoneNumberId: null, clientId: null, client: null,
+  id: 42, status: "Ordered", source: "Phone", callId: null, callAnsweredAt: null, phoneNumberId: null, clientId: null, client: null,
   companyId: null, company: "Hotel Union", passengerName: "Ana Kos", passengerPhone: "+38641123456", passengers: 1,
   pickupAddress: "Prešernov trg 1, Ljubljana", pickupLat: null, pickupLng: null, destinationAddress: "Letališče Brnik",
   destinationLat: null, destinationLng: null, pickupAt: null, routeDistanceKm: null, routeDurationMin: null, tariffId: 1,

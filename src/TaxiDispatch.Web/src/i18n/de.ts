@@ -732,5 +732,6 @@ const de: Dictionary = {
   "Ride #{id} offered to {driver} · press Driver confirmed when they accept": "Fahrt #{id} an {driver} angeboten · bei Annahme „Fahrer bestätigt“ drücken",
   "Delete ride #{id}? It stays in the database with status Deleted and drops out of reports.": "Fahrt #{id} löschen? Sie bleibt mit Status Gelöscht in der Datenbank und fällt aus den Berichten.",
   "Delete ride…": "Fahrt löschen …",
+  "Call accepted": "Anruf angenommen",
 };
 export default de;

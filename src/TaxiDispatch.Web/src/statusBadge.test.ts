@@ -23,3 +23,15 @@ describe("ride status rows (ride_statuses)", () => {
     expect(statusColors("000000")).toEqual({ background: "#000000", color: "#fff" });
   });
 });
+
+import { duration } from "./format";
+
+describe("step durations in the ride window", () => {
+  it("shows m:ss, and h:mm:ss from an hour", () => {
+    expect(duration(30)).toBe("0:30");
+    expect(duration(175)).toBe("2:55");
+    expect(duration(1210)).toBe("20:10");
+    expect(duration(3725)).toBe("1:02:05");
+    expect(duration(-4)).toBe("0:00");
+  });
+});

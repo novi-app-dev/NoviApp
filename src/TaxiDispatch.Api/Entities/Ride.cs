@@ -43,6 +43,10 @@ public class Ride
     public long? CallId { get; set; }
     public Call? Call { get; set; }
 
+    /// <summary>When the dispatcher took the call the ride was ordered on: copied from the call at ordering, because calls
+    /// are deleted after a month. NULL = not ordered from an answered call.</summary>
+    public DateTime? CallAnsweredAt { get; set; }
+
     public int? PhoneNumberId { get; set; }
     public PhoneNumber? PhoneNumber { get; set; }
 

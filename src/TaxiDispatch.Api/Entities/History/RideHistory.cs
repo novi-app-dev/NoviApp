@@ -15,6 +15,7 @@ public class RideHistory
     public RideSource Source { get; set; }
 
     public long? CallId { get; set; }
+    public DateTime? CallAnsweredAt { get; set; }
     public int? PhoneNumberId { get; set; }
     public string? Phone { get; set; }
     public int? ClientId { get; set; }

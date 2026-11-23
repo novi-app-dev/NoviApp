@@ -1,9 +1,9 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, q } from "../api/client";
 import type { Paged, Ride, RideStatus } from "../api/types";
 import { can } from "../admin/useCrud";
-import { money } from "../format";
+import { duration, money } from "../format";
 import { StatusBadge, statusName } from "./StatusBadge";
 import { Dialog } from "./Dialog";
 import { PageShell } from "./PageShell";
@@ -26,13 +26,14 @@ interface ArchivedRide {
   vehicleRegistration: string | null; assignedAt: string | null; pickedUpAt: string | null; completedAt: string | null;
   cancelledAt: string | null; cancelledByName: string | null; cancelReason: string | null; note: string | null;
   specialRequests: string[]; stops?: string[]; createdByName: string | null; createdAt: string; archivedAt: string;
+  callAnsweredAt?: string | null;
 }
 
 /** One table row, from either source. */
 interface Row {
   id: number; at: string; status: RideStatus; hadDriver: boolean; who: string; phone: string | null; pickup: string; destination: string | null;
   zone: string | null;
-  driver: string | null; payment: string | null; price: number | null; details: [string, string][];
+  driver: string | null; payment: string | null; price: number | null; details: [string, ReactNode][];
   /** For the map in the ride window. */
   pickupPoint: LatLng | null; destinationPoint: LatLng | null; stopPoints: LatLng[];
   /** Special requests; type null = archived name no longer among the categories. */
@@ -44,6 +45,21 @@ const STATUSES: RideStatus[] = ["Ordered", "Assigning", "Assigned", "PickedUp", 
 const PAGE_SIZE = 50;
 /** Date with year and time (the archive goes back years). */
 const when = (iso: string) => new Date(iso).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" });
+/** With seconds, for the step times. */
+const whenSec = (iso: string) => new Date(iso).toLocaleString(locale(), { dateStyle: "short", timeStyle: "medium" });
+
+/**
+ * The ride's steps with seconds and "+m:ss" since the step before (call accepted → ordered → assigned → picked up →
+ * completed / cancelled / no-show), then the total from the first step to the last.
+ */
+export function timeline(steps: [string, string | null | undefined][]): [string, ReactNode][] {
+  const known = steps.filter((s): s is [string, string] => !!s[1]);
+  const rows: [string, ReactNode][] = known.map(([label, iso], i) => [label, <>{whenSec(iso)}{i > 0 && (
+    <span className="step-time">+{duration((new Date(iso).getTime() - new Date(known[i - 1][1]).getTime()) / 1000)}</span>)}</>]);
+  if (known.length > 1)
+    rows.push([t("Total"), <span className="step-time total">{duration((new Date(known[known.length - 1][1]).getTime() - new Date(known[0][1]).getTime()) / 1000)}</span>]);
+  return rows;
+}
 
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const addDays = (day: string, n: number) => { const d = new Date(day + "T00:00:00"); d.setDate(d.getDate() + n); return isoDay(d); };
@@ -261,7 +277,9 @@ function fromRide(r: Ride): Row {
     driver: r.driver ? `${r.driver}${r.driverNumber ? ` #${r.driverNumber}` : ""}` : null,
     payment: r.paymentType, price: r.finalPrice ?? r.estimatedPriceMax,
     details: [
-      [t("Ordered"), when(r.createdAt)], [t("Pickup time"), r.pickupAt ? when(r.pickupAt) : t("As soon as possible")],
+      ...timeline([[t("Call accepted"), r.callAnsweredAt], [t("Ordered"), r.createdAt], [t("Assigned"), r.assignedAt],
+        [t("Picked up"), r.pickedUpAt], [t("Completed"), r.completedAt], [r.status === "NoShow" ? t("No-show") : t("Cancelled"), r.cancelledAt]]),
+      [t("Pickup time"), r.pickupAt ? when(r.pickupAt) : t("As soon as possible")],
       [t("Source"), r.source], [t("Client"), r.client ?? ""], [t("Company"), r.company ?? ""],
       [t("Passenger"), [r.passengerName, r.passengerPhone].filter(Boolean).join(" · ")], [t("Passengers"), String(r.passengers)],
       [t("Pickup"), r.pickupAddress], [t("Zone"), r.zone ?? ""], [t("Stand"), r.stand ?? ""],
@@ -273,8 +291,6 @@ function fromRide(r: Ride): Row {
       [t("Final price"), r.finalPrice != null ? money(r.finalPrice) : ""], [t("Final km"), km(r.finalDistanceKm)],
       [t("Waiting"), r.waitMinutes ? t("{n} min", { n: r.waitMinutes }) : ""],
       [t("Driver"), r.driver ? `${r.driver}${r.driverNumber ? ` #${r.driverNumber}` : ""}` : ""], [t("Vehicle"), r.vehicle ?? ""],
-      [t("Assigned"), r.assignedAt ? when(r.assignedAt) : ""], [t("Picked up"), r.pickedUpAt ? when(r.pickedUpAt) : ""],
-      [t("Completed"), r.completedAt ? when(r.completedAt) : ""], [t("Cancelled"), r.cancelledAt ? when(r.cancelledAt) : ""],
       [t("Cancel reason"), r.cancelReason ?? ""],
       [t("Note"), r.note ?? ""],
     ],
@@ -322,7 +338,9 @@ function fromArchive(r: ArchivedRide): Row {
     driver: r.driverName ? `${r.driverName}${r.driverNumber ? ` #${r.driverNumber}` : ""}` : null,
     payment: r.paymentTypeName, price: r.finalPrice ?? r.estimatedPriceMax,
     details: [
-      [t("Ordered"), when(r.createdAt)], [t("Pickup time"), r.pickupAt ? when(r.pickupAt) : t("As soon as possible")],
+      ...timeline([[t("Call accepted"), r.callAnsweredAt], [t("Ordered"), r.createdAt], [t("Assigned"), r.assignedAt],
+        [t("Picked up"), r.pickedUpAt], [t("Completed"), r.completedAt], [r.status === "NoShow" ? t("No-show") : t("Cancelled"), r.cancelledAt]]),
+      [t("Pickup time"), r.pickupAt ? when(r.pickupAt) : t("As soon as possible")],
       [t("Source"), r.source], [t("Caller"), r.phone ?? ""], [t("Client"), r.clientName ?? ""], [t("Company"), r.companyName ?? ""],
       [t("Passenger"), [r.passengerName, r.passengerPhone].filter(Boolean).join(" · ")], [t("Passengers"), String(r.passengers)],
       [t("Pickup"), r.pickupAddress], [t("Zone"), r.zoneName ?? ""], [t("Stand"), r.standName ?? ""],
@@ -335,8 +353,6 @@ function fromArchive(r: ArchivedRide): Row {
       [t("Waiting"), r.waitMinutes ? t("{n} min", { n: r.waitMinutes }) : ""],
       [t("Driver"), r.driverName ? `${r.driverName}${r.driverNumber ? ` #${r.driverNumber}` : ""}` : ""],
       [t("Vehicle"), r.vehicleRegistration ?? ""],
-      [t("Assigned"), r.assignedAt ? when(r.assignedAt) : ""], [t("Picked up"), r.pickedUpAt ? when(r.pickedUpAt) : ""],
-      [t("Completed"), r.completedAt ? when(r.completedAt) : ""], [t("Cancelled"), r.cancelledAt ? when(r.cancelledAt) : ""],
       [t("Cancelled by"), r.cancelledByName ?? ""], [t("Cancel reason"), r.cancelReason ?? ""],
       [t("Note"), r.note ?? ""],
       [t("Ordered by"), r.createdByName ?? ""], [t("Archived"), when(r.archivedAt)],

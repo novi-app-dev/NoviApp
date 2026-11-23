@@ -732,5 +732,6 @@ const sl: Dictionary = {
   "Ride #{id} offered to {driver} · press Driver confirmed when they accept": "Vožnja #{id} ponujena vozniku {driver} · ko sprejme, kliknite Voznik potrdil",
   "Delete ride #{id}? It stays in the database with status Deleted and drops out of reports.": "Izbrišem vožnjo #{id}? Ostane v bazi s stanjem Izbrisana in izpade iz poročil.",
   "Delete ride…": "Izbriši vožnjo …",
+  "Call accepted": "Klic sprejet",
 };
 export default sl;

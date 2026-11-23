@@ -64,6 +64,10 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   Create copies company defaults (tariff → else default tariff, payment type, discount, signature, `company_categories` → `ride_categories`).
   Payment types with `call_center = false` are rejected for source=phone. Assign returns missing special requests (warning, not blocking).
   Any staff runs the flow; Supervisor `PUT {id}/final`. `call_id` SetNull because calls are deleted after a month.
+  `rides.call_answered_at` = the call's answered_at copied when a ride is created with callId (stays after the call is
+  deleted; `RideCallAnsweredAt` backfilled from existing calls; also in ride_history). Ride search window shows the steps
+  (call accepted → ordered → assigned → picked up → completed / cancelled / no-show) with seconds and "+m:ss" since the
+  step before plus a total (`timeline()` in RideSearch.tsx, `duration()` in format.ts; user's choice).
   Edit (`PUT {id}`) is allowed for every open status incl. picked_up; cancel only for ordered / assigned (user rule:
   no cancelling with the passenger in the car).
   Extra stops (user's choices: max 3 = `RideStop.Max`, price = tariff on the longer route only, no per-stop fee):

@@ -1072,6 +1072,10 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("assigned_at");
 
+                    b.Property<DateTime?>("CallAnsweredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("call_answered_at");
+
                     b.Property<long?>("CallId")
                         .HasColumnType("bigint")
                         .HasColumnName("call_id");

@@ -17,6 +17,8 @@ export interface Ride {
   status: RideStatus;
   source: RideSource;
   callId: number | null;
+  /** When the dispatcher took the call the ride was ordered on (kept after the call is deleted). */
+  callAnsweredAt: string | null;
   phoneNumberId: number | null;
   clientId: number | null;
   client: string | null;

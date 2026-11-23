@@ -93,3 +93,10 @@ export function suggestionReason(s: CarSuggestion): string {
     default: return t("no free car with a driver");
   }
 }
+
+/** Seconds as m:ss, or h:mm:ss from an hour (a pre-booking can wait days between steps). */
+export function duration(seconds: number) {
+  const s = Math.max(0, Math.round(seconds));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}

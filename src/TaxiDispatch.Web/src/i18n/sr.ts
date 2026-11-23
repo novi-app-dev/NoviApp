@@ -732,5 +732,6 @@ const sr: Dictionary = {
   "Ride #{id} offered to {driver} · press Driver confirmed when they accept": "Vožnja #{id} ponuđena vozaču {driver} · kad prihvati, kliknite Vozač potvrdio",
   "Delete ride #{id}? It stays in the database with status Deleted and drops out of reports.": "Obrisati vožnju #{id}? Ostaje u bazi sa statusom Obrisana i ispada iz izveštaja.",
   "Delete ride…": "Obriši vožnju …",
+  "Call accepted": "Poziv prihvaćen",
 };
 export default sr;

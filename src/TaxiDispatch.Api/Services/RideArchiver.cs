@@ -26,7 +26,7 @@ public class RideArchiver(TaxiDbContext db, HistoryDbContext history, ILogger<Ri
                 .Select(r => new RideHistory
                 {
                     Id = r.Id, RideAt = r.PickupAt ?? r.CreatedAt, Status = r.Status, Source = r.Source,
-                    CallId = r.CallId, PhoneNumberId = r.PhoneNumberId, Phone = r.PhoneNumber!.Phone,
+                    CallId = r.CallId, CallAnsweredAt = r.CallAnsweredAt, PhoneNumberId = r.PhoneNumberId, Phone = r.PhoneNumber!.Phone,
                     ClientId = r.ClientId, ClientName = r.Client!.Name, CompanyId = r.CompanyId, CompanyName = r.Company!.Name,
                     PassengerName = r.PassengerName, PassengerPhone = r.PassengerPhone, Passengers = r.Passengers,
                     PickupAddress = r.PickupAddress, PickupLat = r.PickupLat, PickupLng = r.PickupLng,
