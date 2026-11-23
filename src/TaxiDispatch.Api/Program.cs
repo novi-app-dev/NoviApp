@@ -16,9 +16,13 @@ using TaxiDispatch.Api.Services.Units;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddDbContext<TaxiDbContext>(o => o
+// every connection carries the logged-in user for the audit triggers (drivers_audit, vehicles_audit, rides_audit…)
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<AuditUserInterceptor>();
+builder.Services.AddDbContext<TaxiDbContext>((sp, o) => o
     .UseNpgsql(builder.Configuration.GetConnectionString("TaxiDb"))
-    .UseSnakeCaseNamingConvention());
+    .UseSnakeCaseNamingConvention()
+    .AddInterceptors(sp.GetRequiredService<AuditUserInterceptor>()));
 // archived rides live in a separate database (taxi_history), see RideArchiver
 builder.Services.AddDbContext<HistoryDbContext>(o => o
     .UseNpgsql(builder.Configuration.GetConnectionString("TaxiHistoryDb"))
@@ -26,6 +30,7 @@ builder.Services.AddDbContext<HistoryDbContext>(o => o
 
 builder.Services.AddSingleton<PhoneNormalizer>();
 builder.Services.AddScoped<CallerInfoService>();
+builder.Services.AddScoped<AuditLog>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<IPasswordHasher<Driver>, PasswordHasher<Driver>>();
 builder.Services.AddSingleton<TokenService>();

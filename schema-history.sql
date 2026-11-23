@@ -101,3 +101,11 @@ VALUES ('20261118075721_HistoryZones', '10.0.14');
 
 COMMIT;
 
+START TRANSACTION;
+ALTER TABLE ride_history ADD stops text[] NOT NULL DEFAULT ARRAY[]::text[];
+
+INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
+VALUES ('20261123141206_HistoryStops', '10.0.14');
+
+COMMIT;
+

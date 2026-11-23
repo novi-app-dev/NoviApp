@@ -3,7 +3,9 @@ import type { Ride, RideStatus } from "../api/types";
 import { dayLabel, inPrebookList, isPrebookDue, isPrebooked, minutesSince, rideWho, time } from "../format";
 
 import { t } from "../i18n";
-const GROUPS: [RideStatus, string][] = [["Ordered", t("Waiting for a car")], ["Assigned", t("Car on the way")], ["PickedUp", t("With passenger")]];
+// a car being offered (Assigning) waits in "Car on the way" with the confirmed ones
+const GROUPS: [RideStatus, RideStatus[], string][] = [["Ordered", ["Ordered"], t("Waiting for a car")],
+  ["Assigned", ["Assigning", "Assigned"], t("Car on the way")], ["PickedUp", ["PickedUp"], t("With passenger")]];
 const LATE_MIN = 5;
 
 interface Props {
@@ -36,8 +38,8 @@ export function RideBoard({ rides, loading, error, selectedId, onSelect }: Props
 
   return (
     <>
-      {GROUPS.map(([status, title]) => {
-        const listAll = current.filter(r => r.status === status);
+      {GROUPS.map(([status, statuses, title]) => {
+        const listAll = current.filter(r => statuses.includes(r.status));
         const text = search[status] ?? "";
         const list = listAll.filter(r => matches(r, text));
         return (
@@ -91,6 +93,7 @@ export function matches(r: Ride, text: string) {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const hay = [`#${r.id}`, r.passengerName, r.client, r.company, r.passengerPhone, r.pickupAddress, r.destinationAddress,
+    ...(r.stops ?? []).map(s => s.address),
     r.driver, r.driverNumber, r.vehicle, r.note, r.zone, r.stand, ...r.specialRequests.map(c => c.name)].filter(Boolean).join(" ").toLowerCase();
   const digits = (r.passengerPhone ?? "").replace(/\D/g, "");
   const localDigits = digits.replace(/^386/, "0");
@@ -111,6 +114,7 @@ function RideCard({ ride: r, now, selected, onSelect }: { ride: Ride; now: numbe
   else if (upcoming) when = time(dueAt);
   // pickup still ahead (within 30 min): its time and how soon; once due: minutes waiting
   else if (r.status === "Ordered") when = inFuture ? t("at {time} (in {n} min)", { time: time(dueAt), n: Math.ceil((new Date(dueAt).getTime() - now) / 60000) }) : t("{n} min", { n: waiting });
+  else if (r.status === "Assigning") when = t("offered {time} · not confirmed", { time: time(r.assignedAt) });
   else if (r.status === "Assigned") when = prebooked ? t("pickup {time}", { time: time(dueAt) }) : t("assigned {time}", { time: time(r.assignedAt) });
   else when = t("since {time}", { time: time(r.pickedUpAt) });
 
@@ -126,6 +130,11 @@ function RideCard({ ride: r, now, selected, onSelect }: { ride: Ride; now: numbe
       <div className="card-bottom">
         {r.driver && <span className="car">{r.vehicle ?? t("no car")} · {r.driver}</span>}
         {upcoming && !r.driver && <span className="car">{t("no car yet")}</span>}
+        {r.stops?.length > 0 && (
+          <span className="chip stops" title={r.stops.map((s, i) => `${i + 1}. ${s.address}`).join("\n")}>
+            {t("{n} extra stops", { n: r.stops.length })}
+          </span>
+        )}
         {r.zone && <span className="chip zone" title={r.stand ? t("Stand {stand}", { stand: r.stand }) : undefined}>{r.zone}</span>}
         {r.passengers > 1 && <span className="chip">{t("{n} passengers", { n: r.passengers })}</span>}
         {r.specialRequests.map(c => <span key={c.id} className="chip">{c.name}</span>)}

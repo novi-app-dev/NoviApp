@@ -161,6 +161,20 @@ label.check, .row > label.check { display: inline-flex; flex-direction: row; ali
 .map-pick { padding: 4px 8px; }
 .map-pick.active { background: #dbe7fe; border-color: var(--primary); }
 .located { color: var(--ok); margin-left: 6px; font-size: 10px; }
+/* extra stops: compact numbered lines above the destination; "+ Add stop" at the right of the destination label */
+.field.address > label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.add-stop { border: 0; background: none; padding: 0; color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; }
+.add-stop:hover { text-decoration: underline; }
+.stops { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
+.stops-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+.field.stop-row { gap: 0; margin-bottom: 0; }
+.stop-row .address-row { align-items: center; }
+.stop-num { flex: none; align-self: center; width: 20px; height: 20px; border-radius: 50%; background: var(--stop, #7c3aed); color: #fff;
+  font: 700 11px/20px system-ui, sans-serif; text-align: center; margin: 0; }
+.stop-num.located { margin-left: 0; font-size: 11px; color: #fff; box-shadow: 0 0 0 2px #bbf7d0; }
+.flag.stop { background: var(--stop, #7c3aed); width: 22px; height: 22px; font-size: 11px; }
+.chip.stops { background: #ede9fe; color: #5b21b6; }
+.stop-list { margin: 0; padding-left: 18px; }
 .suggestions { position: absolute; z-index: 10; top: 100%; left: 0; right: 0; margin: 2px 0 0; padding: 4px 0; list-style: none; background: #fff; border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.15); max-height: 260px; overflow-y: auto; }
 .suggestions li { padding: 6px 10px; cursor: pointer; font-size: 13px; }
 .suggestions li.active, .suggestions li:hover { background: #e8f0fe; }
@@ -409,6 +423,32 @@ dl.details { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14p
 dl.details > div { display: contents; }
 dl.details dt { color: var(--muted); font-size: 13px; }
 dl.details dd { margin: 0; }
+/* ride search window: details left, map + special requests right (stacked on narrow screens) */
+.dialog-box:has(.ride-view) { width: min(980px, 100%); }
+.ride-view { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
+.ride-view-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ride-map { height: 260px; border-radius: 8px; border: 1px solid var(--border); }
+.ride-map-empty { margin: 0; padding: 24px 0; text-align: center; border: 1px dashed var(--border); border-radius: 8px; }
+fieldset.requests.read-only { margin: 0; }
+.request-group .request-name { font-size: 13px; line-height: 1.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) { .ride-view { grid-template-columns: 1fr; } }
+/* ride status chips take their colours from ride_statuses (inline style); the hairline keeps white ones visible */
+.status-badge { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15); }
+.color-row { gap: 6px; align-items: center; }
+.color-row input[type=color] { width: 44px; height: 32px; padding: 2px; }
+.color-row input:not([type=color]) { width: 110px; text-transform: uppercase; }
+/* change history (shadow tables) on drivers, vehicles and rides */
+.audit { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 8px; }
+.audit-toggle { border: 0; background: none; padding: 2px 0; font: inherit; font-weight: 600; color: var(--primary); cursor: pointer; }
+.audit-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; }
+.audit-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 13px; }
+.audit-when { color: var(--muted); font-variant-numeric: tabular-nums; }
+.audit-op { font-size: 12px; padding: 0 6px; border-radius: 4px; background: #eef2f7; }
+.audit-op.insert { background: #e7f6ec; color: #15803d; } .audit-op.delete { background: #fdecec; color: #b42318; }
+.audit-changes { margin: 2px 0 0; padding-left: 18px; font-size: 13px; }
+.audit-field { font-weight: 600; margin-right: 6px; }
+.audit-old { color: #b42318; text-decoration: line-through; text-decoration-color: rgba(180, 35, 24, .4); }
+.audit-new { color: #15803d; }
 .statements { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(0, 2.2fr); gap: 14px; align-items: start; }
 @media (max-width: 900px) { .statements { grid-template-columns: 1fr; } }
 .chip.warn-chip { background: #fff4cc; color: var(--warn); }

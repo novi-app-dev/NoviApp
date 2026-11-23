@@ -20,7 +20,7 @@ const ride = (over: Partial<Ride> = {}): Ride => ({
   driverId: null, driver: "Janez Novak", driverNumber: "7", vehicleId: null, vehicle: "LJAB123", assignedAt: null,
   pickedUpAt: null, completedAt: null, cancelledAt: null, cancelReason: null, note: "ring twice",
   specialRequests: [{ id: 1, typeId: 2, type: "Vehicle", name: "Station wagon", description: null }],
-  createdById: 1, createdAt: min(-5), ...over,
+  createdById: 1, createdAt: min(-5), stops: [], ...over,
 });
 
 describe("pre-booked rides", () => {
@@ -58,6 +58,11 @@ describe("board search (matches)", () => {
     expect(matches(ride(), "center")).toBe(true);   // zone
     expect(matches(ride(), "trg of")).toBe(true);   // stand
     expect(matches(ride(), "")).toBe(true);
+  });
+  it("finds extra stop addresses", () => {
+    const r = ride({ stops: [{ address: "Petrol, Dunajska 128", lat: null, lng: null }] });
+    expect(matches(r, "dunajska")).toBe(true);
+    expect(matches(ride(), "dunajska")).toBe(false);
   });
   it("finds the phone in local or international form", () => {
     expect(matches(ride(), "041 123 456")).toBe(true);

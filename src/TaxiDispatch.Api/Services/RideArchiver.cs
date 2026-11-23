@@ -46,6 +46,7 @@ public class RideArchiver(TaxiDbContext db, HistoryDbContext history, ILogger<Ri
                     CancelledByName = db.Users.Where(u => u.Id == r.CancelledById).Select(u => u.FullName).FirstOrDefault(),
                     CancelReason = r.CancelReason, Note = r.Note,
                     SpecialRequests = r.Categories.Select(c => c.Category.Name).ToArray(),
+                    Stops = r.Stops.OrderBy(s => s.Position).Select(s => s.Address).ToArray(),
                     CreatedById = r.CreatedById,
                     CreatedByName = db.Users.Where(u => u.Id == r.CreatedById).Select(u => u.FullName).FirstOrDefault(),
                     CreatedAt = r.CreatedAt, UpdatedById = r.UpdatedById,

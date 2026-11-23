@@ -11,6 +11,7 @@ namespace TaxiDispatch.Api.Data;
 public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(options)
 {
     public DbSet<Role> Roles => Set<Role>();
+    public DbSet<RideStatusInfo> RideStatuses => Set<RideStatusInfo>();
     public DbSet<User> Users => Set<User>();
     public DbSet<PaymentType> PaymentTypes => Set<PaymentType>();
     public DbSet<Tariff> Tariffs => Set<Tariff>();
@@ -30,6 +31,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
     public DbSet<VehicleDocument> VehicleDocuments => Set<VehicleDocument>();
     public DbSet<Ride> Rides => Set<Ride>();
     public DbSet<RideCategory> RideCategories => Set<RideCategory>();
+    public DbSet<RideStop> RideStops => Set<RideStop>();
     public DbSet<UnitPosition> UnitPositions => Set<UnitPosition>();
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
     public DbSet<DocumentSnooze> DocumentSnoozes => Set<DocumentSnooze>();
@@ -39,6 +41,24 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        b.Entity<RideStatusInfo>(e =>
+        {
+            e.ToTable("ride_statuses", t => t.HasCheckConstraint("chk_ride_statuses_color", "color ~ '^[0-9A-F]{6}$'"));
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Name).HasMaxLength(50);
+            e.Property(x => x.Color).HasMaxLength(6);
+            e.HasData(
+                new RideStatusInfo { Id = 0, Name = "New customer", Color = "FFFFFF" },
+                new RideStatusInfo { Id = 1, Name = "Assigning unit", Color = "D3D3D3" },
+                new RideStatusInfo { Id = 2, Name = "Drive to target", Color = "D8BFD8" },
+                new RideStatusInfo { Id = 3, Name = "Driving target", Color = "B0E0E6" },
+                new RideStatusInfo { Id = 4, Name = "Target done", Color = "90EE90" },
+                new RideStatusInfo { Id = 5, Name = "Nocustomer", Color = "FFA07A" },
+                new RideStatusInfo { Id = 6, Name = "Cancelled", Color = "FFD700" },
+                new RideStatusInfo { Id = 7, Name = "Unprocessed", Color = "FF4500" },
+                new RideStatusInfo { Id = 8, Name = "Deleted", Color = "000000" });
+        });
+
         b.Entity<Role>(e =>
         {
             e.Property(x => x.Name).HasColumnName("role").HasMaxLength(50);
@@ -337,7 +357,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.Property(x => x.Version).IsRowVersion(); // maps to the xmin system column, no extra column
 
             // dispatcher board: only open rides, so this index stays small
-            e.HasIndex(x => x.Status).HasFilter("status IN ('ordered', 'assigned', 'picked_up')").HasDatabaseName("ix_rides_open");
+            e.HasIndex(x => x.Status).HasFilter("status IN ('ordered', 'assigning', 'assigned', 'picked_up')").HasDatabaseName("ix_rides_open");
             e.HasIndex(x => x.CreatedAt);
             e.HasIndex(x => x.PickupAt);
             e.HasIndex(x => x.CompletedAt);
@@ -366,7 +386,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
                 t.HasCheckConstraint("chk_rides_discount", "discount_percent BETWEEN 0 AND 100");
                 t.HasCheckConstraint("chk_rides_estimate", "estimated_price_min <= estimated_price_max");
                 t.HasCheckConstraint("chk_rides_assigned",
-                    "status NOT IN ('assigned', 'picked_up', 'completed') OR (driver_id IS NOT NULL AND assigned_at IS NOT NULL)");
+                    "status NOT IN ('assigning', 'assigned', 'picked_up', 'completed') OR (driver_id IS NOT NULL AND assigned_at IS NOT NULL)");
                 t.HasCheckConstraint("chk_rides_picked_up",
                     "status NOT IN ('picked_up', 'completed') OR picked_up_at IS NOT NULL");
                 t.HasCheckConstraint("chk_rides_completed", "status <> 'completed' OR completed_at IS NOT NULL");
@@ -375,6 +395,16 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
                 t.HasCheckConstraint("chk_rides_commission", "commission_percent BETWEEN 0 AND 100");
                 t.HasCheckConstraint("chk_rides_assign_distance", "assign_distance_m >= 0");
             });
+        });
+
+        b.Entity<RideStop>(e =>
+        {
+            e.ToTable("ride_stops", t => t.HasCheckConstraint("chk_ride_stops_position", $"position BETWEEN 1 AND {RideStop.Max}"));
+            e.HasKey(x => new { x.RideId, x.Position });
+            e.HasOne(x => x.Ride).WithMany(x => x.Stops).HasForeignKey(x => x.RideId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Address).HasMaxLength(300);
+            e.Property(x => x.Lat).HasPrecision(9, 6);
+            e.Property(x => x.Lng).HasPrecision(9, 6);
         });
 
         b.Entity<RideCategory>(e =>

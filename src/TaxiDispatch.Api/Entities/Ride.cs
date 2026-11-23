@@ -1,14 +1,19 @@
 namespace TaxiDispatch.Api.Entities;
 
-/// <summary>ordered → assigned → picked_up → completed; cancelled / no_show end a ride early.</summary>
+/// <summary>
+/// ordered → assigning (car offered, waiting for the driver to confirm) → assigned → picked_up → completed;
+/// cancelled / no_show end a ride early; deleted = a finished ride a supervisor removed (row kept, hidden everywhere).
+/// </summary>
 public enum RideStatus
 {
     Ordered,
+    Assigning,
     Assigned,
     PickedUp,
     Completed,
     Cancelled,
-    NoShow
+    NoShow,
+    Deleted
 }
 
 public enum RideSource
@@ -24,8 +29,11 @@ public enum RideSource
 /// </summary>
 public class Ride
 {
-    public static readonly RideStatus[] OpenStatuses = [RideStatus.Ordered, RideStatus.Assigned, RideStatus.PickedUp];
-    public static readonly RideStatus[] FinishedStatuses = [RideStatus.Completed, RideStatus.Cancelled, RideStatus.NoShow];
+    public static readonly RideStatus[] OpenStatuses = [RideStatus.Ordered, RideStatus.Assigning, RideStatus.Assigned, RideStatus.PickedUp];
+    public static readonly RideStatus[] FinishedStatuses = [RideStatus.Completed, RideStatus.Cancelled, RideStatus.NoShow, RideStatus.Deleted];
+
+    /// <summary>A car has been offered or sent: assigning or assigned (the dispatcher may still change or take it back).</summary>
+    public static readonly RideStatus[] CarStatuses = [RideStatus.Assigning, RideStatus.Assigned];
 
     public long Id { get; set; }
     public RideStatus Status { get; set; } = RideStatus.Ordered;
@@ -123,6 +131,26 @@ public class Ride
     public uint Version { get; set; }
 
     public List<RideCategory> Categories { get; set; } = [];
+
+    /// <summary>Extra stops between pickup and destination, in driving order.</summary>
+    public List<RideStop> Stops { get; set; } = [];
+}
+
+/// <summary>An extra stop on the way: the route goes pickup → stop 1 → stop 2 … → destination.</summary>
+public class RideStop
+{
+    /// <summary>Most stops a ride may have (user's choice: keeps the order form from scrolling).</summary>
+    public const int Max = 3;
+
+    public long RideId { get; set; }
+    public Ride Ride { get; set; } = null!;
+
+    /// <summary>1 = first stop after the pickup.</summary>
+    public short Position { get; set; }
+
+    public string Address { get; set; } = null!;
+    public decimal? Lat { get; set; }
+    public decimal? Lng { get; set; }
 }
 
 /// <summary>Special requests of a ride (driver and vehicle categories), prefilled from the company.</summary>

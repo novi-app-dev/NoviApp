@@ -15,7 +15,7 @@ public record MatchedDriver(UnitDriver Driver, bool Blocked);
 public static class UnitMatcher
 {
     /// <summary>Rides that keep a car busy.</summary>
-    public static readonly RideStatus[] DrivingStatuses = [RideStatus.Assigned, RideStatus.PickedUp];
+    public static readonly RideStatus[] DrivingStatuses = [RideStatus.Assigning, RideStatus.Assigned, RideStatus.PickedUp];
 
     public static async Task<List<MatchedUnit>> MatchAsync(TaxiDbContext db, IReadOnlyList<UnitMarker> units, CancellationToken ct)
     {

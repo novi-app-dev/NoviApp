@@ -1,6 +1,7 @@
 // Shapes of the API's JSON (camelCase, enums as their C# names).
 
-export type RideStatus = "Ordered" | "Assigned" | "PickedUp" | "Completed" | "Cancelled" | "NoShow";
+/** Assigning = car offered, waiting for the driver to confirm; Deleted = finished ride removed by a supervisor. */
+export type RideStatus = "Ordered" | "Assigning" | "Assigned" | "PickedUp" | "Completed" | "Cancelled" | "NoShow" | "Deleted";
 export type RideSource = "Phone" | "App" | "Web";
 
 export interface Category {
@@ -64,7 +65,18 @@ export interface Ride {
   specialRequests: Category[];
   createdById: number;
   createdAt: string;
+  /** Extra stops between pickup and destination, in order. */
+  stops: RideStop[];
 }
+
+/** An extra stop on the way; lat/lng null = the API looks the address up. */
+export interface RideStop { address: string; lat: number | null; lng: number | null }
+
+/** A row of ride_statuses: the name and colour shown for a ride status (colour = hex without '#'). */
+export interface RideStatusRow { id: number; name: string; color: string }
+
+/** Most stops a ride may have (RideStop.Max in the API). */
+export const MAX_STOPS = 3;
 
 export interface RideRequest {
   callId?: number | null;
@@ -91,6 +103,8 @@ export interface RideRequest {
   prebookAlertMinutes?: number | null;
   /** null = the zone of the pickup address (worked out by the API), 0 = no zone. */
   zoneId?: number | null;
+  /** Replaces the ride's stops (in order); left out on an edit = unchanged. */
+  stops?: RideStop[];
 }
 
 export type UnitStatusName = "offline" | "free" | "assigning" | "to_customer" | "with_customer" | "unknown";

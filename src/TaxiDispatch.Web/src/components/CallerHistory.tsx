@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, q } from "../api/client";
 import type { CallerInfo, Paged, Ride } from "../api/types";
-import { dateTime, RIDE_STATUS_LABEL } from "../format";
+import { dateTime } from "../format";
+import { StatusBadge, statusName } from "./StatusBadge";
+import { useRideStatuses } from "../api/hooks";
 
 import { t } from "../i18n";
-const OPEN = new Set(["Ordered", "Assigned", "PickedUp"]);
+const OPEN = new Set(["Ordered", "Assigning", "Assigned", "PickedUp"]);
 
 export type CallerState =
   | { state: "none" } | { state: "loading" } | { state: "unknown"; info?: CallerInfo } | { state: "known"; info: CallerInfo };
@@ -25,6 +27,7 @@ interface Props {
  */
 export function CallerSummary({ phone, caller, name, exceptRideId, onOpenRide, onClear }: Props) {
   const enabled = phone.replace(/\D/g, "").length >= 6;
+  const statuses = useRideStatuses();
   const rides = useQuery({
     queryKey: ["caller-rides", phone],
     queryFn: () => api<Paged<Ride>>(`/api/rides?${q({ phone, pageSize: 20 })}`),
@@ -47,7 +50,7 @@ export function CallerSummary({ phone, caller, name, exceptRideId, onOpenRide, o
     info && t("last call {time}", { time: info.lastCallAt ? dateTime(info.lastCallAt) : "—" }),
   ].filter(Boolean).join(" · ");
   const full = [name || (unknown ? t("Unknown number") : ""), facts,
-    last && t("last ride #{id} {status}", { id: last.id, status: RIDE_STATUS_LABEL[last.status] }) + (last.cancelReason ? ` (${last.cancelReason})` : ""),
+    last && t("last ride #{id} {status}", { id: last.id, status: statusName(statuses.data, last.status, last.assignedAt != null || last.driverId != null) }) + (last.cancelReason ? ` (${last.cancelReason})` : ""),
     client?.isBlocked && client.notes ? t("Blocked: {notes}", { notes: client.notes }) : ""].filter(Boolean).join(" · ");
 
   return (
@@ -60,7 +63,7 @@ export function CallerSummary({ phone, caller, name, exceptRideId, onOpenRide, o
       {enabled && rides.data && (last ? (
         <span className="caller-last">
           <span className="muted">{t("last ride")}</span>
-          <span className={`status ${last.status}`}>{RIDE_STATUS_LABEL[last.status]}</span>
+          <StatusBadge status={last.status} hadDriver={last.assignedAt != null || last.driverId != null} />
           <span className="muted">#{last.id}</span>
           {OPEN.has(last.status) && <button type="button" onClick={() => onOpenRide(last.id)}>{t("Open ride")}</button>}
         </span>

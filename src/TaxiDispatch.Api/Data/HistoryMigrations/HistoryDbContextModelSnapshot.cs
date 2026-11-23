@@ -246,6 +246,11 @@ namespace TaxiDispatch.Api.Data.HistoryMigrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
 
+                    b.PrimitiveCollection<string[]>("Stops")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("stops");
+
                     b.Property<int>("TariffId")
                         .HasColumnType("integer")
                         .HasColumnName("tariff_id");

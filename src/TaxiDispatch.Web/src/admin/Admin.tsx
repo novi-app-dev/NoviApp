@@ -11,6 +11,7 @@ import { PhoneNumbers } from "./sections/PhoneNumbers";
 import { Tariffs } from "./sections/Tariffs";
 import { PaymentTypes } from "./sections/PaymentTypes";
 import { Categories } from "./sections/Categories";
+import { RideStatuses } from "./sections/RideStatuses";
 import { Users } from "./sections/Users";
 import { Zones } from "./sections/Zones";
 import { Stands } from "./sections/Stands";
@@ -36,6 +37,7 @@ const SECTIONS: SectionDef[] = [
   { key: "tariffs", label: t("Tariffs"), component: Tariffs, group: t("Settings") },
   { key: "payment-types", label: t("Payment types"), component: PaymentTypes, group: t("Settings") },
   { key: "categories", label: t("Categories"), component: Categories, group: t("Settings") },
+  { key: "ride-statuses", label: t("Ride statuses"), component: RideStatuses, group: t("Settings") },
   { key: "users", label: t("Users"), component: Users, group: t("Settings"), read: "supervisor" },
   { key: "settings", label: t("System settings"), component: Settings, group: t("Settings"), read: "supervisor" },
 ];

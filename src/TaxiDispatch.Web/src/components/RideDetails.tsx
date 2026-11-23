@@ -6,8 +6,11 @@ import { refreshAll, rideApi, useDriverSearch, useRideAction } from "../api/hook
 import type { NearestUnit, Ride } from "../api/types";
 import { useRideSuggestion } from "../api/hooks";
 import { useDebounced } from "./AddressInput";
-import { dateTime, docLabel, isUpcomingPrebooking, money, prebookAlertMinutes, priceRange, RIDE_STATUS_LABEL, time, suggestionReason } from "../format";
+import { dateTime, docLabel, isUpcomingPrebooking, money, prebookAlertMinutes, priceRange, time, suggestionReason } from "../format";
 import { useToast } from "./Toast";
+import { AuditHistory } from "./AuditHistory";
+import { StatusBadge } from "./StatusBadge";
+import { can } from "../admin/useCrud";
 
 import { t } from "../i18n";
 interface Props {
@@ -23,7 +26,8 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
   const action = useRideAction();
   const [dialog, setDialog] = useState<Dialog>("none");
   const run = (path: string, body?: unknown) => action.mutate({ path: `/api/rides/${r.id}/${path}`, body });
-  const canAssign = r.status === "Ordered" || r.status === "Assigned";
+  const canAssign = r.status === "Ordered" || r.status === "Assigning" || r.status === "Assigned";
+  const hasCar = r.status === "Assigning" || r.status === "Assigned";
   // every open ride can be changed (also with passenger, e.g. a new destination); cancel only before pickup
   const isOpen = canAssign || r.status === "PickedUp";
   // pre-booking before its "send ahead" time: edit / cancel / assign ahead; pickup, no-show and nearest cars come later
@@ -32,7 +36,7 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
   return (
     <div className="panel">
       <div className="panel-head">
-        <h2>{t("Ride #{id}", { id: r.id })} <span className={`status ${r.status}`}>{RIDE_STATUS_LABEL[r.status]}</span>
+        <h2>{t("Ride #{id}", { id: r.id })} <StatusBadge status={r.status} hadDriver={r.assignedAt != null || r.driverId != null} />
           {upcoming && <span className="status prebook">{t("Pre-booked")}</span>}</h2>
         <button className="icon" onClick={onClose} aria-label={t("Close")}>×</button>
       </div>
@@ -43,6 +47,13 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
         {r.passengerPhone && <Fact label={t("Phone")}><a href={`tel:${r.passengerPhone}`}>{r.passengerPhone}</a></Fact>}
         <Fact label={t("Pickup")}>{r.pickupAddress}{r.pickupLat == null && <span className="warn">{" "}{t("(location unknown)")}</span>}</Fact>
         <Fact label={t("Zone")}>{r.zone ?? <span className="muted">{t("outside all zones")}</span>}{r.stand && <span className="muted"> · {t("stand {stand}", { stand: r.stand })}</span>}</Fact>
+        {r.stops?.length > 0 && (
+          <Fact label={t("Stops on the way")}>
+            <ol className="stop-list">{r.stops.map((s, i) => (
+              <li key={i}>{s.address}{s.lat == null && <span className="warn">{" "}{t("(location unknown)")}</span>}</li>
+            ))}</ol>
+          </Fact>
+        )}
         {r.destinationAddress && <Fact label={t("Destination")}>{r.destinationAddress}</Fact>}
         <Fact label={t("When")}>{r.pickupAt ? dateTime(r.pickupAt) : t("As soon as possible")} <span className="muted">· {t("ordered {time}", { time: time(r.createdAt) })}</span></Fact>
         {r.routeDistanceKm != null && <Fact label={t("Route")}>{t("{km} km · {min} min", { km: r.routeDistanceKm, min: r.routeDurationMin })}</Fact>}
@@ -54,11 +65,13 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
       </dl>
 
       <div className="actions wrap">
-        {r.status === "Assigned" && !upcoming && <button className="primary" disabled={action.isPending} onClick={() => run("pickup")}>{t("Picked up")}</button>}
+        {r.status === "Assigning" && <button className="primary" disabled={action.isPending} onClick={() => run("confirm")}
+          title={t("The driver accepted the ride")}>{t("Driver confirmed")}</button>}
+        {hasCar && !upcoming && <button className={r.status === "Assigned" ? "primary" : ""} disabled={action.isPending} onClick={() => run("pickup")}>{t("Picked up")}</button>}
         {r.status === "PickedUp" && <button className="primary" onClick={() => setDialog("complete")}>{t("Complete…")}</button>}
         {isOpen && <button className={upcoming ? "primary" : ""} onClick={onEdit}>{t("Edit")}</button>}
-        {r.status === "Assigned" && <button disabled={action.isPending} onClick={() => run("assign", { driverId: null })}>{t("Unassign")}</button>}
-        {r.status === "Assigned" && !upcoming && <button disabled={action.isPending} onClick={() => run("no-show")}>{t("No-show")}</button>}
+        {hasCar && <button disabled={action.isPending} onClick={() => run("assign", { driverId: null })}>{t("Unassign")}</button>}
+        {hasCar && !upcoming && <button disabled={action.isPending} onClick={() => run("no-show")}>{t("No-show")}</button>}
         {canAssign && <button className="danger" onClick={() => setDialog("cancel")}>{t("Cancel ride…")}</button>}
       </div>
 
@@ -68,6 +81,7 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
       {canAssign && !upcoming && <NearestList ride={r} nearest={nearest} />}
       {upcoming && <p className="muted small">{t("Nearest free cars show from {n} minutes before pickup. You can assign a driver ahead below.", { n: prebookAlertMinutes(r) })}</p>}
       {canAssign && <DriverAssign ride={r} />}
+      {can("supervisor") && <AuditHistory entity="rides" id={r.id} />}
     </div>
   );
 }
@@ -84,7 +98,7 @@ function useAssign(ride: Ride) {
     setBusy(driverId);
     try {
       const res = await rideApi.assign(ride.id, driverId, vehicleId);
-      toast(t("Ride #{id} assigned to {driver}", { id: ride.id, driver: label }), "success");
+      toast(t("Ride #{id} offered to {driver} · press Driver confirmed when they accept", { id: ride.id, driver: label }), "success");
       if (res.missingSpecialRequests.length)
         toast(t("Missing special requests: {requests}", { requests: res.missingSpecialRequests.map(c => c.name).join(", ") }), "warning");
       if (res.expiredDocuments.length)

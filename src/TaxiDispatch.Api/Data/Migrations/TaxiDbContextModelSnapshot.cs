@@ -1314,7 +1314,7 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_rides_open")
-                        .HasFilter("status IN ('ordered', 'assigned', 'picked_up')");
+                        .HasFilter("status IN ('ordered', 'assigning', 'assigned', 'picked_up')");
 
                     b.HasIndex("TariffId")
                         .HasDatabaseName("ix_rides_tariff_id");
@@ -1332,7 +1332,7 @@ namespace TaxiDispatch.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("chk_rides_assign_distance", "assign_distance_m >= 0");
 
-                            t.HasCheckConstraint("chk_rides_assigned", "status NOT IN ('assigned', 'picked_up', 'completed') OR (driver_id IS NOT NULL AND assigned_at IS NOT NULL)");
+                            t.HasCheckConstraint("chk_rides_assigned", "status NOT IN ('assigning', 'assigned', 'picked_up', 'completed') OR (driver_id IS NOT NULL AND assigned_at IS NOT NULL)");
 
                             t.HasCheckConstraint("chk_rides_cancelled", "status NOT IN ('cancelled', 'no_show') OR cancelled_at IS NOT NULL");
 
@@ -1352,7 +1352,7 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                             t.HasCheckConstraint("chk_rides_source", "source IN ('phone', 'app', 'web')");
 
-                            t.HasCheckConstraint("chk_rides_status", "status IN ('ordered', 'assigned', 'picked_up', 'completed', 'cancelled', 'no_show')");
+                            t.HasCheckConstraint("chk_rides_status", "status IN ('ordered', 'assigning', 'assigned', 'picked_up', 'completed', 'cancelled', 'no_show', 'deleted')");
                         });
                 });
 
@@ -1386,6 +1386,124 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasDatabaseName("ix_ride_categories_created_by_id");
 
                     b.ToTable("ride_categories", (string)null);
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.RideStatusInfo", b =>
+                {
+                    b.Property<short>("Id")
+                        .HasColumnType("smallint")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)")
+                        .HasColumnName("color");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ride_statuses");
+
+                    b.ToTable("ride_statuses", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_ride_statuses_color", "color ~ '^[0-9A-F]{6}$'");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = (short)0,
+                            Color = "FFFFFF",
+                            Name = "New customer"
+                        },
+                        new
+                        {
+                            Id = (short)1,
+                            Color = "D3D3D3",
+                            Name = "Assigning unit"
+                        },
+                        new
+                        {
+                            Id = (short)2,
+                            Color = "D8BFD8",
+                            Name = "Drive to target"
+                        },
+                        new
+                        {
+                            Id = (short)3,
+                            Color = "B0E0E6",
+                            Name = "Driving target"
+                        },
+                        new
+                        {
+                            Id = (short)4,
+                            Color = "90EE90",
+                            Name = "Target done"
+                        },
+                        new
+                        {
+                            Id = (short)5,
+                            Color = "FFA07A",
+                            Name = "Nocustomer"
+                        },
+                        new
+                        {
+                            Id = (short)6,
+                            Color = "FFD700",
+                            Name = "Cancelled"
+                        },
+                        new
+                        {
+                            Id = (short)7,
+                            Color = "FF4500",
+                            Name = "Unprocessed"
+                        },
+                        new
+                        {
+                            Id = (short)8,
+                            Color = "000000",
+                            Name = "Deleted"
+                        });
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.RideStop", b =>
+                {
+                    b.Property<long>("RideId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ride_id");
+
+                    b.Property<short>("Position")
+                        .HasColumnType("smallint")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("address");
+
+                    b.Property<decimal?>("Lat")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("lat");
+
+                    b.Property<decimal?>("Lng")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("lng");
+
+                    b.HasKey("RideId", "Position")
+                        .HasName("pk_ride_stops");
+
+                    b.ToTable("ride_stops", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_ride_stops_position", "position BETWEEN 1 AND 3");
+                        });
                 });
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Role", b =>
@@ -2505,6 +2623,18 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.Navigation("Ride");
                 });
 
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.RideStop", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.Ride", "Ride")
+                        .WithMany("Stops")
+                        .HasForeignKey("RideId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ride_stops_rides_ride_id");
+
+                    b.Navigation("Ride");
+                });
+
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Stand", b =>
                 {
                     b.HasOne("TaxiDispatch.Api.Entities.Stand", null)
@@ -2691,6 +2821,8 @@ namespace TaxiDispatch.Api.Data.Migrations
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Ride", b =>
                 {
                     b.Navigation("Categories");
+
+                    b.Navigation("Stops");
                 });
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Vehicle", b =>

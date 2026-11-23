@@ -1,12 +1,16 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, q } from "../api/client";
 import type { Paged, Ride, RideStatus } from "../api/types";
 import { can } from "../admin/useCrud";
-import { money, RIDE_STATUS_LABEL } from "../format";
+import { money } from "../format";
+import { StatusBadge, statusName } from "./StatusBadge";
 import { Dialog } from "./Dialog";
 import { PageShell } from "./PageShell";
-import { allCompanies } from "../api/hooks";
+import { allCompanies, useCategories, useRideStatuses } from "../api/hooks";
+import { RideMap } from "./RideMap";
+import { AuditHistory } from "./AuditHistory";
+import type { LatLng } from "./DispatchMap";
 
 import { t, locale } from "../i18n";
 /** An archived ride as the history API returns it (names copied in, no links to the main database). */
@@ -14,24 +18,29 @@ interface ArchivedRide {
   id: number; rideAt: string; status: RideStatus; source: string; phone: string | null;
   clientName: string | null; companyName: string | null; passengerName: string | null; passengerPhone: string | null;
   passengers: number; pickupAddress: string; destinationAddress: string | null; pickupAt: string | null;
+  pickupLat: number | null; pickupLng: number | null; destinationLat: number | null; destinationLng: number | null;
   zoneName: string | null; standName: string | null;
   routeDistanceKm: number | null; tariffName: string; paymentTypeName: string | null; discountPercent: number | null;
   signatureRequired: boolean; estimatedPriceMin: number | null; estimatedPriceMax: number | null; finalPrice: number | null;
   finalDistanceKm: number | null; waitMinutes: number | null; driverName: string | null; driverNumber: string | null;
   vehicleRegistration: string | null; assignedAt: string | null; pickedUpAt: string | null; completedAt: string | null;
   cancelledAt: string | null; cancelledByName: string | null; cancelReason: string | null; note: string | null;
-  specialRequests: string[]; createdByName: string | null; createdAt: string; archivedAt: string;
+  specialRequests: string[]; stops?: string[]; createdByName: string | null; createdAt: string; archivedAt: string;
 }
 
 /** One table row, from either source. */
 interface Row {
-  id: number; at: string; status: RideStatus; who: string; phone: string | null; pickup: string; destination: string | null;
+  id: number; at: string; status: RideStatus; hadDriver: boolean; who: string; phone: string | null; pickup: string; destination: string | null;
   zone: string | null;
   driver: string | null; payment: string | null; price: number | null; details: [string, string][];
+  /** For the map in the ride window. */
+  pickupPoint: LatLng | null; destinationPoint: LatLng | null; stopPoints: LatLng[];
+  /** Special requests; type null = archived name no longer among the categories. */
+  requests: { type: string | null; name: string }[];
 }
 
 type Source = "current" | "archive";
-const STATUSES: RideStatus[] = ["Ordered", "Assigned", "PickedUp", "Completed", "Cancelled", "NoShow"];
+const STATUSES: RideStatus[] = ["Ordered", "Assigning", "Assigned", "PickedUp", "Completed", "Cancelled", "NoShow", "Deleted"];
 const PAGE_SIZE = 50;
 /** Date with year and time (the archive goes back years). */
 const when = (iso: string) => new Date(iso).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" });
@@ -60,6 +69,24 @@ export function RideSearch() {
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<Row | null>(null);
   const supervisor = can("supervisor");
+  const statuses = useRideStatuses();
+  const qc = useQueryClient();
+  const [deleting, setDeleting] = useState(false);
+
+  /** Supervisor removes a finished ride: status Deleted (the row stays; who / when in the change history). */
+  async function deleteRide(row: Row) {
+    if (!window.confirm(t("Delete ride #{id}? It stays in the database with status Deleted and drops out of reports.", { id: row.id }))) return;
+    setDeleting(true);
+    try {
+      await api(`/api/rides/${row.id}/delete`, { method: "POST" });
+      setOpen(null);
+      await qc.invalidateQueries({ queryKey: ["ride-search"] });
+    } catch (e) {
+      window.alert((e as Error).message);
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   const companies = useQuery({
     queryKey: ["companies-all"], staleTime: 300000,
@@ -127,7 +154,7 @@ export function RideSearch() {
         <label>{t("Status")}
           <select value={form.status} onChange={set("status")}>
             <option value="">{t("Any")}</option>
-            {STATUSES.map(s => <option key={s} value={s}>{RIDE_STATUS_LABEL[s]}</option>)}
+            {STATUSES.map(s => <option key={s} value={s}>{statusName(statuses.data, s, true)}</option>)}
           </select>
         </label>
         <label>{t("Phone")}{" "}<input value={form.phone} onChange={set("phone")} placeholder="041 123 456" inputMode="tel" /></label>
@@ -178,7 +205,7 @@ export function RideSearch() {
                       onKeyDown={e => { if (e.key === "Enter") setOpen(r); }}>
                       <td>{r.id}</td>
                       <td className="nowrap">{when(r.at)}</td>
-                      <td><span className={`status-badge ${r.status}`}>{RIDE_STATUS_LABEL[r.status]}</span></td>
+                      <td><StatusBadge status={r.status} hadDriver={r.hadDriver} /></td>
                       <td>{r.who}{r.phone && <div className="muted small">{r.phone}</div>}</td>
                       <td>{r.pickup}{r.zone && <span className="chip zone">{r.zone}</span>}{r.destination && <div className="muted small">→ {r.destination}</div>}</td>
                       <td>{r.driver ?? <span className="muted">–</span>}</td>
@@ -197,12 +224,25 @@ export function RideSearch() {
         <Dialog label={t("Ride #{id}", { id: open.id })} onBackdrop={() => setOpen(null)}>
           <div className="panel">
             <div className="panel-head">
-              <h2>{t("Ride #{id}", { id: open.id })} <span className={`status-badge ${open.status}`}>{RIDE_STATUS_LABEL[open.status]}</span></h2>
+              <h2>{t("Ride #{id}", { id: open.id })} <StatusBadge status={open.status} hadDriver={open.hadDriver} /></h2>
               <button className="icon" onClick={() => setOpen(null)} aria-label={t("Close")} autoFocus>×</button>
             </div>
-            <dl className="details">
-              {open.details.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-            </dl>
+            <div className="ride-view">
+              <dl className="details">
+                {open.details.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+              </dl>
+              <aside className="ride-view-side">
+                <RideMap pickup={open.pickupPoint} destination={open.destinationPoint} stops={open.stopPoints} />
+                <RequestBoxes requests={open.requests} />
+              </aside>
+            </div>
+            {/* archived rides keep their history under the same id in rides_audit */}
+            {supervisor && source === "current" && ["Completed", "Cancelled", "NoShow"].includes(open.status) && (
+              <div className="actions">
+                <button className="danger" disabled={deleting} onClick={() => deleteRide(open)}>{t("Delete ride…")}</button>
+              </div>
+            )}
+            {supervisor && <AuditHistory entity="rides" id={open.id} />}
           </div>
         </Dialog>
       )}
@@ -215,7 +255,7 @@ const km = (v: number | null) => (v == null ? "" : `${v.toLocaleString(locale())
 
 function fromRide(r: Ride): Row {
   return {
-    id: r.id, at: r.pickupAt ?? r.createdAt, status: r.status,
+    id: r.id, at: r.pickupAt ?? r.createdAt, status: r.status, hadDriver: r.assignedAt != null || r.driverId != null,
     who: r.client ?? r.company ?? r.passengerName ?? "", phone: r.passengerPhone,
     pickup: r.pickupAddress, destination: r.destinationAddress, zone: r.zone,
     driver: r.driver ? `${r.driver}${r.driverNumber ? ` #${r.driverNumber}` : ""}` : null,
@@ -225,6 +265,7 @@ function fromRide(r: Ride): Row {
       [t("Source"), r.source], [t("Client"), r.client ?? ""], [t("Company"), r.company ?? ""],
       [t("Passenger"), [r.passengerName, r.passengerPhone].filter(Boolean).join(" · ")], [t("Passengers"), String(r.passengers)],
       [t("Pickup"), r.pickupAddress], [t("Zone"), r.zone ?? ""], [t("Stand"), r.stand ?? ""],
+      [t("Stops on the way"), (r.stops ?? []).map((st, i) => `${i + 1}. ${st.address}`).join(", ")],
       [t("Destination"), r.destinationAddress ?? ""], [t("Route"), km(r.routeDistanceKm)],
       [t("Tariff"), r.tariff], [t("Payment"), r.paymentType ?? ""],
       [t("Discount"), r.discountPercent ? `${r.discountPercent} %` : ""], [t("Signature"), yes(r.signatureRequired)],
@@ -234,15 +275,48 @@ function fromRide(r: Ride): Row {
       [t("Driver"), r.driver ? `${r.driver}${r.driverNumber ? ` #${r.driverNumber}` : ""}` : ""], [t("Vehicle"), r.vehicle ?? ""],
       [t("Assigned"), r.assignedAt ? when(r.assignedAt) : ""], [t("Picked up"), r.pickedUpAt ? when(r.pickedUpAt) : ""],
       [t("Completed"), r.completedAt ? when(r.completedAt) : ""], [t("Cancelled"), r.cancelledAt ? when(r.cancelledAt) : ""],
-      [t("Cancel reason"), r.cancelReason ?? ""], [t("Special requests"), r.specialRequests.map(c => c.name).join(", ")],
+      [t("Cancel reason"), r.cancelReason ?? ""],
       [t("Note"), r.note ?? ""],
     ],
+    pickupPoint: point(r.pickupLat, r.pickupLng), destinationPoint: point(r.destinationLat, r.destinationLng),
+    stopPoints: (r.stops ?? []).flatMap(s => { const p = point(s.lat, s.lng); return p ? [p] : []; }),
+    requests: r.specialRequests.map(c => ({ type: c.type, name: c.name })),
   };
 }
 
+/**
+ * Special requests in the order form's boxes (blue Driver / green Vehicle), read only. Archived rides keep only names:
+ * the type comes from today's categories when the name is unique, else the name goes in a plain box.
+ */
+function RequestBoxes({ requests }: { requests: Row["requests"] }) {
+  const categories = useCategories();
+  const typed = requests.map(r => {
+    if (r.type) return r;
+    const hits = (categories.data ?? []).filter(c => c.name === r.name);
+    return { ...r, type: hits.length === 1 ? hits[0].type : null };
+  });
+  const groups = new Map<string | null, string[]>();
+  for (const r of typed) groups.set(r.type, [...(groups.get(r.type) ?? []), r.name]);
+  return (
+    <fieldset className="requests read-only">
+      <legend>{t("Special requests")}</legend>
+      {typed.length === 0 ? <p className="muted small">{t("None")}</p>
+        : [...groups.entries()].map(([type, names]) => (
+          <div key={type ?? "other"} className={`request-group${type === "Driver" ? " driver" : type === "Vehicle" ? " vehicle" : ""}`}>
+            {type && <span className="request-type">{t(type)}</span>}
+            {names.map(n => <span key={n} className="request-name">{n}</span>)}
+          </div>
+        ))}
+    </fieldset>
+  );
+}
+
+const point = (lat: number | null | undefined, lng: number | null | undefined): LatLng | null =>
+  lat != null && lng != null ? [lat, lng] : null;
+
 function fromArchive(r: ArchivedRide): Row {
   return {
-    id: r.id, at: r.rideAt, status: r.status,
+    id: r.id, at: r.rideAt, status: r.status, hadDriver: r.assignedAt != null || r.driverName != null,
     who: r.clientName ?? r.companyName ?? r.passengerName ?? "", phone: r.passengerPhone ?? r.phone,
     pickup: r.pickupAddress, destination: r.destinationAddress, zone: r.zoneName,
     driver: r.driverName ? `${r.driverName}${r.driverNumber ? ` #${r.driverNumber}` : ""}` : null,
@@ -252,6 +326,7 @@ function fromArchive(r: ArchivedRide): Row {
       [t("Source"), r.source], [t("Caller"), r.phone ?? ""], [t("Client"), r.clientName ?? ""], [t("Company"), r.companyName ?? ""],
       [t("Passenger"), [r.passengerName, r.passengerPhone].filter(Boolean).join(" · ")], [t("Passengers"), String(r.passengers)],
       [t("Pickup"), r.pickupAddress], [t("Zone"), r.zoneName ?? ""], [t("Stand"), r.standName ?? ""],
+      [t("Stops on the way"), (r.stops ?? []).map((st, i) => `${i + 1}. ${st}`).join(", ")],
       [t("Destination"), r.destinationAddress ?? ""], [t("Route"), km(r.routeDistanceKm)],
       [t("Tariff"), r.tariffName], [t("Payment"), r.paymentTypeName ?? ""],
       [t("Discount"), r.discountPercent ? `${r.discountPercent} %` : ""], [t("Signature"), yes(r.signatureRequired)],
@@ -263,8 +338,11 @@ function fromArchive(r: ArchivedRide): Row {
       [t("Assigned"), r.assignedAt ? when(r.assignedAt) : ""], [t("Picked up"), r.pickedUpAt ? when(r.pickedUpAt) : ""],
       [t("Completed"), r.completedAt ? when(r.completedAt) : ""], [t("Cancelled"), r.cancelledAt ? when(r.cancelledAt) : ""],
       [t("Cancelled by"), r.cancelledByName ?? ""], [t("Cancel reason"), r.cancelReason ?? ""],
-      [t("Special requests"), r.specialRequests.join(", ")], [t("Note"), r.note ?? ""],
+      [t("Note"), r.note ?? ""],
       [t("Ordered by"), r.createdByName ?? ""], [t("Archived"), when(r.archivedAt)],
     ],
+    // archived stops are addresses only (no markers); request types are found by name when the window opens
+    pickupPoint: point(r.pickupLat, r.pickupLng), destinationPoint: point(r.destinationLat, r.destinationLng), stopPoints: [],
+    requests: r.specialRequests.map(name => ({ type: null, name })),
   };
 }

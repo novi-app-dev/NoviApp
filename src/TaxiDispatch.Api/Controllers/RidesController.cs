@@ -63,6 +63,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
                 var like = SearchText.Like(s);
                 q = q.Where(r => EF.Functions.ILike(r.PickupAddress, like, "\\")
                     || EF.Functions.ILike(r.DestinationAddress ?? "", like, "\\")
+                    || r.Stops.Any(st => EF.Functions.ILike(st.Address, like, "\\"))
                     || EF.Functions.ILike(r.PassengerName ?? "", like, "\\")
                     || EF.Functions.ILike(r.Note ?? "", like, "\\")
                     || (r.Client != null && EF.Functions.ILike(r.Client.Name, like, "\\"))
@@ -125,7 +126,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
     public async Task<IActionResult> Update(long id, RideRequest req)
     {
         if (await ActingUserIdAsync() is not int userId) return NoActingUser();
-        var r = await Db.Rides.Include(x => x.Categories).FirstOrDefaultAsync(x => x.Id == id);
+        var r = await Db.Rides.Include(x => x.Categories).Include(x => x.Stops).FirstOrDefaultAsync(x => x.Id == id);
         if (r is null) return NotFound();
         if (!Ride.OpenStatuses.Contains(r.Status)) return WrongState(r, "changed");
         if (await ApplyAsync(r, req, isNew: false, userId) is { } error) return error;
@@ -139,7 +140,9 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
     // ---- status flow ----
 
     /// <summary>
-    /// Assigns a driver (and vehicle, default = the driver's default vehicle). driverId null while assigned = unassign.
+    /// Offers the ride to a driver (and vehicle, default = the driver's default vehicle): status assigning until the dispatcher
+    /// confirms (POST {id}/confirm) that the driver accepted. Also from assigning / assigned = another car.
+    /// driverId null while assigning / assigned = unassign.
     /// Special requests the driver/vehicle don't meet are returned as a warning; the assignment still happens.
     /// So are expired driver / vehicle documents.
     /// </summary>
@@ -149,11 +152,11 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         if (await ActingUserIdAsync() is null) return NoActingUser();
         var r = await Db.Rides.FindAsync(id);
         if (r is null) return NotFound();
-        if (r.Status is not (RideStatus.Ordered or RideStatus.Assigned)) return WrongState(r, "assigned");
+        if (r.Status is not (RideStatus.Ordered or RideStatus.Assigning or RideStatus.Assigned)) return WrongState(r, "assigned");
 
         if (req.DriverId is null)
         {
-            if (r.Status != RideStatus.Assigned) return WrongState(r, "unassigned");
+            if (!Ride.CarStatuses.Contains(r.Status)) return WrongState(r, "unassigned");
             r.Status = RideStatus.Ordered;
             r.DriverId = r.VehicleId = null;
             r.AssignedAt = null;
@@ -172,7 +175,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         if (vehicleId is not null && !await Db.Vehicles.AnyAsync(v => v.Id == vehicleId && v.Active && !v.Blocked))
             return Problem(statusCode: 400, title: "Vehicle does not exist, is inactive or blocked");
 
-        r.Status = RideStatus.Assigned;
+        r.Status = RideStatus.Assigning;
         r.DriverId = req.DriverId;
         r.VehicleId = vehicleId;
         r.AssignedAt = DateTime.UtcNow;
@@ -197,7 +200,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         limit = Math.Clamp(limit, 1, 20);
         var r = await Db.Rides.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (r is null) return NotFound();
-        if (r.Status is not (RideStatus.Ordered or RideStatus.Assigned)) return WrongState(r, "assigned");
+        if (r.Status is not (RideStatus.Ordered or RideStatus.Assigning or RideStatus.Assigned)) return WrongState(r, "assigned");
         if (r is not { PickupLat: { } plat, PickupLng: { } plng })
             return Problem(statusCode: 400, title: "The ride has no pickup coordinates");
         // all free cars, those missing a special request carry a warning (the dispatcher decides)
@@ -233,8 +236,11 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         var tariff = await TariffAsync(req.TariffId, company?.DefaultTariffId);
         if (tariff is null) return Problem(statusCode: 400, title: "No tariff: send tariffId or set a default tariff");
 
-        var route = await osrm.RouteAsync(new GeoPoint((double)req.PickupLat!.Value, (double)req.PickupLng!.Value),
-            new GeoPoint((double)req.DestinationLat!.Value, (double)req.DestinationLng!.Value), shape: true, ct);
+        if (req.Stops is { Count: > RideStop.Max }) return Problem(statusCode: 400, title: "At most 3 stops");
+        var points = new List<GeoPoint> { new((double)req.PickupLat!.Value, (double)req.PickupLng!.Value) };
+        points.AddRange((req.Stops ?? []).Select(s => new GeoPoint((double)s.Lat, (double)s.Lng)));
+        points.Add(new((double)req.DestinationLat!.Value, (double)req.DestinationLng!.Value));
+        var route = await osrm.RouteAsync(points, shape: true, ct);
         var price = route is null ? null : PriceCalculator.Estimate(tariff, route.DistanceKm, company?.DiscountPercent);
         return new EstimateResult(tariff.Id, tariff.Name, company?.DiscountPercent,
             route?.DistanceKm, route?.DurationMin, price?.Min, price?.Max, route?.Shape);
@@ -246,7 +252,7 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         if (await ActingUserIdAsync() is null) return NoActingUser();
         var r = await Db.Rides.FindAsync(id);
         if (r is null) return NotFound();
-        if (r.Status != RideStatus.Assigned) return WrongState(r, "picked up");
+        if (!Ride.CarStatuses.Contains(r.Status)) return WrongState(r, "picked up"); // unconfirmed: the pickup confirms it
         r.Status = RideStatus.PickedUp;
         r.PickedUpAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();
@@ -277,14 +283,14 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         return (await Get(id)).Value!;
     }
 
-    /// <summary>Cancels an ordered or assigned ride. Not once the passenger is in the car (picked up): complete it instead.</summary>
+    /// <summary>Cancels an ordered, assigning or assigned ride. Not once the passenger is in the car (picked up): complete it instead.</summary>
     [HttpPost("{id:long}/cancel")]
     public async Task<IActionResult> Cancel(long id, CancelRideRequest req)
     {
         if (await ActingUserIdAsync() is not int userId) return NoActingUser();
         var r = await Db.Rides.FindAsync(id);
         if (r is null) return NotFound();
-        if (r.Status is not (RideStatus.Ordered or RideStatus.Assigned)) return WrongState(r, "cancelled");
+        if (r.Status is not (RideStatus.Ordered or RideStatus.Assigning or RideStatus.Assigned)) return WrongState(r, "cancelled");
         r.Status = RideStatus.Cancelled;
         r.CancelledAt = DateTime.UtcNow;
         r.CancelledById = userId;
@@ -301,11 +307,45 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
         if (await ActingUserIdAsync() is not int userId) return NoActingUser();
         var r = await Db.Rides.FindAsync(id);
         if (r is null) return NotFound();
-        if (r.Status != RideStatus.Assigned) return WrongState(r, "marked as no-show");
+        if (!Ride.CarStatuses.Contains(r.Status)) return WrongState(r, "marked as no-show");
         r.Status = RideStatus.NoShow;
         r.CancelledAt = DateTime.UtcNow;
         r.CancelledById = userId;
         r.CancelReason = "No show";
+        await Db.SaveChangesAsync();
+        await notify.RideChanged(r.Id);
+        return NoContent();
+    }
+
+    /// <summary>The offered driver accepted (by radio / phone): assigning → assigned ("Drive to target").</summary>
+    [HttpPost("{id:long}/confirm")]
+    public async Task<IActionResult> Confirm(long id)
+    {
+        if (await ActingUserIdAsync() is null) return NoActingUser();
+        var r = await Db.Rides.FindAsync(id);
+        if (r is null) return NotFound();
+        if (r.Status != RideStatus.Assigning) return WrongState(r, "confirmed");
+        r.Status = RideStatus.Assigned;
+        await Db.SaveChangesAsync();
+        await notify.RideChanged(r.Id);
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Removes a finished ride (completed, cancelled, no-show): status deleted, the row stays (who / when in rides_audit).
+    /// Deleted rides drop out of the dashboard, statements and caller counts; ride search still finds them.
+    /// </summary>
+    [Authorize(Policy = Policies.Supervisor)]
+    [HttpPost("{id:long}/delete")]
+    public async Task<IActionResult> Delete(long id)
+    {
+        if (await ActingUserIdAsync() is not int userId) return NoActingUser();
+        var r = await Db.Rides.FindAsync(id);
+        if (r is null) return NotFound();
+        if (r.Status is not (RideStatus.Completed or RideStatus.Cancelled or RideStatus.NoShow)) return WrongState(r, "deleted");
+        r.Status = RideStatus.Deleted;
+        r.UpdatedById = userId;
+        r.UpdatedAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();
         await notify.RideChanged(r.Id);
         return NoContent();
@@ -443,13 +483,36 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
             }
         }
 
-        // route + estimate (empty when maps are off or there is no destination)
-        if (pickupChanged || destinationChanged)
+        // extra stops: the list sent replaces the ride's (null on an edit = unchanged); unchanged stops keep their spot
+        var stopsChanged = false;
+        if (req.Stops is not null)
+        {
+            // rows are updated in place per position (no delete + insert of the same key)
+            for (var i = 0; i < req.Stops.Count; i++)
+            {
+                var s = req.Stops[i];
+                var address = s.Address.Trim();
+                var position = (short)(i + 1);
+                var row = r.Stops.FirstOrDefault(x => x.Position == position);
+                if (row is not null && row.Address == address && s.Lat is null) continue; // same address, already located
+                if (row is not null && row.Address == address && row.Lat == s.Lat && row.Lng == s.Lng) continue;
+                var p = await LocateAsync(address, s.Lat, s.Lng);
+                if (p.Error is not null) return Problem(statusCode: 400, title: $"Stop address not found: {address}");
+                if (row is null) r.Stops.Add(new RideStop { Position = position, Address = address, Lat = p.Lat, Lng = p.Lng });
+                else (row.Address, row.Lat, row.Lng) = (address, p.Lat, p.Lng);
+                stopsChanged = true;
+            }
+            stopsChanged |= r.Stops.RemoveAll(x => x.Position > req.Stops.Count) > 0;
+        }
+        if (r.Stops.Count > 0 && r.DestinationAddress is null)
+            return Problem(statusCode: 400, title: "Enter the destination after the stops");
+
+        // route + estimate (empty when maps are off or there is no destination); through the stops in order
+        if (pickupChanged || destinationChanged || stopsChanged)
         {
             r.RouteDistanceKm = null;
             r.RouteDurationMin = null;
-            if (r is { PickupLat: { } plat, PickupLng: { } plng, DestinationLat: { } dlat, DestinationLng: { } dlng }
-                && await osrm.RouteAsync(new GeoPoint((double)plat, (double)plng), new GeoPoint((double)dlat, (double)dlng)) is { } route)
+            if (RoutePoints(r) is { } points && await osrm.RouteAsync(points) is { } route)
             {
                 r.RouteDistanceKm = route.DistanceKm;
                 r.RouteDurationMin = route.DurationMin;
@@ -469,6 +532,17 @@ public class RidesController(TaxiDbContext db, NominatimClient nominatim, OsrmCl
                 : null);
         if (categoryIds is not null && await SetCategoriesAsync(r, categoryIds, userId) is { } error) return error;
         return null;
+    }
+
+    /// <summary>Pickup, stops in order, destination; null when any of them has no coordinates.</summary>
+    private static List<GeoPoint>? RoutePoints(Ride r)
+    {
+        var all = new List<(decimal? Lat, decimal? Lng)> { (r.PickupLat, r.PickupLng) };
+        all.AddRange(r.Stops.OrderBy(s => s.Position).Select(s => (s.Lat, s.Lng)));
+        all.Add((r.DestinationLat, r.DestinationLng));
+        return all.All(p => p.Lat is not null && p.Lng is not null)
+            ? all.Select(p => new GeoPoint((double)p.Lat!.Value, (double)p.Lng!.Value)).ToList()
+            : null;
     }
 
     /// <summary>Uses the given coordinates, else the first Nominatim hit. Error only when geocoding is on and finds nothing.</summary>
@@ -544,7 +618,8 @@ public record RideDto(
     DateTime? AssignedAt, DateTime? PickedUpAt, DateTime? CompletedAt,
     DateTime? CancelledAt, int? CancelledById, string? CancelReason, string? Note,
     List<CategoryDto> SpecialRequests,
-    int CreatedById, DateTime CreatedAt, int? UpdatedById, DateTime? UpdatedAt)
+    int CreatedById, DateTime CreatedAt, int? UpdatedById, DateTime? UpdatedAt,
+    List<RideStopDto> Stops)
 {
     public static readonly System.Linq.Expressions.Expression<Func<Ride, RideDto>> Projection =
         r => new RideDto(r.Id, r.Status, r.Source,
@@ -564,8 +639,18 @@ public record RideDto(
             r.CancelledAt, r.CancelledById, r.CancelReason, r.Note,
             r.Categories.Select(rc => new CategoryDto(rc.Category.Id, rc.Category.TypeId, rc.Category.Type.Type,
                 rc.Category.Name, rc.Category.Description)).ToList(),
-            r.CreatedById, r.CreatedAt, r.UpdatedById, r.UpdatedAt);
+            r.CreatedById, r.CreatedAt, r.UpdatedById, r.UpdatedAt,
+            r.Stops.OrderBy(s => s.Position).Select(s => new RideStopDto(s.Address, s.Lat, s.Lng)).ToList());
 }
+
+/// <summary>An extra stop on the way (also the request shape: lat/lng optional, looked up from the address when missing).</summary>
+public record RideStopDto(
+    [Required, MaxLength(300)] string Address,
+    [Range(-90, 90)] decimal? Lat,
+    [Range(-180, 180)] decimal? Lng);
+
+/// <summary>A stop for the route estimate (coordinates required).</summary>
+public record EstimateStop([Range(-90, 90)] decimal Lat, [Range(-180, 180)] decimal Lng);
 
 /// <param name="CategoryIds">Special requests. Null = take the company's (new ride or other company).</param>
 /// <param name="StandId">Stand picked in the order form. Null = the stand whose address area holds the pickup
@@ -593,10 +678,19 @@ public record RideRequest(
     string? Note,
     int? StandId = null,
     int? ZoneId = null,
-    [Range(0, 1440)] int? PrebookAlertMinutes = null) : IValidatableObject
+    [Range(0, 1440)] int? PrebookAlertMinutes = null,
+    List<RideStopDto>? Stops = null) : IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext _)
     {
+        if (Stops is { Count: > RideStop.Max })
+            yield return new("At most 3 stops", [nameof(Stops)]); // = RideStop.Max (catalog text)
+        if (Stops?.Any(s => string.IsNullOrWhiteSpace(s.Address)) == true)
+            yield return new("Every stop needs an address", [nameof(Stops)]);
+        if (Stops?.Any(s => (s.Lat is null) != (s.Lng is null)) == true)
+            yield return new("Send both Lat and Lng of a stop or neither", [nameof(Stops)]);
+        if (Stops is { Count: > 0 } && string.IsNullOrWhiteSpace(DestinationAddress))
+            yield return new("Enter the destination after the stops", [nameof(DestinationAddress)]);
         if ((PickupLat is null) != (PickupLng is null))
             yield return new("Send both PickupLat and PickupLng or neither", [nameof(PickupLat)]);
         if ((DestinationLat is null) != (DestinationLng is null))
@@ -626,7 +720,8 @@ public record EstimateRequest(
     [Required, Range(-180, 180)] decimal? DestinationLng,
     int? TariffId,
     int? CompanyId,
-    int? ClientId);
+    int? ClientId,
+    List<EstimateStop>? Stops = null);
 
 /// <param name="Shape">Route line as [lat, lng] points for the map.</param>
 public record EstimateResult(int TariffId, string Tariff, decimal? DiscountPercent,

@@ -5,6 +5,7 @@ import { Badge, ListPane } from "../ListPane";
 import { DocumentsTable } from "../DocumentsTable";
 import { CategoryChecks } from "../CategoryChecks";
 import { DriverPhoto } from "../DriverPhoto";
+import { AuditHistory } from "../../components/AuditHistory";
 import { CheckField, DateField, EntityPicker, FormActions, NumberField, TextAreaField, TextField, type Picked } from "../fields";
 import { can, orNull, useForm, useOne, useWrite } from "../useCrud";
 import { companyPicker, vehiclePicker } from "./pickers";
@@ -39,6 +40,7 @@ export function Drivers({ sel, go }: SectionProps) {
           <CategoryChecks url={`/api/drivers/${sel}/categories`} typeId={1} title={t("Driver categories")} canWrite={canWrite} />
           <DocumentsTable baseUrl={`/api/drivers/${sel}/documents`} types={DOC_TYPES} licenceCategories canWrite={canWrite} />
           {can("supervisor") && <PaymentInfoForm driverId={sel} />}
+          {can("supervisor") && <AuditHistory entity="drivers" id={sel} />}
         </>
       )}
     </Split>

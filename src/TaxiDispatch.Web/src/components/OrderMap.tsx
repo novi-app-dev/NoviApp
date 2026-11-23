@@ -4,12 +4,13 @@ import L from "leaflet";
 import { MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { useMapConfig } from "../api/hooks";
 import type { NearestUnit } from "../api/types";
-import type { LatLng } from "./DispatchMap";
+import { stopIcon, type LatLng } from "./DispatchMap";
 
 interface Props {
   pickup: LatLng | null;
   destination: LatLng | null;
-  route: LatLng[] | null;             // pickup → destination line (from the estimate)
+  stops: LatLng[];                    // located extra stops, in order (numbered markers)
+  route: LatLng[] | null;             // pickup → stops → destination line (from the estimate)
   cars: NearestUnit[];                // nearest free cars that meet the special requests, fastest first
   likely: NearestUnit | null;         // the car that would most likely be assigned
   picking: boolean;                   // 📍 pressed: the next click sets the address
@@ -22,7 +23,7 @@ const CENTER: LatLng = [46.0569, 14.5058];
  * Small map in the order form: pickup (A), destination (B), the route, and the nearest suitable free cars.
  * While 📍 is pressed a click sets that address here (the map screen takes the click too).
  */
-export function OrderMap({ pickup, destination, route, cars, likely, picking, onPick }: Props) {
+export function OrderMap({ pickup, destination, stops, route, cars, likely, picking, onPick }: Props) {
   const tiles = useMapConfig();
   return (
     // MapContainer ignores className changes after mount, so the picking look sits on a wrapper
@@ -30,7 +31,7 @@ export function OrderMap({ pickup, destination, route, cars, likely, picking, on
     <MapContainer center={pickup ?? CENTER} zoom={13} className="order-map" zoomControl={false} attributionControl={false}>
       {tiles.data && <TileLayer url={tiles.data.tileUrl} maxZoom={19} />}
       <ClickPicker active={picking} onPick={onPick} />
-      <Fit points={[pickup, destination, ...cars.map(c => [c.lat, c.lng] as LatLng)]} />
+      <Fit points={[pickup, destination, ...stops, ...cars.map(c => [c.lat, c.lng] as LatLng)]} />
       {route && <Polyline positions={route} pathOptions={{ color: "#2563eb", weight: 5, opacity: .8 }} />}
       {pickup && cars.map(c => (
         <Polyline key={`l${c.feedId}`} positions={[[c.lat, c.lng], pickup]}
@@ -46,6 +47,7 @@ export function OrderMap({ pickup, destination, route, cars, likely, picking, on
       ))}
       {pickup && <Marker position={pickup} icon={flag("A")} zIndexOffset={800} />}
       {destination && <Marker position={destination} icon={flag("B")} zIndexOffset={800} />}
+      {stops.map((p, i) => <Marker key={`stop-${i}`} position={p} icon={stopIcon(i + 1)} zIndexOffset={700} />)}
     </MapContainer>
     </div>
   );

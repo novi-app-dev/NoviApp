@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, q } from "../api/client";
 import type { GeoPlace } from "../api/types";
@@ -37,9 +37,14 @@ interface Props {
   picking: boolean;
   required?: boolean;
   autoFocus?: boolean;
+  /** Shown at the right end of the label line (e.g. "+ Add stop"). */
+  labelExtra?: ReactNode;
+  /** Extra stop: one compact line "① [address] 📍 ×", the label only for screen readers. */
+  stopNumber?: number;
+  onRemove?: () => void;
 }
 
-export function AddressInput({ label, value, onChange, onPickOnMap, picking, required, autoFocus }: Props) {
+export function AddressInput({ label, value, onChange, onPickOnMap, picking, required, autoFocus, labelExtra, stopNumber, onRemove }: Props) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -58,9 +63,17 @@ export function AddressInput({ label, value, onChange, onPickOnMap, picking, req
   };
 
   return (
-    <div className="field address">
-      <label htmlFor={id}>{label}{value.lat != null && <span className="located" title={t("Location known")}>●</span>}</label>
+    <div className={`field address${stopNumber != null ? " stop-row" : ""}`}>
+      {stopNumber == null && (
+        <label htmlFor={id}>
+          <span>{label}{value.lat != null && <span className="located" title={t("Location known")}>●</span>}</span>
+          {labelExtra}
+        </label>
+      )}
       <div className="address-row">
+        {stopNumber != null && (
+          <label htmlFor={id} className={`stop-num${value.lat != null ? " located" : ""}`} title={label}>{stopNumber}</label>
+        )}
         <input id={id} value={value.text} required={required} autoFocus={autoFocus} autoComplete="off"
           role="combobox" aria-expanded={hits.length > 0} aria-controls={`${id}-list`}
           onChange={e => { onChange({ text: e.target.value, lat: null, lng: null }); setOpen(true); setActive(0); }}
@@ -74,6 +87,7 @@ export function AddressInput({ label, value, onChange, onPickOnMap, picking, req
             if (e.key === "Escape") setOpen(false);
           }} />
         <button type="button" className={`map-pick${picking ? " active" : ""}`} onClick={onPickOnMap} title={t("Pick on the map")}>📍</button>
+        {onRemove && <button type="button" className="map-pick" onClick={onRemove} title={t("Remove stop")} aria-label={t("Remove stop")}>×</button>}
       </div>
       {hits.length > 0 && (
         <ul className="suggestions" id={`${id}-list`} role="listbox">

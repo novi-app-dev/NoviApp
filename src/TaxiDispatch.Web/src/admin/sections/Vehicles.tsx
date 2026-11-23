@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Split, type SectionProps } from "../Admin";
 import { Badge, ListPane } from "../ListPane";
 import { DocumentsTable } from "../DocumentsTable";
+import { AuditHistory } from "../../components/AuditHistory";
 import { CategoryChecks } from "../CategoryChecks";
 import { CheckField, EntityPicker, FormActions, NumberField, TextAreaField, TextField, type Picked } from "../fields";
 import { can, orNull, useForm, useOne, useWrite } from "../useCrud";
@@ -36,6 +37,7 @@ export function Vehicles({ sel, go }: SectionProps) {
           <VehicleForm key={one.data.id} vehicle={one.data} canWrite={canWrite} onSaved={go} />
           <CategoryChecks url={`/api/vehicles/${sel}/categories`} typeId={2} title={t("Vehicle categories")} canWrite={canWrite} />
           <DocumentsTable baseUrl={`/api/vehicles/${sel}/documents`} types={DOC_TYPES} canWrite={canWrite} />
+          {canWrite && <AuditHistory entity="vehicles" id={sel} />}
         </>
       )}
     </Split>

@@ -2,7 +2,7 @@
 // connection is down, 30 s while it is up.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, q } from "./client";
-import type {
+import type { RideStatusRow,
   AssignResult, Category, Driver, Estimate, ExpiringDocument, ExpiringDocuments, GeoRoute, NearestUnit, Paged, PartnerCompany, PaymentType, Ride,
   RideRequest, Tariff,
   UnitsResponse, AreaHit, StandQueue, StandArea, CarSuggestion,
@@ -83,7 +83,7 @@ export const useNearest = (ride: Ride | undefined) =>
     queryKey: keys.nearest(ride?.id ?? 0),
     queryFn: () => api<NearestUnit[]>(`/api/rides/${ride!.id}/nearest-units?limit=6`),
     // not for pre-bookings far ahead: the free cars of now say nothing about tomorrow
-    enabled: !!ride && (ride.status === "Ordered" || ride.status === "Assigned") && ride.pickupLat != null
+    enabled: !!ride && (ride.status === "Ordered" || ride.status === "Assigning" || ride.status === "Assigned") && ride.pickupLat != null
       && !isUpcomingPrebooking(ride, Date.now()),
     refetchInterval: 10000,
   });
@@ -143,12 +143,14 @@ export const useNearestToPoint = (point: [number, number] | null, categoryIds: n
     placeholderData: prev => prev,
   });
 
-/** Road route between two points, with the line for the map. Null when routing is down. */
-export const useRoute = (from: [number, number] | null, to: [number, number] | null) =>
+/** Road route between two points (through the stops on the way), with the line for the map. Null when routing is down. */
+export const useRoute = (from: [number, number] | null, to: [number, number] | null, via: [number, number][] = []) =>
   useQuery({
-    queryKey: ["route", from, to],
-    queryFn: () => api<GeoRoute>(`/api/geo/route?${q({ fromLat: from![0], fromLng: from![1], toLat: to![0], toLng: to![1], shape: true })}`)
-      .catch(() => null),
+    queryKey: ["route", from, to, via],
+    queryFn: () => api<GeoRoute>(`/api/geo/route?${q({
+      fromLat: from![0], fromLng: from![1], toLat: to![0], toLng: to![1], shape: true,
+      via: via.length ? via.map(p => p.join(",")).join(";") : undefined,
+    })}`).catch(() => null),
     enabled: !!from && !!to,
     staleTime: Infinity,
   });
@@ -156,6 +158,7 @@ export const useRoute = (from: [number, number] | null, to: [number, number] | n
 export const useEstimate = (body: {
   pickupLat: number; pickupLng: number; destinationLat: number; destinationLng: number;
   tariffId: number | null; companyId: number | null; clientId: number | null;
+  stops?: { lat: number; lng: number }[];
 } | null) =>
   useQuery({
     queryKey: ["estimate", body],
@@ -188,6 +191,10 @@ export const usePartnerCompanies = () =>
       .filter(c => c.companyType === "External"),
     staleTime: 60000,
   });
+
+/** Ride status names + colours (ride_statuses); changed rarely, by an admin. */
+export const useRideStatuses = () =>
+  useQuery({ queryKey: ["ride-statuses"], queryFn: () => api<RideStatusRow[]>("/api/ride-statuses"), staleTime: 300000 });
 
 export const useCategories = () =>
   useQuery({ queryKey: ["categories"], queryFn: () => api<Category[]>("/api/categories"), staleTime: 300000 });

@@ -80,6 +80,9 @@ public class RideHistory
     /// <summary>Names of the special requests (categories).</summary>
     public string[] SpecialRequests { get; set; } = [];
 
+    /// <summary>Addresses of the extra stops on the way, in order.</summary>
+    public string[] Stops { get; set; } = [];
+
     public int CreatedById { get; set; }
     public string? CreatedByName { get; set; }
     public DateTime CreatedAt { get; set; }

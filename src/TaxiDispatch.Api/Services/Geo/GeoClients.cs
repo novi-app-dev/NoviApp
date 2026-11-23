@@ -86,18 +86,22 @@ public class OsrmClient(HttpClient http, ILogger<OsrmClient> log)
     public bool Enabled => http.BaseAddress is not null;
 
     /// <param name="shape">true = also return the route line (overview=full, GeoJSON).</param>
-    public async Task<GeoRoute?> RouteAsync(GeoPoint from, GeoPoint to, bool shape = false, CancellationToken ct = default)
+    public Task<GeoRoute?> RouteAsync(GeoPoint from, GeoPoint to, bool shape = false, CancellationToken ct = default) =>
+        RouteAsync([from, to], shape, ct);
+
+    /// <summary>Route through the points in this order (pickup, stops…, destination); distance and time are the totals.</summary>
+    public async Task<GeoRoute?> RouteAsync(IReadOnlyList<GeoPoint> points, bool shape = false, CancellationToken ct = default)
     {
-        if (!Enabled) return null;
+        if (!Enabled || points.Count < 2) return null;
         try
         {
             var overview = shape ? "full&geometries=geojson" : "false";
             var res = await http.GetFromJsonAsync<OsrmResponse>(
-                $"route/v1/driving/{from.LngLat};{to.LngLat}?overview={overview}", ct);
+                $"route/v1/driving/{string.Join(';', points.Select(p => p.LngLat))}?overview={overview}", ct);
             var route = res?.Code == "Ok" ? res.Routes?.FirstOrDefault() : null;
             if (route is null)
             {
-                log.LogWarning("OSRM found no route {From} -> {To}: {Code}", from, to, res?.Code);
+                log.LogWarning("OSRM found no route {From} -> {To} ({Count} points): {Code}", points[0], points[^1], points.Count, res?.Code);
                 return null;
             }
             // GeoJSON is [lng, lat]; Leaflet wants [lat, lng]
@@ -106,7 +110,7 @@ public class OsrmClient(HttpClient http, ILogger<OsrmClient> log)
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
-            log.LogWarning(ex, "OSRM route failed {From} -> {To}", from, to);
+            log.LogWarning(ex, "OSRM route failed {From} -> {To} ({Count} points)", points[0], points[^1], points.Count);
             return null;
         }
     }

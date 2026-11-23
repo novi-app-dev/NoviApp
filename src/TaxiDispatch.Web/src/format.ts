@@ -16,7 +16,8 @@ export const priceRange = (min: number | null, max: number | null) =>
 export const minutesSince = (iso: string, now: number) => Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
 
 export const RIDE_STATUS_LABEL: Record<RideStatus, string> = {
-  Ordered: t("Ordered"), Assigned: t("Assigned"), PickedUp: t("Picked up"), Completed: t("Completed"), Cancelled: t("Cancelled"), NoShow: t("No-show"),
+  Ordered: t("Ordered"), Assigning: t("Car offered"), Assigned: t("Assigned"), PickedUp: t("Picked up"), Completed: t("Completed"),
+  Cancelled: t("Cancelled"), NoShow: t("No-show"), Deleted: t("Deleted"),
 };
 
 export const UNIT_STATUSES: [UnitStatusName, string][] = [
@@ -48,7 +49,7 @@ export const isPrebookDue = (r: Ride, now: number) =>
 
 /** Ordered / assigned ride whose pickup is further away than its "send ahead" minutes: off the map, no nearest cars yet. */
 export const isUpcomingPrebooking = (r: Ride, now: number) =>
-  (r.status === "Ordered" || r.status === "Assigned") && r.pickupAt != null
+  (r.status === "Ordered" || r.status === "Assigning" || r.status === "Assigned") && r.pickupAt != null
   && new Date(r.pickupAt).getTime() - now > prebookAlertMinutes(r) * 60000;
 
 /** "Today", "Tomorrow" or e.g. "Wed 18. 11." for the pre-booked list. */

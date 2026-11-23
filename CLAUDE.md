@@ -54,14 +54,27 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   unique registration / vehicle_number / vin; deactivate instead of delete, which also clears `drivers.default_vehicle_id`),
   `vehicle_categories` (Vehicle-type only), `vehicle_documents` (registration / insurance / technical_inspection / taxi_licence).
   `drivers.default_vehicle_id` is shared (not unique) and must point to an active vehicle (400). Same permissions as drivers.
-- Rides (`Entities/Ride.cs`, `Controllers/RidesController.cs`): status ordered → assigned → picked_up → completed, or
-  cancelled / no_show (enums stored snake_case via `Infrastructure/SnakeCaseEnumConverter`; check constraints keep status and
+- Rides (`Entities/Ride.cs`, `Controllers/RidesController.cs`): status ordered → assigning → assigned → picked_up → completed, or
+  cancelled / no_show, later deleted (user's choices: Assign = car OFFERED (assigning) until `POST {id}/confirm` ("Driver
+  confirmed" button) → assigned; pickup / no-show / unassign / re-assign also from assigning; `POST {id}/delete` =
+  Supervisor, completed / cancelled / no_show only → deleted (row kept, who/when in rides_audit, "Delete ride…" in the Ride
+  search window); deleted rides drop out of dashboard / statements / counts by their status filters, archive like finished;
+  board shows assigning in "Car on the way"; `Ride.CarStatuses`, `UnitMatcher.DrivingStatuses` include assigning) (enums stored snake_case via `Infrastructure/SnakeCaseEnumConverter`; check constraints keep status and
   timestamps consistent). `Version` = xmin concurrency token → `DbUpdateConcurrencyException` → 409 in DbConflictExceptionHandler.
   Create copies company defaults (tariff → else default tariff, payment type, discount, signature, `company_categories` → `ride_categories`).
   Payment types with `call_center = false` are rejected for source=phone. Assign returns missing special requests (warning, not blocking).
   Any staff runs the flow; Supervisor `PUT {id}/final`. `call_id` SetNull because calls are deleted after a month.
   Edit (`PUT {id}`) is allowed for every open status incl. picked_up; cancel only for ordered / assigned (user rule:
   no cancelling with the passenger in the car).
+  Extra stops (user's choices: max 3 = `RideStop.Max`, price = tariff on the longer route only, no per-stop fee):
+  `ride_stops` (ride_id, position 1–3, address, lat, lng; cascade; `AddRideStops`). `RideRequest.Stops` replaces the list
+  (null on an edit = unchanged; rows updated in place per position, not delete + insert), stops need a destination (400),
+  geocoded like the pickup; route / estimate = OSRM through pickup → stops → destination (`OsrmClient.RouteAsync(points)`,
+  `RoutePoints`); `EstimateRequest.Stops`; `GET /api/geo/route?via=lat,lng;lat,lng`; ride search matches stop addresses.
+  `RideDto.Stops`; `ride_history.stops` text[] (addresses, `HistoryStops`). Front end: order form "+ Add stop" at the right of
+  the Destination label → numbered compact `AddressInput` rows (`stopNumber`, `onRemove`) inside the destination tab stop
+  (Tab 1 → 2 → destination); purple numbered markers (`stopIcon` in DispatchMap, also OrderMap / draft); board chip
+  "n extra stops", ride details list, ride search details.
 - Maps (`Services/Geo/GeoClients.cs`): `NominatimClient` / `OsrmClient` typed HttpClients, 5 s timeout, errors → null/empty
   (an order is never blocked by maps being down). Empty `Osrm:BaseUrl` / `Nominatim:BaseUrl` = off. `PriceCalculator` = tariff math.
 - History DB `taxi_history` (`Data/HistoryDbContext.cs`, `Entities/History/RideHistory.cs`): flattened copy with ids + names.
@@ -164,6 +177,25 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   AMI client, `CallTracker` groups by Linkedid: Newchannel in `Ami:InboundContexts` → debounce → incoming, DialBegin →
   ringing, BridgeEnter / AgentConnect → answered, Hangup of the caller → end). docker-compose service `pbx-bridge` under
   `profiles: [pbx]`; setup in `docs/asterisk.md`. `dotnet sln add` drops the esproj's Type GUID: edit the slnx by hand.
+- Ride status names + colours (user's list from the old system; columns exactly id, name, colour): `ride_statuses`
+  (`Entities/RideStatusInfo.cs`, seeded in `AddRideStatuses`: 0 New customer FFFFFF … 8 Deleted 000000, colour = hex
+  without '#', check constraint). Mapping (user's choice) `RideStatusInfo.IdFor` = front end `rideStatusId`
+  (`components/StatusBadge.tsx`): Ordered 0, Assigning 1, Assigned 2, PickedUp 3, Completed 4, NoShow 5, Cancelled 6 with a
+  driver (assigned_at / driver) else 7 Unprocessed, Deleted 8. Dev DB has 9 test rides "TEST status N" (inserted by hand, not a migration). The rides table keeps its enum.
+  `GET /api/ride-statuses` (+ `/{id}`, any staff), `PUT /{id}` (Admin, name + colour). Names are data (not translated).
+  UI: `StatusBadge` (table colour, readable text via `statusColors`) in ride details, ride search, caller line; map ride
+  pins coloured by the table; `useRideStatuses` (5 min cache); admin Settings → "Ride statuses" (`admin/sections/RideStatuses.tsx`).
+- Change history / shadow tables (user's choices: drivers, vehicles, rides + driver/vehicle documents; full row as jsonb;
+  History list on each record, supervisors): migration `AddAuditTables` = trigger function `audit_row()` + tables
+  `drivers_audit`, `vehicles_audit`, `rides_audit`, `driver_documents_audit`, `vehicle_documents_audit` (id, record_id,
+  owner_id = driver/vehicle of a document, operation insert/update/delete, changed_at, changed_by_id, changed_fields text[],
+  data jsonb). Rides log insert/update only (deletes = archiving). Driver `photo` / `password_hash` never copied (only listed
+  in changed_fields). No-op updates skipped. Who = session setting `taxi.user_id`, set on every EF connection open by
+  `Infrastructure/AuditUserInterceptor.cs` from the JWT sub ('' = phone system / background jobs → "System").
+  New columns on these tables need nothing (jsonb). `Services/AuditLog.cs` diffs each version against the previous one,
+  hides bookkeeping columns (created/updated *); `GET /api/audit/{drivers|vehicles|rides}/{id}` (Supervisor, newest
+  first, max 500). Front end `components/AuditHistory.tsx` (collapsed "History of changes", field labels by column name)
+  in admin Drivers / Vehicles, call center ride details and the Ride search window. rides_audit rows are kept after archiving.
 - Document warnings: `Services/DocumentExpiry.cs` = current document per (owner, type) (latest valid_until, active owners),
   local days (Stats:TimeZone). `GET /api/documents/expiring?days=` (any staff), setting `DocumentWarnDays` (default 30,
   `GET/PUT /api/settings/documents`, read any staff / write Admin, admin "Commission & warnings" page). Header badge
@@ -278,7 +310,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
 1. ~~Real login~~ done (JWT + roles + PBX API key). Possible later: refresh tokens, login attempt lockout, HTTPS-only in production.
 2. ~~Drivers and vehicles~~ done. Possible later: expiry warnings for driver/vehicle documents (`valid_until` is indexed),
    matching company special requests against driver + vehicle categories when assigning a ride.
-3. ~~Rides/orders~~ done. Possible later: extra stops (ride_stops), auto-suggest nearest free driver (needs driver GPS),
+3. ~~Rides/orders~~ done. ~~Extra stops~~ done. Possible later: auto-suggest nearest free driver (needs driver GPS),
    invoicing companies with delayed payment from completed rides + history.
 4. ~~Phone system + SignalR~~ done (Asterisk AMI bridge, extensions, live push). Not tested against a real FreePBX yet.
    Possible later: SignalR backplane if the API ever runs on more than one instance, map.html on the hub.
@@ -289,7 +321,8 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
 8. ~~Dashboard~~ done (admin + supervisor). Possible later: street pickup / kiosk / Viber channels and driver accept /
    decline (real acceptance rate), auction dispatch, invoicing per company, export to Excel.
 7. ~~Admin screens~~ done (`/dispatch/admin`). ~~Document warnings, ride search / history view, company statements~~ done.
-   Possible later: audit log of admin changes, real invoices (numbering, VAT, PDF) if they leave the accounting program.
+   ~~Audit log~~ done for drivers / vehicles / rides / documents (shadow tables). Possible later: audit for companies,
+   tariffs, users; real invoices (numbering, VAT, PDF) if they leave the accounting program.
 
 ## Decisions (dispatcher screen)
 - First version scope: board + new order form + rides on the map + nearest free car (user picked all four).

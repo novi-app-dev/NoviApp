@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Data;
+using TaxiDispatch.Api.Entities;
 using TaxiDispatch.Api.Infrastructure;
 using TaxiDispatch.Api.Services.Geo;
 
@@ -41,8 +43,23 @@ public class GeoController(TaxiDbContext db, NominatimClient nominatim, OsrmClie
     /// <summary>Driving distance (km) and time (minutes); shape=true adds the route line. 503 when routing is off or unavailable.</summary>
     [HttpGet("route")]
     public async Task<ActionResult<GeoRoute>> Route([Range(-90, 90)] double fromLat, [Range(-180, 180)] double fromLng,
-        [Range(-90, 90)] double toLat, [Range(-180, 180)] double toLng, bool shape = false, CancellationToken ct = default) =>
-        await osrm.RouteAsync(new GeoPoint(fromLat, fromLng), new GeoPoint(toLat, toLng), shape, ct) is { } route
+        [Range(-90, 90)] double toLat, [Range(-180, 180)] double toLng, bool shape = false, string? via = null,
+        CancellationToken ct = default)
+    {
+        // via = stops on the way, "lat,lng;lat,lng" (at most RideStop.Max)
+        var points = new List<GeoPoint> { new(fromLat, fromLng) };
+        foreach (var part in (via ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var xy = part.Split(',');
+            if (points.Count > RideStop.Max || xy.Length != 2
+                || !double.TryParse(xy[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) || lat is < -90 or > 90
+                || !double.TryParse(xy[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var lng) || lng is < -180 or > 180)
+                return Problem(statusCode: 400, title: "via must be up to 3 points as lat,lng;lat,lng");
+            points.Add(new(lat, lng));
+        }
+        points.Add(new(toLat, toLng));
+        return await osrm.RouteAsync(points, shape, ct) is { } route
             ? route
             : Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Routing is not available or no route was found");
+    }
 }

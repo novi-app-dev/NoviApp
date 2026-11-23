@@ -5,7 +5,7 @@ import {
   refreshAll, rideApi, useCategories, useEstimate, useLocate, useNearestToPoint, useOrderFormSetting, usePrebookSetting, useSuggestionForPoint, usePartnerCompanies, usePaymentTypes, useTariffs,
 } from "../api/hooks";
 import { OrderMap } from "./OrderMap";
-import type { CallerInfo, Category, GeoPlace, Ride, RideRequest } from "../api/types";
+import { MAX_STOPS, type CallerInfo, type Category, type GeoPlace, type Ride, type RideRequest } from "../api/types";
 import type { LiveCall } from "../api/live";
 import { fromLocalInput, priceRange, suggestionReason, toLocalInput } from "../format";
 import { AddressInput, emptyAddr, shortPlace, type Addr } from "./AddressInput";
@@ -54,6 +54,10 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
   const [passengerName, setPassengerName] = useState(ride?.passengerName ?? "");
   const [passengers, setPassengers] = useState(ride?.passengers ?? 1);
   const [pickup, setPickup] = useState<Addr>(ride ? { text: ride.pickupAddress, lat: ride.pickupLat, lng: ride.pickupLng } : emptyAddr);
+  // extra stops on the way (pickup → 1 → 2 → destination); empty lines are dropped on save
+  const [stops, setStops] = useState<Addr[]>(ride?.stops.map(s => ({ text: s.address, lat: s.lat, lng: s.lng })) ?? []);
+  const [newStop, setNewStop] = useState(-1); // the stop just added gets the focus
+  const setStop = (i: number) => (a: Addr) => setStops(list => list.map((s, j) => (j === i ? a : s)));
   const [destination, setDestination] = useState<Addr>(ride?.destinationAddress
     ? { text: ride.destinationAddress, lat: ride.destinationLat, lng: ride.destinationLng } : emptyAddr);
   const [asap, setAsap] = useState(!ride?.pickupAt);
@@ -107,9 +111,13 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
     focusFirstStop(formRef.current, tabOrder);
   }, [orderSetting.isPending, tabOrder]);
 
+  // located stops, in order (a stop still being typed is left out of the estimate until it is found)
+  const stopPoints = useMemo(() => stops.filter(s => s.text.trim() && s.lat != null).map(s => [s.lat!, s.lng!] as LatLng), [stops]);
+  const stopKey = stopPoints.map(p => p.join(",")).join(";");
   const estimate = useEstimate(pickup.lat != null && destination.lat != null ? {
     pickupLat: pickup.lat, pickupLng: pickup.lng!, destinationLat: destination.lat, destinationLng: destination.lng!,
     tariffId, companyId, clientId,
+    stops: stopPoints.map(([lat, lng]) => ({ lat, lng })),
   } : null);
 
   // show the addresses and the route on the map
@@ -117,9 +125,12 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
     onDraft({
       pickup: pickup.lat != null ? [pickup.lat, pickup.lng!] : null,
       destination: destination.lat != null ? [destination.lat, destination.lng!] : null,
+      stops: stopPoints,
       shape: estimate.data?.shape ?? null,
     });
-  }, [pickup.lat, pickup.lng, destination.lat, destination.lng, estimate.data, onDraft]);
+    // stopKey stands for stopPoints
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickup.lat, pickup.lng, destination.lat, destination.lng, stopKey, estimate.data, onDraft]);
   useEffect(() => () => onDraft(null), [onDraft]);
 
   // order for a phone call: the API already looked the caller up
@@ -212,6 +223,7 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
       destinationAddress: destination.text.trim() || null,
       destinationLat: destination.text.trim() ? destination.lat : null,
       destinationLng: destination.text.trim() ? destination.lng : null,
+      stops: stops.filter(s => s.text.trim()).map(s => ({ address: s.text.trim(), lat: s.lat, lng: s.lng })),
       pickupAt: asap ? null : fromLocalInput(pickupAt),
       prebookAlertMinutes: asap ? null : shownAlert,
       tariffId, paymentTypeId, categoryIds, note: note.trim() || null,
@@ -284,7 +296,7 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
 
       {/* route + the 3 nearest free cars that meet the ticked special requests; ★ = the car that would be assigned */}
       <section className="order-cars">
-        <OrderMap pickup={pickupPoint} destination={destination.lat != null ? [destination.lat, destination.lng!] : null}
+        <OrderMap pickup={pickupPoint} destination={destination.lat != null ? [destination.lat, destination.lng!] : null} stops={stopPoints}
           route={est?.shape ?? null} picking={picking} onPick={onMapPick} cars={showCars ? shownCars : []} likely={showCars ? shownCars.find(c => c.feedId === likely?.feedId) ?? null : null} />
         {showCars && !pickupPoint && <p className="muted small">{t("Enter the pickup to see the nearest free cars.")}</p>}
         {showCars && pickupPoint && suggestion.data && (
@@ -373,9 +385,25 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
           setZone({ id: located.data?.zoneId ?? null, manual: false });
           setStand({ id: located.data?.standId ?? null, manual: false });
         }} />
+      {/* stops and destination are one keyboard stop: Tab goes 1 → 2 → destination */}
       <div className="tab-stop" data-field="destination">
+      {stops.length > 0 && (
+        <div className="stops">
+          <span className="stops-label">{t("Stops on the way")}</span>
+          {stops.map((s, i) => (
+            <AddressInput key={i} label={t("Stop {n}", { n: i + 1 })} stopNumber={i + 1} value={s} onChange={setStop(i)}
+              autoFocus={i === newStop} onPickOnMap={pickFor(setStop(i))} picking={picking}
+              onRemove={() => { setStops(list => list.filter((_, j) => j !== i)); setNewStop(-1); }} />
+          ))}
+        </div>
+      )}
       <AddressInput label={t("Destination")} value={destination} onChange={setDestination}
-        onPickOnMap={pickFor(setDestination)} picking={picking} />
+        onPickOnMap={pickFor(setDestination)} picking={picking}
+        labelExtra={stops.length < MAX_STOPS && (
+          <button type="button" className="add-stop" onClick={() => { setNewStop(stops.length); setStops(list => [...list, emptyAddr]); }}>
+            {t("+ Add stop")}
+          </button>
+        )} />
       </div>
 
       <div className="field" data-field="note">

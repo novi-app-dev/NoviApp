@@ -51,7 +51,7 @@ public class DocumentTests(ApiFactory api)
         var res = await admin.PostJsonAsync<JsonElement>($"/api/rides/{ride.Id}/assign", new { driverId = driver.Id });
 
         Assert.Contains(res.GetProperty("expiredDocuments").EnumerateArray(), d => d.GetProperty("documentNumber").GetString() == number);
-        Assert.Equal("Assigned", (await admin.GetJsonAsync<RideDto>($"/api/rides/{ride.Id}")).Status);
+        Assert.Equal("Assigning", (await admin.GetJsonAsync<RideDto>($"/api/rides/{ride.Id}")).Status);
     }
     [Fact]
     public async Task A_hidden_warning_comes_back_after_five_days_and_only_for_that_user()

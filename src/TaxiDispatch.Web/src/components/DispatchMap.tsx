@@ -4,9 +4,10 @@ import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap, useM
 import { StandLayer } from "./StandLayer";
 import { RouteLayer, RoutePanel, useCarRoute, type RouteQuery } from "./RouteView";
 import { api } from "../api/client";
-import { useCategories, useRoute } from "../api/hooks";
-import type { NearestUnit, Ride, Unit, UnitStatusName } from "../api/types";
-import { isUpcomingPrebooking, RIDE_STATUS_LABEL, rideWho, UNIT_STATUSES } from "../format";
+import { useCategories, useRideStatuses, useRoute } from "../api/hooks";
+import type { NearestUnit, Ride, RideStatusRow, Unit, UnitStatusName } from "../api/types";
+import { rideStatusId, statusColors, statusName } from "./StatusBadge";
+import { isUpcomingPrebooking, rideWho, UNIT_STATUSES } from "../format";
 
 import { t } from "../i18n";
 export type LatLng = [number, number];
@@ -15,6 +16,8 @@ export type LatLng = [number, number];
 export interface Draft {
   pickup: LatLng | null;
   destination: LatLng | null;
+  /** Located extra stops, in order (optional: an older map window may not send them). */
+  stops?: LatLng[];
   shape: LatLng[] | null;
 }
 
@@ -47,6 +50,7 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
   const showRouteOf = (car: string) => { setRouteOpen(true); setRouteRequest(r => ({ car, n: (r?.n ?? 0) + 1 })); };
   const closeRoute = () => { setRouteOpen(false); setRouteQuery(null); setRouteRequest(null); setPlayhead(null); };
   const categories = useCategories();
+  const statuses = useRideStatuses();
   const [categoryId, setCategoryId] = useState<number | null>(() => {
     try { const v = Number(localStorage.getItem(CATEGORY_KEY)); return v > 0 ? v : null; } catch { return null; }
   });
@@ -77,7 +81,9 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
     || (!hidden.has(u.statusName) && (activeCategory == null || u.categoryIds?.includes(activeCategory))));
   const pickup = selected?.pickupLat != null ? [selected.pickupLat, selected.pickupLng!] as LatLng : null;
   const destination = selected?.destinationLat != null ? [selected.destinationLat, selected.destinationLng!] as LatLng : null;
-  const route = useRoute(pickup, destination);
+  const selectedStops = useMemo(() => (selected?.stops ?? []).filter(s => s.lat != null).map(s => [s.lat!, s.lng!] as LatLng),
+    [selected?.stops]);
+  const route = useRoute(pickup, destination, selectedStops);
 
   return (
     <div className={`map-wrap${picking ? " picking" : ""}${routePoints?.length ? " routing" : ""}`}>
@@ -129,15 +135,16 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
         {/* pre-bookings stay off the map until their "send ahead" time (or while selected) */}
         {rides.filter(r => r.pickupLat != null && r.status !== "PickedUp"
           && (r.id === selected?.id || !isUpcomingPrebooking(r, Date.now()))).map(r => (
-          <Marker key={`ride-${r.id}`} position={[r.pickupLat!, r.pickupLng!]} icon={rideIcon(r, r.id === selected?.id)}
+          <Marker key={`ride-${r.id}`} position={[r.pickupLat!, r.pickupLng!]} icon={rideIcon(r, r.id === selected?.id, statuses.data)}
             zIndexOffset={r.id === selected?.id ? 1000 : 200} eventHandlers={{ click: () => onSelectRide(r.id) }}>
-            <Tooltip direction="top" offset={[0, -26]}>#{r.id} {rideWho(r)} · {RIDE_STATUS_LABEL[r.status]}<br />{r.pickupAddress}</Tooltip>
+            <Tooltip direction="top" offset={[0, -26]}>#{r.id} {rideWho(r)} · {statusName(statuses.data, r.status, r.assignedAt != null || r.driverId != null)}<br />{r.pickupAddress}</Tooltip>
           </Marker>
         ))}
 
         {selected && destination && <Marker position={destination} icon={flagIcon("B")} />}
+        {selected && selectedStops.map((p, i) => <Marker key={`stop-${i}`} position={p} icon={stopIcon(i + 1)} zIndexOffset={900} />)}
         {selected && pickup && destination && (
-          <Polyline positions={route.data?.shape ?? [pickup, destination]}
+          <Polyline positions={route.data?.shape ?? [pickup, ...selectedStops, destination]}
             pathOptions={{ color: "#2563eb", weight: 5, opacity: .75, dashArray: route.data?.shape ? undefined : "6 8" }} />
         )}
         {selected && pickup && nearest?.map((n, i) => (
@@ -147,6 +154,7 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
 
         {draft?.pickup && <Marker position={draft.pickup} icon={flagIcon("A")} />}
         {draft?.destination && <Marker position={draft.destination} icon={flagIcon("B")} />}
+        {draft?.stops?.map((p, i) => <Marker key={`dstop-${i}`} position={p} icon={stopIcon(i + 1)} />)}
         {/* the order's route is shown on the map inside the order form, not here */}
         {routePoints && <RouteLayer points={routePoints} playhead={playhead} />}
       </MapContainer>
@@ -155,6 +163,7 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
 }
 
 function UnitPopup({ u, onShowRoute }: { u: Unit; onShowRoute: () => void }) {
+  const statuses = useRideStatuses();
   const label = UNIT_STATUSES.find(s => s[0] === u.statusName)?.[1] ?? u.statusName;
   return (
     <div className="popup">
@@ -162,7 +171,7 @@ function UnitPopup({ u, onShowRoute }: { u: Unit; onShowRoute: () => void }) {
       {u.vehicle ? <p><b>{u.vehicle.registration}</b> · {u.vehicle.make} {u.vehicle.model}{u.vehicle.color ? ` · ${u.vehicle.color}` : ""}</p>
         : <p className="muted">{t("No active vehicle with number {title}", { title: u.title })}</p>}
       {u.drivers.map(d => <p key={d.id}>{d.name}{d.driverNumber ? ` (${d.driverNumber})` : ""}{d.phone ? ` · ${d.phone}` : ""}</p>)}
-      {u.ride && <p>{t("Ride #{id}", { id: u.ride.id })} ({RIDE_STATUS_LABEL[u.ride.status]}){u.ride.passengerName ? `, ${u.ride.passengerName}` : ""}<br />
+      {u.ride && <p>{t("Ride #{id}", { id: u.ride.id })} ({statusName(statuses.data, u.ride.status, true)}){u.ride.passengerName ? `, ${u.ride.passengerName}` : ""}<br />
         {u.ride.pickupAddress}{u.ride.destinationAddress ? ` → ${u.ride.destinationAddress}` : ""}</p>}
       <button type="button" className="small" onClick={onShowRoute}>{t("Show route")}</button>
     </div>
@@ -192,8 +201,10 @@ function FocusRide({ selected, draft }: { selected: Ride | undefined; draft: Dra
   const points: LatLng[] = [];
   if (selected?.pickupLat != null) points.push([selected.pickupLat, selected.pickupLng!]);
   if (selected?.destinationLat != null) points.push([selected.destinationLat, selected.destinationLng!]);
+  for (const s of selected?.stops ?? []) if (s.lat != null) points.push([s.lat, s.lng!]);
   if (draft?.pickup) points.push(draft.pickup);
   if (draft?.destination) points.push(draft.destination);
+  for (const p of draft?.stops ?? []) points.push(p);
   const key = `${selected?.id ?? ""}|${points.map(p => p.join(",")).join(";")}`;
   useEffect(() => {
     if (points.length === 1) map.setView(points[0], Math.max(map.getZoom(), 15));
@@ -238,11 +249,14 @@ function unitIcon(u: Unit, hit: boolean) {
   }));
 }
 
-function rideIcon(r: Ride, selected: boolean) {
-  return cached(`r|${r.id}|${r.status}|${selected}`, () => L.divIcon({
+/** Ride pin in its ride_statuses colour (dark number on light colours). */
+function rideIcon(r: Ride, selected: boolean, rows: RideStatusRow[] | undefined) {
+  const hex = rows?.find(s => s.id === rideStatusId(r.status, r.assignedAt != null || r.driverId != null))?.color;
+  const c = statusColors(hex);
+  return cached(`r|${r.id}|${r.status}|${selected}|${hex ?? ""}`, () => L.divIcon({
     className: "",
     iconSize: [28, 36], iconAnchor: [14, 34],
-    html: `<div class="ride-pin ${r.status}${selected ? " selected" : ""}"><span>${r.id}</span></div>`,
+    html: `<div class="ride-pin ${r.status}${selected ? " selected" : ""}"${hex ? ` style="background:${c.background}"` : ""}><span${hex ? ` style="color:${c.color}"` : ""}>${r.id}</span></div>`,
   }));
 }
 
@@ -250,6 +264,14 @@ function flagIcon(letter: "A" | "B") {
   return cached(`f|${letter}`, () => L.divIcon({
     className: "", iconSize: [26, 26], iconAnchor: [13, 13],
     html: `<div class="flag ${letter}">${letter}</div>`,
+  }));
+}
+
+/** Numbered marker of an extra stop (1 = first after the pickup). Shared with the order form map. */
+export function stopIcon(n: number) {
+  return cached(`s|${n}`, () => L.divIcon({
+    className: "", iconSize: [22, 22], iconAnchor: [11, 11],
+    html: `<div class="flag stop">${n}</div>`,
   }));
 }
 
