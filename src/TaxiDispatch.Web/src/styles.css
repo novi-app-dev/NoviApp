@@ -497,6 +497,11 @@ fieldset.requests.read-only { margin: 0; }
 .leaflet-tooltip.stand-label { background: #7c3aed; color: #fff; border: none; font-weight: 600; font-size: 11px; padding: 1px 6px; box-shadow: none; }
 .leaflet-tooltip.stand-label.idle { background: rgba(124, 58, 237, .55); }
 .leaflet-tooltip.stand-label::before { display: none; }
+/* map window stand label = a non-interactive marker (the stand's hover tooltip shows the queue) */
+span.stand-label { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none;
+  background: #7c3aed; color: #fff; font: 600 11px/16px system-ui, sans-serif; padding: 1px 6px; border-radius: 3px; }
+span.stand-label.idle { background: rgba(124, 58, 237, .55); }
+.leaflet-tooltip.stand-hover { min-width: 260px; white-space: normal; padding: 6px 10px; }
 .chip.zone { background: #e0ecff; color: #1e40af; }
 .area-fields { margin-bottom: 10px; }
 .area-fields .row { margin-bottom: 0; }
