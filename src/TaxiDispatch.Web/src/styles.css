@@ -568,8 +568,6 @@ td .chip.zone { margin-left: 6px; }
 .partner-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .partner-row > label { flex: 1 1 180px; min-width: 0; }
 .partner-row > label.narrow { flex: 0 1 100px; }
-.partner-requests { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px 10px; margin: 0; }
-.partner-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 10px; margin: 2px 0 6px; }
 .partner-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .partner-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 10px 0; }
 .partner-facts > div { display: contents; }

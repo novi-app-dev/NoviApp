@@ -119,16 +119,18 @@ export function PartnerRideForm({ me, ride, onDone, onCancel }: {
       </div>
       <label>{t("Note for the driver")}<textarea value={note} onChange={e => setNote(e.target.value)} rows={2} /></label>
       {groups.length > 0 && (
-        <fieldset className="partner-requests">
+        // same boxes as the call center's order form (driver blue, vehicle green)
+        <fieldset className="requests">
           <legend>{t("Special requests")}</legend>
           {groups.map(([type, list]) => (
-            <div key={type}>
-              <span className="muted small">{t(type)}</span>
-              <div className="partner-checks">
-                {list.map(c => (
-                  <label key={c.id} className="check"><input type="checkbox" checked={cats.includes(c.id)} onChange={() => toggle(c.id)} /> {c.name}</label>
-                ))}
-              </div>
+            <div key={type} className={`request-group ${type === "Driver" ? "driver" : "vehicle"}`}>
+              <span className="request-type">{t(type)}</span>
+              {list.map(c => (
+                <label key={c.id} className="check" title={c.description ?? undefined}>
+                  <input type="checkbox" checked={cats.includes(c.id)} onChange={() => toggle(c.id)} />
+                  {c.name}
+                </label>
+              ))}
             </div>
           ))}
         </fieldset>
