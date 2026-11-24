@@ -7,6 +7,9 @@ import { AddressInput, emptyAddr, type Addr } from "../components/AddressInput";
 import { fromLocalInput, priceRange, toLocalInput } from "../format";
 import { t } from "../i18n";
 import { usePartnerCategories, type PartnerMe, type PartnerRide } from "./api";
+import { RideMap } from "../components/RideMap";
+import type { LatLng } from "../components/DispatchMap";
+import { point } from "./api";
 
 const addr = (text: string | null, lat: number | null, lng: number | null): Addr => ({ text: text ?? "", lat, lng });
 
@@ -79,6 +82,8 @@ export function PartnerRideForm({ me, ride, onDone, onCancel }: {
   return (
     <form className="panel partner-form" onSubmit={submit}>
       <h2>{ride ? t("Edit ride #{id}", { id: ride.id }) : t("Order a taxi")}</h2>
+      <div className="ride-view partner-form-grid">
+        <div className="partner-form-fields">
       <AddressInput label={t("Pickup")} value={pickup} onChange={setPickup} required autoFocus />
       {stops.map((s, i) => (
         <AddressInput key={i} label={t("Stop {n}", { n: i + 1 })} stopNumber={i + 1} value={s}
@@ -128,13 +133,19 @@ export function PartnerRideForm({ me, ride, onDone, onCancel }: {
           ))}
         </fieldset>
       )}
-      {located && (
-        <p className="muted">
-          {estimate.data?.distanceKm != null
-            ? t("About {km} km · {price}", { km: estimate.data.distanceKm.toFixed(1), price: priceRange(estimate.data.priceMin, estimate.data.priceMax) })
-            : estimate.isFetching ? t("Calculating price…") : null}
-        </p>
-      )}
+        </div>
+        <aside className="ride-view-side">
+          <RideMap pickup={point(pickup.lat, pickup.lng)} destination={point(destination.lat, destination.lng)}
+            stops={stops.map(s => point(s.lat, s.lng)).filter((p): p is LatLng => p != null)} />
+          {located && (
+            <p className="muted">
+              {estimate.data?.distanceKm != null
+                ? t("About {km} km · {price}", { km: estimate.data.distanceKm.toFixed(1), price: priceRange(estimate.data.priceMin, estimate.data.priceMax) })
+                : estimate.isFetching ? t("Calculating price…") : null}
+            </p>
+          )}
+        </aside>
+      </div>
       <p className="error" role="alert">{error}</p>
       <div className="partner-actions">
         <button type="button" onClick={onCancel} disabled={busy}>{t("Close")}</button>

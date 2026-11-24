@@ -78,3 +78,7 @@ export const usePartnerCategories = (enabled: boolean) =>
 export const canEditRide = (r: PartnerRide) => !r.archived && r.status === "Ordered";
 /** Ride can be cancelled online (not once the passenger is in the car). */
 export const canCancelRide = (r: PartnerRide) => !r.archived && (r.status === "Ordered" || r.status === "Assigning" || r.status === "Assigned");
+
+/** A map point when both coordinates are known. */
+export const point = (lat: number | null, lng: number | null): [number, number] | null =>
+  (lat != null && lng != null ? [lat, lng] : null);

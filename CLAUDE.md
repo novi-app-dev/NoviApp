@@ -208,7 +208,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   away from it), `can("staff")` = staff roles only; portal `src/partner/` (lazy): `Partner.tsx` tabs (internal: Map /
   Drivers / Vehicles / Rides; external: Rides), `PartnerRides.tsx` (open list polled 15 s + search, ride card, cancel),
   `PartnerRideForm.tsx` (AddressInput, stops, pickup time + send ahead, special requests preticked from the company,
-  estimate), `PartnerFleet.tsx` (map reuses `unitIcon`, fitBounds without animation). Admin Users form: company picker +
+  estimate; `RideMap` beside the fields, also in the ride card), `PartnerFleet.tsx` (map reuses `unitIcon`, fitBounds without animation). Admin Users form: company picker +
   "May see the rides of the company's drivers". Dev DB has test logins test-partner-internal (a driver firm) and
   test-partner-hotel (Hotel Union d.o.o.), inserted by hand.
 - Ride status names + colours (user's list from the old system; columns exactly id, name, colour): `ride_statuses`

@@ -580,3 +580,6 @@ td .chip.zone { margin-left: 6px; }
   .partner-facts dd { margin-bottom: 6px; }
 }
 .partner table.search-results td:nth-child(5) { min-width: 220px; }
+.partner-form-fields { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.partner-form-grid .ride-view-side { position: sticky; top: 0; }
+.partner-form-grid .ride-view-side p { margin: 0; }

@@ -8,8 +8,11 @@ import { StatusBadge, statusName } from "../components/StatusBadge";
 import { useToast } from "../components/Toast";
 import { dateTime, money, priceRange } from "../format";
 import { locale, t } from "../i18n";
-import { canCancelRide, canEditRide, useOpenPartnerRides, usePartnerRides, type PartnerMe, type PartnerRide, type RideFilter } from "./api";
+import { canCancelRide, canEditRide, point, useOpenPartnerRides, usePartnerRides, type PartnerMe, type PartnerRide, type RideFilter } from "./api";
 import { PartnerRideForm } from "./PartnerRideForm";
+import { RideMap } from "../components/RideMap";
+import type { LatLng } from "../components/DispatchMap";
+
 
 const STATUSES: RideStatus[] = ["Ordered", "Assigning", "Assigned", "PickedUp", "Completed", "Cancelled", "NoShow"];
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -163,9 +166,15 @@ function RideCard({ ride: r, me, onEdit, onClose, onCancelled }: {
   return (
     <div className="panel">
       <h2>{t("Ride #{id}", { id: r.id })}{r.archived && <span className="muted small"> · {t("archived")}</span>}</h2>
-      <dl className="partner-facts">
-        {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-      </dl>
+      <div className="ride-view">
+        <dl className="partner-facts">
+          {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+        </dl>
+        <aside className="ride-view-side">
+          <RideMap pickup={point(r.pickupLat, r.pickupLng)} destination={point(r.destinationLat, r.destinationLng)}
+            stops={r.stops.map(s => point(s.lat, s.lng)).filter((p): p is LatLng => p != null)} />
+        </aside>
+      </div>
       {me.canOrder && !canEditRide(r) && canCancelRide(r) && (
         <p className="muted small">{t("A car is already on the way: call us to change the ride.")}</p>
       )}
