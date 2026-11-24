@@ -90,7 +90,7 @@ public class SettingsController(TaxiDbContext db) : ApiControllerBase(db)
     }
 
     /// <summary>"Send ahead" minutes for pre-booked rides: the choices in the order form and the preselected one.</summary>
-    [Authorize(Policy = Policies.Staff)]
+    [Authorize(Policy = Policies.AnyUser)]
     [HttpGet("prebook")]
     public async Task<PrebookSetting> GetPrebook() =>
         new([.. await PrebookOptionsAsync(Db)], await PrebookDefaultAsync(Db));

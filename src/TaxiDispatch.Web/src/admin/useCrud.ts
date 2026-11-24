@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, auth } from "../api/client";
 import { useToast } from "../components/Toast";
+import { STAFF_ROLES } from "../partnerRoles";
 
 /** Write levels as in the API's policies (Infrastructure/Policies.cs). */
 export type Level = "staff" | "supervisor" | "admin";
@@ -10,7 +11,7 @@ export function can(level: Level) {
   const roles = auth.user()?.roles ?? [];
   if (level === "admin") return roles.includes("Administrator");
   if (level === "supervisor") return roles.includes("Administrator") || roles.includes("Supervisor");
-  return roles.length > 0;
+  return roles.some(r => STAFF_ROLES.includes(r));
 }
 
 /** A list endpoint: paged ({ items, total }) or a plain array. */

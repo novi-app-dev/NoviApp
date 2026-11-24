@@ -551,3 +551,32 @@ td .chip.zone { margin-left: 6px; }
 .prebook-alert { width: auto; flex: none; }
 .card.due { border-color: var(--danger); background: #fdecec; box-shadow: inset 4px 0 0 var(--danger); }
 .card.due .when { color: var(--danger); font-weight: 700; }
+
+/* ---- partner portal (/dispatch/partner) ---- */
+.partner-company { font-weight: 600; color: var(--muted); }
+.partner .dash-card + .dash-card, .partner .dash-card + form, .partner form + .dash-card { margin-top: 14px; }
+.partner table.grid tr.dim td { opacity: .55; }
+.partner-map-main { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.partner-map { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.partner-map-bar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--panel); }
+.partner-map > .map { position: relative; inset: auto; flex: 1; min-height: 300px; }
+.partner-form { display: flex; flex-direction: column; gap: 10px; }
+.partner-form h2 { margin: 0 0 4px; }
+.partner-form label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
+.partner-form label.check { flex-direction: row; align-items: center; gap: 6px; color: var(--text); }
+.partner-form input, .partner-form select, .partner-form textarea { font: inherit; color: var(--text); }
+.partner-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.partner-row > label { flex: 1 1 180px; min-width: 0; }
+.partner-row > label.narrow { flex: 0 1 100px; }
+.partner-requests { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px 10px; margin: 0; }
+.partner-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 10px; margin: 2px 0 6px; }
+.partner-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.partner-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 10px 0; }
+.partner-facts > div { display: contents; }
+.partner-facts dt { color: var(--muted); font-size: 13px; }
+.partner-facts dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .partner-facts { grid-template-columns: 1fr; gap: 0; }
+  .partner-facts dd { margin-bottom: 6px; }
+}
+.partner table.search-results td:nth-child(5) { min-width: 220px; }

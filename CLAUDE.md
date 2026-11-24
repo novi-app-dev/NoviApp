@@ -39,7 +39,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   Audit fields (created_by/updated_by) are set explicitly in controllers from `ActingUserId` (JWT `sub` claim).
 - Auth: `POST /api/auth/login` → JWT (12 h, HMAC key `Jwt:Key`, ≥32 bytes, required at startup). Disabled users' tokens are
   rejected in `OnTokenValidated` (Program.cs). Phone system uses `X-Api-Key` (`Pbx:ApiKey`, `Infrastructure/ApiKeyAuthenticationHandler.cs`).
-  Policies in `Infrastructure/Policies.cs`: fallback = any staff; `Supervisor`, `Admin`, `PhoneSystem` (calls incoming/end).
+  Policies in `Infrastructure/Policies.cs`: fallback = any staff; `Supervisor`, `Admin`, `PhoneSystem` (calls incoming/end); partner policies see "Partner roles".
   Writes on roles/tariffs/payment types/categories/users = Admin; companies + call delete = Supervisor; clients/phone numbers = any staff.
   Don't put a class-level `[Authorize]` together with action-level ones — they AND together.
   `POST /api/users` is anonymous only while there are no users (first admin). Docker dev keys are in docker-compose.yml.
@@ -189,6 +189,28 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   + `mobile_user_addresses` (label, address, lat, lng, cascade). `Controllers/MobileUsersController.cs` `/api/mobile-users`
   (+ `/{id}/addresses`, `/{id}/deactivate|activate`): read any staff, write Supervisor. Admin Customers → "App users"
   (`admin/sections/MobileUsers.tsx`; addresses with `AddressInput`, whose 📍 is now optional).
+- Partner roles (user's choices: per-user "may see rides", separate portal, company defaults on orders, edit only while
+  Ordered): roles 4 "Internal partner" (driver firm) / 5 "External partner" (hotel…), `users.company_id` +
+  `users.partner_can_see_rides` (`AddPartnerRoles`, also moves the roles identity past the seeded ids). `UsersController`
+  validates: partner role ⇔ company, Internal partner → Internal company, External → External; the flag only for internal.
+  `Roles.Partners` are NOT in `Roles.Staff`, so every staff endpoint stays closed to them; `Policies.AnyUser` (own account
+  /api/auth/me|change-password|language, GET ride-statuses, GET settings/prebook, geo search/reverse/route),
+  `Partner` / `InternalPartner` / `ExternalPartner`. `OnTokenValidated` also rejects a token whose role changed.
+  `Controllers/PartnerController.cs` `/api/partner/*` reads the user's company + flag from the DB on every request:
+  `me`; internal: `drivers`, `vehicles` (company's + its drivers' default vehicles — imported vehicles have no company),
+  `units` (UnitMatcher, cars whose vehicle or driver belongs to the firm; ride only when allowed); `rides` (internal =
+  driver.company_id / history driver ids, 403 unless allowed, passenger phone hidden; external = company_id; `open=true`
+  or from/to (default last 30 days … +60) merged with ride_history); external: `categories`, `rides/{id}`, POST `rides`
+  (source Web, tariff / payment / discount from the company via `PartnerRideRequest.ToRideRequest`), PUT (Ordered only,
+  else 409), `rides/{id}/cancel` (ordered / assigning / assigned), `estimate`. Ride create / edit rules live in
+  `Services/RideEditor.cs` (shared with RidesController; errors = 400 titles). Partners get no SignalR (hub = staff).
+  Front end: `src/partnerRoles.ts` (`isPartner`, `PARTNER_PATH`), App sends partners to `/dispatch/partner` (and staff
+  away from it), `can("staff")` = staff roles only; portal `src/partner/` (lazy): `Partner.tsx` tabs (internal: Map /
+  Drivers / Vehicles / Rides; external: Rides), `PartnerRides.tsx` (open list polled 15 s + search, ride card, cancel),
+  `PartnerRideForm.tsx` (AddressInput, stops, pickup time + send ahead, special requests preticked from the company,
+  estimate), `PartnerFleet.tsx` (map reuses `unitIcon`, fitBounds without animation). Admin Users form: company picker +
+  "May see the rides of the company's drivers". Dev DB has test logins test-partner-internal (a driver firm) and
+  test-partner-hotel (Hotel Union d.o.o.), inserted by hand.
 - Ride status names + colours (user's list from the old system; columns exactly id, name, colour): `ride_statuses`
   (`Entities/RideStatusInfo.cs`, seeded in `AddRideStatuses`: 0 New customer FFFFFF … 8 Deleted 000000, colour = hex
   without '#', check constraint). Mapping (user's choice) `RideStatusInfo.IdFor` = front end `rideStatusId`

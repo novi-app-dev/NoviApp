@@ -69,6 +69,7 @@ export interface CategoryRequest { typeId: number; name: string; description: st
 export interface AdminUser {
   id: number; username: string; fullName: string; roleId: number; role: string; createdAt: string;
   disabledAt: string | null; isActive: boolean; extension: string | null; language: string;
+  companyId: number | null; company: string | null; partnerCanSeeRides: boolean;
 }
 export interface Role { id: number; role: string; description: string | null }
 

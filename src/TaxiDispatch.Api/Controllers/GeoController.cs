@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Data;
@@ -18,6 +19,7 @@ public class GeoController(TaxiDbContext db, NominatimClient nominatim, OsrmClie
     /// adds at least 2 when it finds any. Empty list when nothing matches.
     /// </summary>
     [HttpGet("search")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<List<GeoPlace>> Search([Required, MinLength(3)] string q, int limit = 5, CancellationToken ct = default)
     {
         limit = Math.Clamp(limit, 1, 20);
@@ -36,12 +38,14 @@ public class GeoController(TaxiDbContext db, NominatimClient nominatim, OsrmClie
     }
 
     [HttpGet("reverse")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<ActionResult<GeoPlace>> Reverse([Range(-90, 90)] double lat, [Range(-180, 180)] double lng,
         CancellationToken ct = default) =>
         await nominatim.ReverseAsync(new GeoPoint(lat, lng), ct) is { } place ? place : NotFound();
 
     /// <summary>Driving distance (km) and time (minutes); shape=true adds the route line. 503 when routing is off or unavailable.</summary>
     [HttpGet("route")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<ActionResult<GeoRoute>> Route([Range(-90, 90)] double fromLat, [Range(-180, 180)] double fromLng,
         [Range(-90, 90)] double toLat, [Range(-180, 180)] double toLng, bool shape = false, string? via = null,
         CancellationToken ct = default)

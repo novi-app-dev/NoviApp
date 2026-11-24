@@ -48,11 +48,14 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
             Username = req.Username,
             FullName = req.FullName,
             RoleId = req.RoleId,
+            CompanyId = req.CompanyId,
+            PartnerCanSeeRides = req.PartnerCanSeeRides,
             Extension = CleanExtension(req.Extension),
             Language = Languages.IsSupported(req.Language) ? req.Language! : Languages.Default,
             CreatedById = actingUserId,
             CreatedAt = DateTime.UtcNow
         };
+        if (await PartnerProblemAsync(user) is { } bad) return bad;
         user.PasswordHash = hasher.HashPassword(user, req.Password);
         Db.Users.Add(user);
         await Db.SaveChangesAsync();
@@ -70,6 +73,9 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
         user.Username = req.Username;
         user.FullName = req.FullName;
         user.RoleId = req.RoleId;
+        user.CompanyId = req.CompanyId;
+        user.PartnerCanSeeRides = req.PartnerCanSeeRides;
+        if (await PartnerProblemAsync(user) is { } bad) return bad;
         // extension left out = unchanged (older clients / scripts); "" clears it
         if (req.Extension is not null) user.Extension = CleanExtension(req.Extension);
         if (req.Language is not null)
@@ -81,6 +87,28 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
             user.PasswordHash = hasher.HashPassword(user, req.NewPassword);
         await Db.SaveChangesAsync();
         return NoContent();
+    }
+
+    /// <summary>
+    /// Partner roles need a company of the matching type (Internal partner = Internal, External partner = External);
+    /// staff have none. "May see rides" only applies to internal partners.
+    /// </summary>
+    private async Task<ObjectResult?> PartnerProblemAsync(User user)
+    {
+        var role = await Db.Roles.Where(r => r.Id == user.RoleId).Select(r => r.Name).FirstOrDefaultAsync();
+        if (role is null) return Problem(statusCode: 400, title: "Role not found");
+        if (role != Roles.InternalPartner) user.PartnerCanSeeRides = false;
+        if (Roles.PartnerCompanyType(role) is not { } type)
+            return user.CompanyId is null ? null : Problem(statusCode: 400, title: "Only partner users have a company");
+        if (user.CompanyId is not int companyId) return Problem(statusCode: 400, title: "Partner users need a company");
+        var companyType = await Db.Companies.Where(c => c.Id == companyId)
+            .Select(c => (CompanyType?)c.CompanyType).FirstOrDefaultAsync();
+        if (companyType is null) return Problem(statusCode: 400, title: "Company not found");
+        if (companyType != type)
+            return Problem(statusCode: 400, title: type == CompanyType.Internal
+                ? "An internal partner needs an internal company"
+                : "An external partner needs an external company");
+        return null;
     }
 
     /// <summary>Extension as the PBX sends it: trimmed, empty = none.</summary>
@@ -119,11 +147,12 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
 
 public record UserDto(int Id, string Username, string FullName, int RoleId, string Role,
     int? CreatedById, DateTime CreatedAt, int? DisabledById, DateTime? DisabledAt, bool IsActive, string? Extension,
-    string Language)
+    string Language, int? CompanyId, string? Company, bool PartnerCanSeeRides)
 {
     public static readonly System.Linq.Expressions.Expression<Func<User, UserDto>> Projection =
         u => new UserDto(u.Id, u.Username, u.FullName, u.RoleId, u.Role.Name,
-            u.CreatedById, u.CreatedAt, u.DisabledById, u.DisabledAt, u.DisabledAt == null, u.Extension, u.Language);
+            u.CreatedById, u.CreatedAt, u.DisabledById, u.DisabledAt, u.DisabledAt == null, u.Extension, u.Language,
+            u.CompanyId, u.Company != null ? u.Company.Name : null, u.PartnerCanSeeRides);
 }
 
 public record CreateUserRequest(
@@ -132,7 +161,9 @@ public record CreateUserRequest(
     [Required, MinLength(8)] string Password,
     [Range(1, int.MaxValue)] int RoleId,
     [MaxLength(20)] string? Extension = null,
-    [MaxLength(5)] string? Language = null);
+    [MaxLength(5)] string? Language = null,
+    int? CompanyId = null,
+    bool PartnerCanSeeRides = false);
 
 public record UpdateUserRequest(
     [Required, MaxLength(50)] string Username,
@@ -140,4 +171,6 @@ public record UpdateUserRequest(
     [Range(1, int.MaxValue)] int RoleId,
     [MinLength(8)] string? NewPassword,
     [MaxLength(20)] string? Extension = null,
-    [MaxLength(5)] string? Language = null);
+    [MaxLength(5)] string? Language = null,
+    int? CompanyId = null,
+    bool PartnerCanSeeRides = false);

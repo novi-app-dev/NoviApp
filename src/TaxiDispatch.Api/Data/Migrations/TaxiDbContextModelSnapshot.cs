@@ -1699,6 +1699,18 @@ namespace TaxiDispatch.Api.Data.Migrations
                             Id = 3,
                             Description = "Answers calls, adds and edits phone numbers and clients",
                             Name = "Dispatcher"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Description = "Driver firm: sees its own cars, drivers and vehicles (and their rides when allowed)",
+                            Name = "Internal partner"
+                        },
+                        new
+                        {
+                            Id = 5,
+                            Description = "Customer company (e.g. a hotel): orders, edits and cancels its own rides",
+                            Name = "External partner"
                         });
                 });
 
@@ -1905,6 +1917,10 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("CompanyId")
+                        .HasColumnType("integer")
+                        .HasColumnName("company_id");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -1942,6 +1958,10 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasDefaultValue("en")
                         .HasColumnName("language");
 
+                    b.Property<bool>("PartnerCanSeeRides")
+                        .HasColumnType("boolean")
+                        .HasColumnName("partner_can_see_rides");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -1960,6 +1980,9 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_users");
+
+                    b.HasIndex("CompanyId")
+                        .HasDatabaseName("ix_users_company_id");
 
                     b.HasIndex("CreatedById")
                         .HasDatabaseName("ix_users_created_by_id");
@@ -2836,6 +2859,12 @@ namespace TaxiDispatch.Api.Data.Migrations
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.User", b =>
                 {
+                    b.HasOne("TaxiDispatch.Api.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_users_companies_company_id");
+
                     b.HasOne("TaxiDispatch.Api.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedById")
@@ -2854,6 +2883,8 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_users_roles_role_id");
+
+                    b.Navigation("Company");
 
                     b.Navigation("Role");
                 });

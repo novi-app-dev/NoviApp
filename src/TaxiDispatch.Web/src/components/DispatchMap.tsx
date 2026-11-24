@@ -236,7 +236,7 @@ function cached(key: string, make: () => L.DivIcon) {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 
-function unitIcon(u: Unit, hit: boolean) {
+export function unitIcon(u: Unit, hit: boolean) {
   const heading = Math.round(u.heading / 5) * 5;
   return cached(`u|${u.statusName}|${heading}|${u.title}|${!!u.vehicle}|${hit}`, () => L.divIcon({
     className: "",

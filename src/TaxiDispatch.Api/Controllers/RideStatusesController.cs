@@ -15,6 +15,7 @@ namespace TaxiDispatch.Api.Controllers;
 public class RideStatusesController(TaxiDbContext db) : ApiControllerBase(db)
 {
     [HttpGet]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<List<RideStatusDto>> GetAll() =>
         await Db.RideStatuses.OrderBy(s => s.Id).Select(s => new RideStatusDto(s.Id, s.Name, s.Color)).ToListAsync();
 

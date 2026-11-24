@@ -37,12 +37,14 @@ public class AuthController(TaxiDbContext db, IPasswordHasher<User> hasher, Toke
 
     /// <summary>The logged-in user.</summary>
     [HttpGet("me")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<ActionResult<UserDto>> Me() =>
         await Db.Users.Where(u => u.Id == ActingUserId).Select(UserDto.Projection).FirstOrDefaultAsync()
             is { } dto ? dto : NoActingUser();
 
     /// <summary>Changes the logged-in user's own password.</summary>
     [HttpPost("change-password")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> ChangePassword(ChangePasswordRequest req)
     {
         var user = await Db.Users.FindAsync(ActingUserId);
@@ -56,6 +58,7 @@ public class AuthController(TaxiDbContext db, IPasswordHasher<User> hasher, Toke
 
     /// <summary>The logged-in user's own screen language (en, sl, de, sr); used from the next request on.</summary>
     [HttpPut("language")]
+    [Authorize(Policy = Policies.AnyUser)]
     public async Task<IActionResult> SetLanguage(LanguageRequest req)
     {
         if (!Languages.IsSupported(req.Language)) return ValidationProblem("Language must be en, sl, de or sr");

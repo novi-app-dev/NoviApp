@@ -15,7 +15,8 @@ import { OrderForm } from "./components/OrderForm";
 import { RideDetails } from "./components/RideDetails";
 import { Dialog } from "./components/Dialog";
 import {
-  isAdminWindow, isDashboardWindow, isMapWindow, isRidesWindow, isStatementsWindow, openMapWindow, send, useSync, type DispatchState,
+  CALL_CENTER_PATH, isAdminWindow, isDashboardWindow, isMapWindow, isRidesWindow, isStatementsWindow, openMapWindow, send, useSync,
+  type DispatchState,
 } from "./sync";
 import { TopNav } from "./components/TopNav";
 // charts (recharts) are only loaded on the dashboard, keeping the call center bundle small
@@ -23,7 +24,10 @@ const Dashboard = lazy(() => import("./components/Dashboard").then(m => ({ defau
 // ride search and company statements are separate pages, loaded only there
 const RideSearch = lazy(() => import("./components/RideSearch").then(m => ({ default: m.RideSearch })));
 const Statements = lazy(() => import("./components/Statements").then(m => ({ default: m.Statements })));
+// partner portal (internal / external partners only see this page)
+const Partner = lazy(() => import("./partner/Partner").then(m => ({ default: m.Partner })));
 import { Admin } from "./admin/Admin";
+import { isPartner, isPartnerWindow, PARTNER_PATH } from "./partnerRoles";
 
 import { t } from "./i18n";
 export type Drawer =
@@ -43,6 +47,11 @@ export function App() {
   useEffect(() => { if (!token && isMapWindow()) send({ type: "hello" }); }, [token]);
 
   if (!token) return <Login />;
+  if (isPartner()) {
+    if (!isPartnerWindow()) { location.replace(PARTNER_PATH); return null; }
+    return <Suspense fallback={<p className="pad muted">{t("Loading…")}</p>}><Partner /></Suspense>;
+  }
+  if (isPartnerWindow()) { location.replace(CALL_CENTER_PATH); return null; }
   if (isAdminWindow()) return <Admin />;
   if (isDashboardWindow()) return <Suspense fallback={<p className="pad muted">{t("Loading dashboard…")}</p>}><Dashboard /></Suspense>;
   if (isRidesWindow()) return <Suspense fallback={<p className="pad muted">{t("Loading…")}</p>}><RideSearch /></Suspense>;

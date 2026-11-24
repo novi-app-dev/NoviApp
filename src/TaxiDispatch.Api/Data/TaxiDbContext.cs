@@ -93,7 +93,9 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.HasData(
                 new Role { Id = 1, Name = "Administrator", Description = "Full access, manages users, tariffs and payment types" },
                 new Role { Id = 2, Name = "Supervisor", Description = "Manages companies and clients, sees reports" },
-                new Role { Id = 3, Name = "Dispatcher", Description = "Answers calls, adds and edits phone numbers and clients" });
+                new Role { Id = 3, Name = "Dispatcher", Description = "Answers calls, adds and edits phone numbers and clients" },
+                new Role { Id = 4, Name = "Internal partner", Description = "Driver firm: sees its own cars, drivers and vehicles (and their rides when allowed)" },
+                new Role { Id = 5, Name = "External partner", Description = "Customer company (e.g. a hotel): orders, edits and cancels its own rides" });
         });
 
         b.Entity<User>(e =>
@@ -107,6 +109,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.Property(x => x.Language).HasMaxLength(5).HasDefaultValue(Languages.Default);
             e.HasIndex(x => x.Extension).IsUnique();
             e.HasOne(x => x.Role).WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.DisabledById).OnDelete(DeleteBehavior.Restrict);
             e.ToTable(t =>

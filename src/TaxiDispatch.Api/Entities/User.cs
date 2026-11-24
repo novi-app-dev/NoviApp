@@ -20,6 +20,13 @@ public class User
     public int RoleId { get; set; }
     public Role Role { get; set; } = null!;
 
+    /// <summary>Partner users only (Internal partner = their Internal company, External partner = their External company).</summary>
+    public int? CompanyId { get; set; }
+    public Company? Company { get; set; }
+
+    /// <summary>Internal partner only: may also see the rides driven by the company's drivers (admin's choice).</summary>
+    public bool PartnerCanSeeRides { get; set; }
+
     /// <summary>NULL only for the first administrator.</summary>
     public int? CreatedById { get; set; }
     public DateTime CreatedAt { get; set; }

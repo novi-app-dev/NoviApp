@@ -25,5 +25,6 @@ const en: Dictionary = {
   "Web": "Web",
   "{n} stops": { one: "{n} stop", other: "{n} stops" },
   "{n} extra stops": { one: "{n} extra stop", other: "{n} extra stops" },
+  "{n} cars": { one: "{n} car", other: "{n} cars" },
 };
 export default en;

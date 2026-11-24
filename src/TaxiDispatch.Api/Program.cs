@@ -67,6 +67,7 @@ builder.Services.AddSingleton<MapAreas>();
 builder.Services.AddSingleton<StandQueue>();
 builder.Services.AddScoped<NearestUnitFinder>();
 builder.Services.AddScoped<CarSuggester>();
+builder.Services.AddScoped<RideEditor>();
 builder.Services.AddScoped<DashboardStats>();
 builder.Services.AddScoped<DocumentExpiry>();
 builder.Services.AddScoped<CompanyStatements>();
@@ -100,12 +101,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     ctx.Token = t;
                 return Task.CompletedTask;
             },
-            // a disabled user is locked out at once, not only when the token expires
+            // a disabled user is locked out at once, not only when the token expires; so is a token whose role changed
+            // (e.g. a partner made staff or the other way round must log in again)
             OnTokenValidated = async ctx =>
             {
                 var db = ctx.HttpContext.RequestServices.GetRequiredService<TaxiDbContext>();
+                var role = ctx.Principal?.FindFirst(Claims.Role)?.Value;
                 var active = int.TryParse(ctx.Principal?.FindFirst(Claims.UserId)?.Value, out var id)
-                    && await db.Users.AnyAsync(u => u.Id == id && u.DisabledAt == null);
+                    && await db.Users.AnyAsync(u => u.Id == id && u.DisabledAt == null && u.Role.Name == role);
                 if (!active) ctx.Fail("User is disabled or unknown");
             }
         };
@@ -116,6 +119,10 @@ builder.Services.AddAuthorizationBuilder()
     // endpoints without an [Authorize]/[AllowAnonymous] attribute need a logged-in staff member
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireRole(Roles.Staff).Build())
     .AddPolicy(Policies.Staff, p => p.RequireRole(Roles.Staff))
+    .AddPolicy(Policies.AnyUser, p => p.RequireRole(Roles.Everyone))
+    .AddPolicy(Policies.Partner, p => p.RequireRole(Roles.Partners))
+    .AddPolicy(Policies.InternalPartner, p => p.RequireRole(Roles.InternalPartner))
+    .AddPolicy(Policies.ExternalPartner, p => p.RequireRole(Roles.ExternalPartner))
     .AddPolicy(Policies.Supervisor, p => p.RequireRole(Roles.Administrator, Roles.Supervisor))
     .AddPolicy(Policies.Admin, p => p.RequireRole(Roles.Administrator))
     .AddPolicy(Policies.PhoneSystem, p => p

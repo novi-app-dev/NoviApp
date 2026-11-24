@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { HubConnectionBuilder, HubConnectionState, LogLevel, type HubConnection } from "@microsoft/signalr";
 import type { QueryClient } from "@tanstack/react-query";
 import { auth } from "./client";
+import { isPartner } from "../partnerRoles";
 import type { CallerInfo } from "./types";
 
 /** An incoming / answered call as pushed by the API (CallsController). */
@@ -28,7 +29,8 @@ function setConnected(value: boolean) {
 }
 
 async function start() {
-  if (connection || !auth.token) return;
+  // partners have no live push (the hub is for staff): their portal polls
+  if (connection || !auth.token || isPartner()) return;
   const c = new HubConnectionBuilder()
     .withUrl("/api/hubs/dispatch", { accessTokenFactory: () => auth.token ?? "" })
     .withAutomaticReconnect({ nextRetryDelayInMilliseconds: ctx => Math.min(30000, 1000 * 2 ** Math.min(ctx.previousRetryCount, 5)) })
