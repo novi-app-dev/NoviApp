@@ -5,8 +5,9 @@ import { t } from "../i18n";
 import { usePartnerMe } from "./api";
 import { PartnerRides } from "./PartnerRides";
 import { PartnerDrivers, PartnerMap, PartnerVehicles } from "./PartnerFleet";
+import { PartnerStatements } from "./PartnerStatements";
 
-type Tab = "rides" | "map" | "drivers" | "vehicles";
+type Tab = "rides" | "map" | "drivers" | "vehicles" | "invoices";
 
 /**
  * Partner portal (/dispatch/partner). External partner (hotel…): its company's rides, order / edit / cancel.
@@ -18,7 +19,7 @@ export function Partner() {
   const internal = me.data?.companyType === "Internal";
   const tabs: [Tab, string][] = me.data == null ? [] : internal
     ? [["map", t("Map")], ["drivers", t("Drivers")], ["vehicles", t("Vehicles")], ...(me.data.canSeeRides ? [["rides", t("Rides")] as [Tab, string]] : [])]
-    : [["rides", t("Rides")]];
+    : [["rides", t("Rides")], ["invoices", t("Invoices")]];
   const [chosen, setTab] = useState<Tab | null>(null);
   const tab = chosen && tabs.some(([k]) => k === chosen) ? chosen : tabs[0]?.[0];
 
@@ -43,6 +44,7 @@ export function Partner() {
         {me.data && tab === "map" && <PartnerMap canSeeRides={me.data.canSeeRides} />}
         {me.data && tab === "drivers" && <PartnerDrivers />}
         {me.data && tab === "vehicles" && <PartnerVehicles />}
+        {me.data && tab === "invoices" && <PartnerStatements />}
       </main>
     </div>
   );

@@ -14,7 +14,7 @@ namespace TaxiDispatch.Api.Controllers;
 [Authorize(Policy = Policies.Supervisor)]
 public class StatementsController(TaxiDbContext db, CompanyStatements statements) : ApiControllerBase(db)
 {
-    private const string XlsxType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    internal const string XlsxType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     /// <param name="delayedOnly">only companies that pay at the end of the month</param>
     [HttpGet]
@@ -50,7 +50,7 @@ public class StatementsController(TaxiDbContext db, CompanyStatements statements
         return File(CompanyStatements.Excel(y, m, summary, list, Languages.FromRequest(HttpContext)), XlsxType, $"statements-{y}-{m:00}.xlsx");
     }
 
-    private static (int Year, int Month)? ParseMonth(string? month)
+    internal static (int Year, int Month)? ParseMonth(string? month)
     {
         if (string.IsNullOrWhiteSpace(month))
         {
@@ -63,6 +63,6 @@ public class StatementsController(TaxiDbContext db, CompanyStatements statements
 
     private ObjectResult BadMonth() => Problem(statusCode: 400, title: "month must be yyyy-MM");
 
-    private static string FileName(string name) =>
+    internal static string FileName(string name) =>
         new string(name.Select(ch => char.IsLetterOrDigit(ch) ? ch : '-').ToArray()).Trim('-') is { Length: > 0 } s ? s : "company";
 }

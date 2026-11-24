@@ -202,7 +202,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   driver.company_id / history driver ids, 403 unless allowed, passenger phone hidden; external = company_id; `open=true`
   or from/to (default last 30 days … +60) merged with ride_history); external: `categories`, `rides/{id}`, POST `rides`
   (source Web, tariff / payment / discount from the company via `PartnerRideRequest.ToRideRequest`), PUT (Ordered only,
-  else 409), `rides/{id}/cancel` (ordered / assigning / assigned), `estimate`. Ride create / edit rules live in
+  else 409), `rides/{id}/cancel` (ordered / assigning / assigned), `estimate`, `statements` (last 24 months + the running one via `CompanyStatements.MonthsAsync`, one range query) / `statements/{yyyy-MM}` / `.../xlsx` = the "Invoices" tab (`partner/PartnerStatements.tsx`; user's choice: monthly statements, external partners only). Ride create / edit rules live in
   `Services/RideEditor.cs` (shared with RidesController; errors = 400 titles). Partners get no SignalR (hub = staff).
   Front end: `src/partnerRoles.ts` (`isPartner`, `PARTNER_PATH`), App sends partners to `/dispatch/partner` (and staff
   away from it), `can("staff")` = staff roles only; portal `src/partner/` (lazy): `Partner.tsx` tabs (internal: Map /

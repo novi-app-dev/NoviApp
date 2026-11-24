@@ -787,5 +787,14 @@ const de: Dictionary = {
   "Internal company (driver firm) whose cars, drivers and vehicles this user sees": "Interne Firma (Fahrerfirma), deren Autos, Fahrer und Fahrzeuge dieser Benutzer sieht",
   "External company (e.g. a hotel) whose rides this user orders and sees": "Externe Firma (z. B. ein Hotel), deren Fahrten dieser Benutzer bestellt und sieht",
   "May see the rides of the company's drivers": "Darf die Fahrten der Fahrer der Firma sehen",
+  "Invoices": "Rechnungen",
+  "Monthly statements": "Monatsabrechnungen",
+  "Completed rides per month. The invoice is based on this statement.": "Abgeschlossene Fahrten pro Monat. Die Rechnung beruht auf dieser Abrechnung.",
+  "No completed rides in the last two years.": "Keine abgeschlossenen Fahrten in den letzten zwei Jahren.",
+  "in progress": "läuft noch",
+  "{n} without price": {"one":"{n} ohne Preis","other":"{n} ohne Preis"},
+  "Excel": "Excel",
+  "Download Excel": "Excel herunterladen",
+  "km": "km",
 };
 export default de;

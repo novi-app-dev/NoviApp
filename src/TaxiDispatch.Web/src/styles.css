@@ -586,3 +586,4 @@ td .chip.zone { margin-left: 6px; }
 .partner-form-grid .field { margin: 0; }
 .partner-form-grid .ride-view-side { position: sticky; top: 0; }
 .partner-form-grid .ride-view-side p { margin: 0; }
+.partner-statements .dash-card + .dash-card { margin-top: 14px; }

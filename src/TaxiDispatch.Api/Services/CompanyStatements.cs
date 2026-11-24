@@ -68,11 +68,33 @@ public class CompanyStatements(TaxiDbContext db, HistoryDbContext history, IConf
     private static readonly System.Linq.Expressions.Expression<Func<Company, StatementCompany>> CompanyProjection =
         c => new StatementCompany(c.Id, c.Name, c.Address, c.Email, c.Phone, c.DelayedPayment, c.DiscountPercent);
 
+    /// <summary>
+    /// One company's months (newest first) from <paramref name="monthsBack"/> months ago up to the current month, with
+    /// ride count and total; months without completed rides are left out. One query per database for the whole range.
+    /// </summary>
+    public async Task<List<StatementMonth>> MonthsAsync(int companyId, int monthsBack, CancellationToken ct)
+    {
+        var now = ToLocal(DateTime.UtcNow);
+        var current = new DateOnly(now.Year, now.Month, 1);
+        var lines = await LinesAsync(current.AddMonths(-monthsBack), current.AddMonths(1), companyId, ct);
+        return lines.GroupBy(l => (l.RideAt.Year, l.RideAt.Month))
+            .Select(g => new StatementMonth(g.Key.Year, g.Key.Month, g.Count(), g.Sum(l => l.Price ?? 0), g.Count(l => l.Price is null),
+                g.Key.Year == current.Year && g.Key.Month == current.Month))
+            .OrderByDescending(m => m.Year).ThenByDescending(m => m.Month)
+            .ToList();
+    }
+
     /// <summary>Completed company rides of the month, oldest first.</summary>
-    public async Task<List<StatementLine>> LinesAsync(int year, int month, int? companyId, CancellationToken ct)
+    public Task<List<StatementLine>> LinesAsync(int year, int month, int? companyId, CancellationToken ct)
     {
         var first = new DateOnly(year, month, 1);
-        var (from, to) = (ToUtc(first), ToUtc(first.AddMonths(1)));
+        return LinesAsync(first, first.AddMonths(1), companyId, ct);
+    }
+
+    /// <summary>Completed company rides between two local days (to exclusive), oldest first.</summary>
+    private async Task<List<StatementLine>> LinesAsync(DateOnly fromDay, DateOnly toDay, int? companyId, CancellationToken ct)
+    {
+        var (from, to) = (ToUtc(fromDay), ToUtc(toDay));
 
         var live = await db.Rides.AsNoTracking()
             .Where(r => r.Status == RideStatus.Completed && r.CompanyId != null
@@ -241,6 +263,9 @@ public class CompanyStatements(TaxiDbContext db, HistoryDbContext history, IConf
 
 /// <param name="WithoutPrice">Completed rides with no final price (check before billing).</param>
 public record StatementSummary(int CompanyId, string CompanyName, bool DelayedPayment, int Rides, decimal Total, int WithoutPrice);
+
+/// <param name="Current">The month still running (not final yet).</param>
+public record StatementMonth(int Year, int Month, int Rides, decimal Total, int WithoutPrice, bool Current);
 
 public record StatementCompany(int Id, string Name, string? Address, string? Email, string? Phone, bool DelayedPayment,
     decimal? DiscountPercent);

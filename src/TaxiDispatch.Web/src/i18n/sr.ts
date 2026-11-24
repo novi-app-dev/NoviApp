@@ -787,5 +787,14 @@ const sr: Dictionary = {
   "Internal company (driver firm) whose cars, drivers and vehicles this user sees": "Interna firma (firma vozača) čija vozila, vozače i automobile ovaj korisnik vidi",
   "External company (e.g. a hotel) whose rides this user orders and sees": "Eksterna firma (npr. hotel) za koju ovaj korisnik naručuje i vidi vožnje",
   "May see the rides of the company's drivers": "Sme da vidi vožnje vozača firme",
+  "Invoices": "Računi",
+  "Monthly statements": "Mesečni izveštaji",
+  "Completed rides per month. The invoice is based on this statement.": "Završene vožnje po mesecima. Račun se zasniva na ovom izveštaju.",
+  "No completed rides in the last two years.": "Nema završenih vožnji u poslednje dve godine.",
+  "in progress": "u toku",
+  "{n} without price": {"one":"{n} bez cene","few":"{n} bez cene","other":"{n} bez cene"},
+  "Excel": "Excel",
+  "Download Excel": "Preuzmi Excel",
+  "km": "km",
 };
 export default sr;

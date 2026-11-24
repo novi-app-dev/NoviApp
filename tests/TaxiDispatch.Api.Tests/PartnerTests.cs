@@ -170,6 +170,41 @@ public class PartnerTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task External_partner_sees_its_monthly_statements()
+    {
+        var admin = api.Client(api.AdminToken);
+        var staff = api.Client((await api.NewUserAsync()).Token);
+        var hotel = await CompanyAsync("External");
+        var other = await CompanyAsync("External");
+        var vehicle = await Data.VehicleAsync(admin);
+        var driver = await Data.DriverAsync(admin, vehicle.Id);
+        var mine = await Data.RideAsync(staff, hotel.Id);
+        await Data.CompleteAsync(staff, mine.Id, driver.Id, vehicle.Id, 23.5m);
+        var foreign = await Data.RideAsync(staff, other.Id);
+        await Data.CompleteAsync(staff, foreign.Id, driver.Id, vehicle.Id, 99m);
+        await Data.RideAsync(staff, hotel.Id); // still open: not on a statement
+
+        var (_, _, partner) = await PartnerAsync(ExternalPartnerRole, hotel.Id);
+        var months = await partner.GetJsonAsync<List<JsonElement>>("/api/partner/statements");
+        var current = Assert.Single(months);
+        Assert.True(current.GetProperty("current").GetBoolean());
+        Assert.Equal(1, current.GetProperty("rides").GetInt32());
+        Assert.Equal(23.5m, current.GetProperty("total").GetDecimal());
+
+        var month = $"{current.GetProperty("year").GetInt32()}-{current.GetProperty("month").GetInt32():00}";
+        var statement = await partner.GetJsonAsync<JsonElement>($"/api/partner/statements/{month}");
+        Assert.Equal([mine.Id], statement.GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("rideId").GetInt64()).ToList());
+        var xlsx = await partner.GetAsync($"/api/partner/statements/{month}/xlsx");
+        Assert.Equal(HttpStatusCode.OK, xlsx.StatusCode);
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xlsx.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(HttpStatusCode.BadRequest, (await partner.GetAsync("/api/partner/statements/2026-13")).StatusCode);
+
+        // driver firms don't get statements
+        var (_, _, firm) = await PartnerAsync(InternalPartnerRole, (await CompanyAsync("Internal")).Id);
+        Assert.Equal(HttpStatusCode.Forbidden, (await firm.GetAsync("/api/partner/statements")).StatusCode);
+    }
+
+    [Fact]
     public async Task Token_stops_working_when_the_role_changes()
     {
         var admin = api.Client(api.AdminToken);

@@ -19,6 +19,7 @@ namespace TaxiDispatch.Api.Controllers;
 /// </summary>
 [Route("api/partner")]
 public class PartnerController(TaxiDbContext db, HistoryDbContext history, RideEditor editor, UnitTracker tracker,
+    CompanyStatements statements,
     DispatchNotifier notify) : ApiControllerBase(db)
 {
     private record PartnerUser(int UserId, string Role, int CompanyId, CompanyType CompanyType, bool CanSeeRides);
@@ -244,6 +245,38 @@ public class PartnerController(TaxiDbContext db, HistoryDbContext history, RideE
         await Db.SaveChangesAsync();
         await notify.RideChanged(r.Id);
         return NoContent();
+    }
+
+    // ---- external partner: monthly statements ("invoices" page; the real invoices come from the accounting program) ----
+
+    /// <summary>The company's months with completed rides, newest first: the last 24 months and the running one.</summary>
+    [Authorize(Policy = Policies.ExternalPartner)]
+    [HttpGet("statements")]
+    public async Task<ActionResult<List<StatementMonth>>> Statements(CancellationToken ct)
+    {
+        if (await PartnerAsync() is not { } p) return NoCompany();
+        return await statements.MonthsAsync(p.CompanyId, 24, ct);
+    }
+
+    /// <summary>One month's statement of the company (month = yyyy-MM).</summary>
+    [Authorize(Policy = Policies.ExternalPartner)]
+    [HttpGet("statements/{month}")]
+    public async Task<ActionResult<Statement>> Statement(string month, CancellationToken ct)
+    {
+        if (await PartnerAsync() is not { } p) return NoCompany();
+        if (StatementsController.ParseMonth(month) is not (int y, int m)) return Problem(statusCode: 400, title: "month must be yyyy-MM");
+        return await statements.CompanyAsync(p.CompanyId, y, m, ct) is { } s ? s : NotFound();
+    }
+
+    [Authorize(Policy = Policies.ExternalPartner)]
+    [HttpGet("statements/{month}/xlsx")]
+    public async Task<IActionResult> StatementExcel(string month, CancellationToken ct)
+    {
+        if (await PartnerAsync() is not { } p) return NoCompany();
+        if (StatementsController.ParseMonth(month) is not (int y, int m)) return Problem(statusCode: 400, title: "month must be yyyy-MM");
+        if (await statements.CompanyAsync(p.CompanyId, y, m, ct) is not { } s) return NotFound();
+        return File(CompanyStatements.Excel(s, Languages.FromRequest(HttpContext)), StatementsController.XlsxType,
+            $"statement-{StatementsController.FileName(s.Company.Name)}-{y}-{m:00}.xlsx");
     }
 
     /// <summary>Route and price with the company's tariff and discount, for the order form.</summary>
