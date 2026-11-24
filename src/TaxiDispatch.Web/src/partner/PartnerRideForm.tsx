@@ -84,71 +84,71 @@ export function PartnerRideForm({ me, ride, onDone, onCancel }: {
       <h2>{ride ? t("Edit ride #{id}", { id: ride.id }) : t("Order a taxi")}</h2>
       <div className="ride-view partner-form-grid">
         <div className="partner-form-fields">
-      <AddressInput label={t("Pickup")} value={pickup} onChange={setPickup} required autoFocus />
-      {stops.map((s, i) => (
-        <AddressInput key={i} label={t("Stop {n}", { n: i + 1 })} stopNumber={i + 1} value={s}
-          onChange={a => setStops(st => st.map((x, j) => (j === i ? a : x)))}
-          onRemove={() => setStops(st => st.filter((_, j) => j !== i))} />
-      ))}
-      <AddressInput label={t("Destination")} value={destination} onChange={setDestination} required={stops.length > 0}
-        labelExtra={stops.length < MAX_STOPS && (
-          <button type="button" className="link" onClick={() => setStops(s => [...s, emptyAddr])}>{t("+ Add stop")}</button>
-        )} />
-      <div className="partner-row">
-        <label>{t("Pickup time")}
-          <input type="datetime-local" value={pickupAt} onChange={e => {
-            setPickupAt(e.target.value);
-            if (e.target.value && alert == null) setAlert(prebook.data?.defaultMinutes ?? 15);
-          }} />
-          <span className="muted small">{t("Empty = as soon as possible")}</span>
-        </label>
-        {pickupAt && (
-          <label>{t("Send ahead")}
-            <select value={alert ?? ""} onChange={e => setAlert(Number(e.target.value))}>
-              {(prebook.data?.options ?? [15, 30, 45, 60]).map(m => <option key={m} value={m}>{t("{n} min", { n: m })}</option>)}
-            </select>
-          </label>
-        )}
-      </div>
-      <div className="partner-row">
-        <label>{t("Passenger")}<input value={name} onChange={e => setName(e.target.value)} maxLength={200} /></label>
-        <label>{t("Passenger phone")}<input value={phone} onChange={e => setPhone(e.target.value)} maxLength={30} inputMode="tel" /></label>
-        <label className="narrow">{t("Passengers")}
-          <input type="number" min={1} max={20} value={passengers} onChange={e => setPassengers(Math.max(1, Number(e.target.value) || 1))} />
-        </label>
-      </div>
-      <label>{t("Note for the driver")}<textarea value={note} onChange={e => setNote(e.target.value)} rows={2} /></label>
-      {groups.length > 0 && (
-        // same boxes as the call center's order form (driver blue, vehicle green)
-        <fieldset className="requests">
-          <legend>{t("Special requests")}</legend>
-          {groups.map(([type, list]) => (
-            <div key={type} className={`request-group ${type === "Driver" ? "driver" : "vehicle"}`}>
-              <span className="request-type">{t(type)}</span>
-              {list.map(c => (
-                <label key={c.id} className="check" title={c.description ?? undefined}>
-                  <input type="checkbox" checked={cats.includes(c.id)} onChange={() => toggle(c.id)} />
-                  {c.name}
-                </label>
-              ))}
-            </div>
+          <AddressInput label={t("Pickup")} value={pickup} onChange={setPickup} required autoFocus />
+          {stops.map((s, i) => (
+            <AddressInput key={i} label={t("Stop {n}", { n: i + 1 })} stopNumber={i + 1} value={s}
+              onChange={a => setStops(st => st.map((x, j) => (j === i ? a : x)))}
+              onRemove={() => setStops(st => st.filter((_, j) => j !== i))} />
           ))}
-        </fieldset>
-      )}
+          <AddressInput label={t("Destination")} value={destination} onChange={setDestination} required={stops.length > 0}
+            labelExtra={stops.length < MAX_STOPS && (
+              <button type="button" className="link" onClick={() => setStops(s => [...s, emptyAddr])}>{t("+ Add stop")}</button>
+            )} />
+          <div className="partner-row">
+            <label className="partner-field">
+              <span>{t("Pickup time")} <span className="muted small">· {t("Empty = as soon as possible")}</span></span>
+              <input type="datetime-local" value={pickupAt} onChange={e => {
+                setPickupAt(e.target.value);
+                if (e.target.value && alert == null) setAlert(prebook.data?.defaultMinutes ?? 15);
+              }} />
+            </label>
+            {pickupAt && (
+              <label className="partner-field narrow">{t("Send ahead")}
+                <select value={alert ?? ""} onChange={e => setAlert(Number(e.target.value))}>
+                  {(prebook.data?.options ?? [15, 30, 45, 60]).map(m => <option key={m} value={m}>{t("{n} min", { n: m })}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+          <div className="partner-row">
+            <label className="partner-field">{t("Passenger")}<input value={name} onChange={e => setName(e.target.value)} maxLength={200} /></label>
+            <label className="partner-field">{t("Passenger phone")}<input value={phone} onChange={e => setPhone(e.target.value)} maxLength={30} inputMode="tel" /></label>
+            <label className="partner-field narrow">{t("Passengers")}
+              <input type="number" min={1} max={20} value={passengers} onChange={e => setPassengers(Math.max(1, Number(e.target.value) || 1))} />
+            </label>
+          </div>
+          <label className="partner-field">{t("Note for the driver")}<textarea value={note} onChange={e => setNote(e.target.value)} rows={2} /></label>
         </div>
         <aside className="ride-view-side">
           <RideMap pickup={point(pickup.lat, pickup.lng)} destination={point(destination.lat, destination.lng)}
             stops={stops.map(s => point(s.lat, s.lng)).filter((p): p is LatLng => p != null)} />
           {located && (
-            <p className="muted">
+            <p className="muted small">
               {estimate.data?.distanceKm != null
                 ? t("About {km} km · {price}", { km: estimate.data.distanceKm.toFixed(1), price: priceRange(estimate.data.priceMin, estimate.data.priceMax) })
                 : estimate.isFetching ? t("Calculating price…") : null}
             </p>
           )}
+          {groups.length > 0 && (
+            // same boxes as the call center's order form (driver blue, vehicle green), under the map like there
+            <fieldset className="requests">
+              <legend>{t("Special requests")}</legend>
+              {groups.map(([type, list]) => (
+                <div key={type} className={`request-group ${type === "Driver" ? "driver" : "vehicle"}`}>
+                  <span className="request-type">{t(type)}</span>
+                  {list.map(c => (
+                    <label key={c.id} className="check" title={c.description ?? undefined}>
+                      <input type="checkbox" checked={cats.includes(c.id)} onChange={() => toggle(c.id)} />
+                      {c.name}
+                    </label>
+                  ))}
+                </div>
+              ))}
+            </fieldset>
+          )}
         </aside>
       </div>
-      <p className="error" role="alert">{error}</p>
+      {error && <p className="error" role="alert">{error}</p>}
       <div className="partner-actions">
         <button type="button" onClick={onCancel} disabled={busy}>{t("Close")}</button>
         <button className="primary" disabled={busy}>{busy ? t("Saving…") : ride ? t("Save") : t("Order")}</button>
