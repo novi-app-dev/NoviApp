@@ -63,7 +63,11 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   timestamps consistent). `Version` = xmin concurrency token → `DbUpdateConcurrencyException` → 409 in DbConflictExceptionHandler.
   Create copies company defaults (tariff → else default tariff, payment type, discount, signature, `company_categories` → `ride_categories`).
   Payment types with `call_center = false` are rejected for source=phone. Assign returns missing special requests (warning, not blocking).
-  Any staff runs the flow; Supervisor `PUT {id}/final`. `call_id` SetNull because calls are deleted after a month.
+  Any staff runs the flow; Supervisor `PUT {id}/final`. Prices (user rule, whole app): only successful rides have a ride
+  price (`final_price`, set by Complete; DB `chk_rides_final_price` = NULL unless completed / deleted); every other ride
+  shows only the info price (`estimated_price_min/max`, saved with the order, never overwritten by the ride price).
+  Front end always via `components/RidePrice.tsx` (`hasRidePrice`; info price muted with an "info" tag) — ride search,
+  ride details, partner portal; dashboard / statements sum final_price only. `call_id` SetNull because calls are deleted after a month.
   `rides.call_answered_at` = the call's answered_at copied when a ride is created with callId (stays after the call is
   deleted; `RideCallAnsweredAt` backfilled from existing calls; also in ride_history). Ride search window shows the steps
   (call accepted → ordered → assigned → picked up → completed / cancelled / no-show) with seconds and "+m:ss" since the

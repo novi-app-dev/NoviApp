@@ -6,11 +6,12 @@ import type { RideStatus } from "../api/types";
 import { Dialog } from "../components/Dialog";
 import { StatusBadge, statusName } from "../components/StatusBadge";
 import { useToast } from "../components/Toast";
-import { dateTime, money, priceRange } from "../format";
+import { dateTime, priceRange } from "../format";
 import { locale, t } from "../i18n";
 import { canCancelRide, canEditRide, point, useOpenPartnerRides, usePartnerRides, type PartnerMe, type PartnerRide, type RideFilter } from "./api";
 import { PartnerRideForm } from "./PartnerRideForm";
 import { RideMap } from "../components/RideMap";
+import { hasRidePrice, RidePrice } from "../components/RidePrice";
 import type { LatLng } from "../components/DispatchMap";
 
 
@@ -114,7 +115,7 @@ function RideTable({ rides, onOpen }: { rides: PartnerRide[]; onOpen: (r: Partne
               <td>{r.passengerName ?? <span className="muted">–</span>}</td>
               <td>{r.pickupAddress}{r.destinationAddress && <div className="muted small">→ {r.destinationAddress}</div>}</td>
               <td>{r.driver ? `${r.driver}${r.vehicle ? ` · ${r.vehicle}` : ""}` : <span className="muted">–</span>}</td>
-              <td className="num">{r.finalPrice != null ? money(r.finalPrice) : priceRange(r.estimatedPriceMin, r.estimatedPriceMax)}</td>
+              <td className="num"><RidePrice status={r.status} finalPrice={r.finalPrice} estimatedPriceMin={r.estimatedPriceMin} estimatedPriceMax={r.estimatedPriceMax} /></td>
             </tr>
           ))}
         </tbody>
@@ -156,7 +157,8 @@ function RideCard({ ride: r, me, onEdit, onClose, onCancelled }: {
     [t("Passenger"), [r.passengerName, r.passengerPhone].filter(Boolean).join(" · ") || "–"],
     [t("Passengers"), r.passengers],
     [t("Driver"), r.driver ? `${r.driver}${r.driverNumber ? ` #${r.driverNumber}` : ""}${r.vehicle ? ` · ${r.vehicle}` : ""}` : "–"],
-    [t("Price"), r.finalPrice != null ? money(r.finalPrice) : priceRange(r.estimatedPriceMin, r.estimatedPriceMax)],
+    [hasRidePrice(r.status) ? t("Ride price") : t("Info price"), <RidePrice key="p" status={r.status} finalPrice={r.finalPrice} estimatedPriceMin={r.estimatedPriceMin} estimatedPriceMax={r.estimatedPriceMax} />],
+    ...(hasRidePrice(r.status) && r.estimatedPriceMin != null ? [[t("Info price"), priceRange(r.estimatedPriceMin, r.estimatedPriceMax)] as [string, ReactNode]] : []),
   ];
   if (r.specialRequests.length) facts.push([t("Special requests"), r.specialRequests.join(", ")]);
   if (r.note) facts.push([t("Note"), r.note]);

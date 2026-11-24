@@ -6,7 +6,8 @@ import { refreshAll, rideApi, useDriverSearch, useRideAction } from "../api/hook
 import type { NearestUnit, Ride } from "../api/types";
 import { useRideSuggestion } from "../api/hooks";
 import { useDebounced } from "./AddressInput";
-import { dateTime, docLabel, isUpcomingPrebooking, money, prebookAlertMinutes, priceRange, time, suggestionReason } from "../format";
+import { dateTime, docLabel, isUpcomingPrebooking, money, prebookAlertMinutes, time, suggestionReason } from "../format";
+import { hasRidePrice, RidePrice } from "./RidePrice";
 import { useToast } from "./Toast";
 import { AuditHistory } from "./AuditHistory";
 import { StatusBadge } from "./StatusBadge";
@@ -57,7 +58,7 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
         {r.destinationAddress && <Fact label={t("Destination")}>{r.destinationAddress}</Fact>}
         <Fact label={t("When")}>{r.pickupAt ? dateTime(r.pickupAt) : t("As soon as possible")} <span className="muted">· {t("ordered {time}", { time: time(r.createdAt) })}</span></Fact>
         {r.routeDistanceKm != null && <Fact label={t("Route")}>{t("{km} km · {min} min", { km: r.routeDistanceKm, min: r.routeDurationMin })}</Fact>}
-        <Fact label={t("Price")}>{priceRange(r.estimatedPriceMin, r.estimatedPriceMax) ?? "–"} <span className="muted">· {r.tariff}{r.discountPercent ? `, −${r.discountPercent}%` : ""}</span></Fact>
+        <Fact label={hasRidePrice(r.status) ? t("Ride price") : t("Info price")}><RidePrice status={r.status} finalPrice={r.finalPrice} estimatedPriceMin={r.estimatedPriceMin} estimatedPriceMax={r.estimatedPriceMax} /> <span className="muted">· {r.tariff}{r.discountPercent ? `, −${r.discountPercent}%` : ""}</span></Fact>
         {r.paymentType && <Fact label={t("Payment")}>{r.paymentType}{r.signatureRequired ? ` · ${t("signature")}` : ""}</Fact>}
         {r.driver && <Fact label={t("Car")}>{r.vehicle ?? t("no car")} · {r.driver}{r.driverNumber ? ` (${r.driverNumber})` : ""}</Fact>}
         {r.specialRequests.length > 0 && <Fact label={t("Requests")}>{r.specialRequests.map(c => <span key={c.id} className="chip">{c.name}</span>)}</Fact>}

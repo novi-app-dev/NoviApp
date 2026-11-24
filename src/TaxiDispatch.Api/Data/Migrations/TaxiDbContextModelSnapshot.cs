@@ -1491,6 +1491,8 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                             t.HasCheckConstraint("chk_rides_estimate", "estimated_price_min <= estimated_price_max");
 
+                            t.HasCheckConstraint("chk_rides_final_price", "final_price IS NULL OR status IN ('completed', 'deleted')");
+
                             t.HasCheckConstraint("chk_rides_passengers", "passengers BETWEEN 1 AND 20");
 
                             t.HasCheckConstraint("chk_rides_picked_up", "status NOT IN ('picked_up', 'completed') OR picked_up_at IS NOT NULL");

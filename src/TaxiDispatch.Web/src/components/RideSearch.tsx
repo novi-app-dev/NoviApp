@@ -3,7 +3,8 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { api, q } from "../api/client";
 import type { Paged, Ride, RideStatus } from "../api/types";
 import { can } from "../admin/useCrud";
-import { duration, money } from "../format";
+import { duration, money, priceRange } from "../format";
+import { hasRidePrice, RidePrice } from "./RidePrice";
 import { StatusBadge, statusName } from "./StatusBadge";
 import { Dialog } from "./Dialog";
 import { PageShell } from "./PageShell";
@@ -33,7 +34,7 @@ interface ArchivedRide {
 interface Row {
   id: number; at: string; status: RideStatus; hadDriver: boolean; who: string; phone: string | null; pickup: string; destination: string | null;
   zone: string | null;
-  driver: string | null; payment: string | null; price: number | null; details: [string, ReactNode][];
+  driver: string | null; payment: string | null; price: ReactNode; details: [string, ReactNode][];
   /** For the map in the ride window. */
   pickupPoint: LatLng | null; destinationPoint: LatLng | null; stopPoints: LatLng[];
   /** Special requests; type null = archived name no longer among the categories. */
@@ -226,7 +227,7 @@ export function RideSearch() {
                       <td>{r.pickup}{r.zone && <span className="chip zone">{r.zone}</span>}{r.destination && <div className="muted small">→ {r.destination}</div>}</td>
                       <td>{r.driver ?? <span className="muted">–</span>}</td>
                       <td>{r.payment ?? <span className="muted">–</span>}</td>
-                      <td className="num">{money(r.price)}</td>
+                      <td className="num">{r.price}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -275,7 +276,7 @@ function fromRide(r: Ride): Row {
     who: r.client ?? r.company ?? r.passengerName ?? "", phone: r.passengerPhone,
     pickup: r.pickupAddress, destination: r.destinationAddress, zone: r.zone,
     driver: r.driver ? `${r.driver}${r.driverNumber ? ` #${r.driverNumber}` : ""}` : null,
-    payment: r.paymentType, price: r.finalPrice ?? r.estimatedPriceMax,
+    payment: r.paymentType, price: <RidePrice status={r.status} finalPrice={r.finalPrice} estimatedPriceMin={r.estimatedPriceMin} estimatedPriceMax={r.estimatedPriceMax} />,
     details: [
       ...timeline([[t("Call accepted"), r.callAnsweredAt], [t("Ordered"), r.createdAt], [t("Assigned"), r.assignedAt],
         [t("Picked up"), r.pickedUpAt], [t("Completed"), r.completedAt], [r.status === "NoShow" ? t("No-show") : t("Cancelled"), r.cancelledAt]]),
@@ -287,8 +288,8 @@ function fromRide(r: Ride): Row {
       [t("Destination"), r.destinationAddress ?? ""], [t("Route"), km(r.routeDistanceKm)],
       [t("Tariff"), r.tariff], [t("Payment"), r.paymentType ?? ""],
       [t("Discount"), r.discountPercent ? `${r.discountPercent} %` : ""], [t("Signature"), yes(r.signatureRequired)],
-      [t("Estimate"), r.estimatedPriceMin != null ? `${money(r.estimatedPriceMin)} – ${money(r.estimatedPriceMax)}` : ""],
-      [t("Final price"), r.finalPrice != null ? money(r.finalPrice) : ""], [t("Final km"), km(r.finalDistanceKm)],
+      [t("Info price"), priceRange(r.estimatedPriceMin, r.estimatedPriceMax) ?? ""],
+      [t("Ride price"), hasRidePrice(r.status) && r.finalPrice != null ? money(r.finalPrice) : ""], [t("Final km"), km(r.finalDistanceKm)],
       [t("Waiting"), r.waitMinutes ? t("{n} min", { n: r.waitMinutes }) : ""],
       [t("Driver"), r.driver ? `${r.driver}${r.driverNumber ? ` #${r.driverNumber}` : ""}` : ""], [t("Vehicle"), r.vehicle ?? ""],
       [t("Cancel reason"), r.cancelReason ?? ""],
@@ -336,7 +337,7 @@ function fromArchive(r: ArchivedRide): Row {
     who: r.clientName ?? r.companyName ?? r.passengerName ?? "", phone: r.passengerPhone ?? r.phone,
     pickup: r.pickupAddress, destination: r.destinationAddress, zone: r.zoneName,
     driver: r.driverName ? `${r.driverName}${r.driverNumber ? ` #${r.driverNumber}` : ""}` : null,
-    payment: r.paymentTypeName, price: r.finalPrice ?? r.estimatedPriceMax,
+    payment: r.paymentTypeName, price: <RidePrice status={r.status} finalPrice={r.finalPrice} estimatedPriceMin={r.estimatedPriceMin} estimatedPriceMax={r.estimatedPriceMax} />,
     details: [
       ...timeline([[t("Call accepted"), r.callAnsweredAt], [t("Ordered"), r.createdAt], [t("Assigned"), r.assignedAt],
         [t("Picked up"), r.pickedUpAt], [t("Completed"), r.completedAt], [r.status === "NoShow" ? t("No-show") : t("Cancelled"), r.cancelledAt]]),
@@ -348,8 +349,8 @@ function fromArchive(r: ArchivedRide): Row {
       [t("Destination"), r.destinationAddress ?? ""], [t("Route"), km(r.routeDistanceKm)],
       [t("Tariff"), r.tariffName], [t("Payment"), r.paymentTypeName ?? ""],
       [t("Discount"), r.discountPercent ? `${r.discountPercent} %` : ""], [t("Signature"), yes(r.signatureRequired)],
-      [t("Estimate"), r.estimatedPriceMin != null ? `${money(r.estimatedPriceMin)} – ${money(r.estimatedPriceMax)}` : ""],
-      [t("Final price"), r.finalPrice != null ? money(r.finalPrice) : ""], [t("Final km"), km(r.finalDistanceKm)],
+      [t("Info price"), priceRange(r.estimatedPriceMin, r.estimatedPriceMax) ?? ""],
+      [t("Ride price"), hasRidePrice(r.status) && r.finalPrice != null ? money(r.finalPrice) : ""], [t("Final km"), km(r.finalDistanceKm)],
       [t("Waiting"), r.waitMinutes ? t("{n} min", { n: r.waitMinutes }) : ""],
       [t("Driver"), r.driverName ? `${r.driverName}${r.driverNumber ? ` #${r.driverNumber}` : ""}` : ""],
       [t("Vehicle"), r.vehicleRegistration ?? ""],

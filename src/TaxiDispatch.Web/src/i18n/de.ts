@@ -796,5 +796,9 @@ const de: Dictionary = {
   "Excel": "Excel",
   "Download Excel": "Excel herunterladen",
   "km": "km",
+  "Info price": "Richtpreis",
+  "Ride price": "Fahrpreis",
+  "info": "Info",
+  "Info price (estimate when ordered), not charged": "Richtpreis (Schätzung bei der Bestellung), nicht berechnet",
 };
 export default de;

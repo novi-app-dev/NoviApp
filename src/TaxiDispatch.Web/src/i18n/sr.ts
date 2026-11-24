@@ -796,5 +796,9 @@ const sr: Dictionary = {
   "Excel": "Excel",
   "Download Excel": "Preuzmi Excel",
   "km": "km",
+  "Info price": "Informativna cena",
+  "Ride price": "Cena vožnje",
+  "info": "info",
+  "Info price (estimate when ordered), not charged": "Informativna cena (procena pri naručivanju), nije naplaćena",
 };
 export default sr;

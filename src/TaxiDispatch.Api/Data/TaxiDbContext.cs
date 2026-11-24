@@ -415,6 +415,9 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
                 t.HasCheckConstraint("chk_rides_prebook_alert", "prebook_alert_minutes IS NULL OR prebook_alert_minutes BETWEEN 0 AND 1440");
                 t.HasCheckConstraint("chk_rides_discount", "discount_percent BETWEEN 0 AND 100");
                 t.HasCheckConstraint("chk_rides_estimate", "estimated_price_min <= estimated_price_max");
+                // the ride price exists only for a successful ride (a deleted ride keeps it); every other ride has only
+                // the info price (estimate), which is kept separately and never overwritten
+                t.HasCheckConstraint("chk_rides_final_price", "final_price IS NULL OR status IN ('completed', 'deleted')");
                 t.HasCheckConstraint("chk_rides_assigned",
                     "status NOT IN ('assigning', 'assigned', 'picked_up', 'completed') OR (driver_id IS NOT NULL AND assigned_at IS NOT NULL)");
                 t.HasCheckConstraint("chk_rides_picked_up",
