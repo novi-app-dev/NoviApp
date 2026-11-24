@@ -197,7 +197,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   /api/auth/me|change-password|language, GET ride-statuses, GET settings/prebook, geo search/reverse/route),
   `Partner` / `InternalPartner` / `ExternalPartner`. `OnTokenValidated` also rejects a token whose role changed.
   `Controllers/PartnerController.cs` `/api/partner/*` reads the user's company + flag from the DB on every request:
-  `me`; internal: `drivers`, `vehicles` (company's + its drivers' default vehicles — imported vehicles have no company),
+  `me`; internal: `drivers`, `vehicles` (company's + its drivers' default vehicles; migration `VehicleCompanyFromDrivers` set vehicles.company_id from the drivers' firm where all its drivers share one — 216 cars, LJ74HIK shared by two firms left empty),
   `units` (UnitMatcher, cars whose vehicle or driver belongs to the firm; ride only when allowed); `rides` (internal =
   driver.company_id / history driver ids, 403 unless allowed, passenger phone hidden; external = company_id; `open=true`
   or from/to (default last 30 days … +60) merged with ride_history); external: `categories`, `rides/{id}`, POST `rides`
