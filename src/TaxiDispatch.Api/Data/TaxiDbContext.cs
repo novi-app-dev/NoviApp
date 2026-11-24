@@ -12,6 +12,8 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
 {
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<RideStatusInfo> RideStatuses => Set<RideStatusInfo>();
+    public DbSet<MobileUser> MobileUsers => Set<MobileUser>();
+    public DbSet<MobileUserAddress> MobileUserAddresses => Set<MobileUserAddress>();
     public DbSet<User> Users => Set<User>();
     public DbSet<PaymentType> PaymentTypes => Set<PaymentType>();
     public DbSet<Tariff> Tariffs => Set<Tariff>();
@@ -41,6 +43,31 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        b.Entity<MobileUser>(e =>
+        {
+            e.Property(x => x.Phone).HasMaxLength(20);
+            e.HasIndex(x => x.Phone).IsUnique();
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.Surname).HasMaxLength(100);
+            e.Property(x => x.Email).HasMaxLength(200);
+            e.HasIndex(x => x.Email).IsUnique();
+            e.Property(x => x.PasswordHash).HasMaxLength(255);
+            e.Property(x => x.Active).HasDefaultValue(true);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne(x => x.PhoneNumber).WithMany().HasForeignKey(x => x.PhoneNumberId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<MobileUserAddress>(e =>
+        {
+            e.Property(x => x.Label).HasMaxLength(50);
+            e.Property(x => x.Address).HasMaxLength(300);
+            e.Property(x => x.Lat).HasPrecision(9, 6);
+            e.Property(x => x.Lng).HasPrecision(9, 6);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne(x => x.MobileUser).WithMany(x => x.Addresses).HasForeignKey(x => x.MobileUserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         b.Entity<RideStatusInfo>(e =>
         {
             e.ToTable("ride_statuses", t => t.HasCheckConstraint("chk_ride_statuses_color", "color ~ '^[0-9A-F]{6}$'"));

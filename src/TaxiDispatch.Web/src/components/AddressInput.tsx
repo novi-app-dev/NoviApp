@@ -33,8 +33,9 @@ interface Props {
   label: string;
   value: Addr;
   onChange: (a: Addr) => void;
-  onPickOnMap: () => void;
-  picking: boolean;
+  /** Left out = no 📍 button (no map to pick on). */
+  onPickOnMap?: () => void;
+  picking?: boolean;
   required?: boolean;
   autoFocus?: boolean;
   /** Shown at the right end of the label line (e.g. "+ Add stop"). */
@@ -86,7 +87,7 @@ export function AddressInput({ label, value, onChange, onPickOnMap, picking, req
             if (e.key === "Enter") { e.preventDefault(); choose(hits[active]); }
             if (e.key === "Escape") setOpen(false);
           }} />
-        <button type="button" className={`map-pick${picking ? " active" : ""}`} onClick={onPickOnMap} title={t("Pick on the map")}>📍</button>
+        {onPickOnMap && <button type="button" className={`map-pick${picking ? " active" : ""}`} onClick={onPickOnMap} title={t("Pick on the map")}>📍</button>}
         {onRemove && <button type="button" className="map-pick" onClick={onRemove} title={t("Remove stop")} aria-label={t("Remove stop")}>×</button>}
       </div>
       {hits.length > 0 && (

@@ -8,6 +8,7 @@ import { Vehicles } from "./sections/Vehicles";
 import { Companies } from "./sections/Companies";
 import { Clients } from "./sections/Clients";
 import { PhoneNumbers } from "./sections/PhoneNumbers";
+import { MobileUsers } from "./sections/MobileUsers";
 import { Tariffs } from "./sections/Tariffs";
 import { PaymentTypes } from "./sections/PaymentTypes";
 import { Categories } from "./sections/Categories";
@@ -29,6 +30,7 @@ const SECTIONS: SectionDef[] = [
   { key: "companies", label: t("Companies"), component: Companies, group: t("Customers") },
   { key: "clients", label: t("Clients"), component: Clients, group: t("Customers") },
   { key: "phone-numbers", label: t("Phone numbers"), component: PhoneNumbers, group: t("Customers") },
+  { key: "mobile-users", label: t("App users"), component: MobileUsers, group: t("Customers") },
   { key: "drivers", label: t("Drivers"), component: Drivers, group: t("Fleet") },
   { key: "vehicles", label: t("Vehicles"), component: Vehicles, group: t("Fleet") },
   { key: "zones", label: t("Zones"), component: Zones, group: t("Map areas") },

@@ -181,6 +181,14 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   AMI client, `CallTracker` groups by Linkedid: Newchannel in `Ami:InboundContexts` → debounce → incoming, DialBegin →
   ringing, BridgeEnter / AgentConnect → answered, Hangup of the caller → end). docker-compose service `pbx-bridge` under
   `profiles: [pbx]`; setup in `docs/asterisk.md`. `dotnet sln add` drops the esproj's Type GUID: edit the slnx by hand.
+- Mobile app customers (user's choices: basic columns, linked to phone_numbers + optional client, favourite addresses;
+  table + admin screen now, the app's own sign-up / login / order API later): `mobile_users` (`Entities/MobileUser.cs`, `AddMobileUsers`:
+  phone E.164 unique = login, name, surname, email unique (lower case), password_hash (PasswordHasher, DTO hasPassword),
+  phone_verified_at, blocked, active (deactivate, never delete), last_login_at, phone_number_id (SET NULL; saving links /
+  creates the phone_numbers row so callers and app users are one customer), client_id (SET NULL), created_at, updated_at)
+  + `mobile_user_addresses` (label, address, lat, lng, cascade). `Controllers/MobileUsersController.cs` `/api/mobile-users`
+  (+ `/{id}/addresses`, `/{id}/deactivate|activate`): read any staff, write Supervisor. Admin Customers → "App users"
+  (`admin/sections/MobileUsers.tsx`; addresses with `AddressInput`, whose 📍 is now optional).
 - Ride status names + colours (user's list from the old system; columns exactly id, name, colour): `ride_statuses`
   (`Entities/RideStatusInfo.cs`, seeded in `AddRideStatuses`: 0 New customer FFFFFF … 8 Deleted 000000, colour = hex
   without '#', check constraint). Mapping (user's choice) `RideStatusInfo.IdFor` = front end `rideStatusId`

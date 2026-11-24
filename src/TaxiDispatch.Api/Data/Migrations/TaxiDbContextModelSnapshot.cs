@@ -840,6 +840,149 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.ToTable("driver_payment_info", (string)null);
                 });
 
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.MobileUser", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Active")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("active");
+
+                    b.Property<bool>("Blocked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("blocked");
+
+                    b.Property<int?>("ClientId")
+                        .HasColumnType("integer")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("email");
+
+                    b.Property<DateTime?>("LastLoginAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_login_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("PasswordHash")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("password_hash");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("phone");
+
+                    b.Property<int?>("PhoneNumberId")
+                        .HasColumnType("integer")
+                        .HasColumnName("phone_number_id");
+
+                    b.Property<DateTime?>("PhoneVerifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("phone_verified_at");
+
+                    b.Property<string>("Surname")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("surname");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_mobile_users");
+
+                    b.HasIndex("ClientId")
+                        .HasDatabaseName("ix_mobile_users_client_id");
+
+                    b.HasIndex("Email")
+                        .IsUnique()
+                        .HasDatabaseName("ix_mobile_users_email");
+
+                    b.HasIndex("Phone")
+                        .IsUnique()
+                        .HasDatabaseName("ix_mobile_users_phone");
+
+                    b.HasIndex("PhoneNumberId")
+                        .HasDatabaseName("ix_mobile_users_phone_number_id");
+
+                    b.ToTable("mobile_users", (string)null);
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.MobileUserAddress", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("address");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("label");
+
+                    b.Property<decimal?>("Lat")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("lat");
+
+                    b.Property<decimal?>("Lng")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("lng");
+
+                    b.Property<int>("MobileUserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("mobile_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_mobile_user_addresses");
+
+                    b.HasIndex("MobileUserId")
+                        .HasDatabaseName("ix_mobile_user_addresses_mobile_user_id");
+
+                    b.ToTable("mobile_user_addresses", (string)null);
+                });
+
             modelBuilder.Entity("TaxiDispatch.Api.Entities.PaymentType", b =>
                 {
                     b.Property<int>("Id")
@@ -2450,6 +2593,37 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.Navigation("Driver");
                 });
 
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.MobileUser", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.Client", "Client")
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_mobile_users_clients_client_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.PhoneNumber", "PhoneNumber")
+                        .WithMany()
+                        .HasForeignKey("PhoneNumberId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_mobile_users_phone_numbers_phone_number_id");
+
+                    b.Navigation("Client");
+
+                    b.Navigation("PhoneNumber");
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.MobileUserAddress", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.MobileUser", "MobileUser")
+                        .WithMany("Addresses")
+                        .HasForeignKey("MobileUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_mobile_user_addresses_mobile_users_mobile_user_id");
+
+                    b.Navigation("MobileUser");
+                });
+
             modelBuilder.Entity("TaxiDispatch.Api.Entities.PhoneNumber", b =>
                 {
                     b.HasOne("TaxiDispatch.Api.Entities.Client", "Client")
@@ -2820,6 +2994,11 @@ namespace TaxiDispatch.Api.Data.Migrations
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Driver", b =>
                 {
                     b.Navigation("Categories");
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.MobileUser", b =>
+                {
+                    b.Navigation("Addresses");
                 });
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Ride", b =>
