@@ -36,6 +36,9 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
     public DbSet<RideStop> RideStops => Set<RideStop>();
     public DbSet<UnitPosition> UnitPositions => Set<UnitPosition>();
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+    /// <summary>The one invoice settings row (id 1).</summary>
+    public DbSet<InvoiceSettings> InvoiceSetup => Set<InvoiceSettings>();
     public DbSet<DocumentSnooze> DocumentSnoozes => Set<DocumentSnooze>();
     public DbSet<Poi> Pois => Set<Poi>();
     public DbSet<Zone> Zones => Set<Zone>();
@@ -469,6 +472,47 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.HasIndex(x => new { x.UserId, x.OwnerKind, x.OwnerId, x.DocumentType }).IsUnique();
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             e.ToTable(t => t.HasCheckConstraint("chk_document_snoozes_kind", "owner_kind IN ('Driver', 'Vehicle')"));
+        });
+
+        b.Entity<Invoice>(e =>
+        {
+            e.Property(x => x.Number).HasMaxLength(30);
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasIndex(x => new { x.Year, x.Seq }).IsUnique();
+            e.HasIndex(x => x.RideId).IsUnique();
+            e.HasIndex(x => x.CompanyId);
+            e.Property(x => x.CustomerName).HasMaxLength(200);
+            e.Property(x => x.IssuedAt).HasDefaultValueSql("now()");
+            e.Property(x => x.Gross).HasPrecision(10, 2);
+            e.Property(x => x.Net).HasPrecision(10, 2);
+            e.Property(x => x.Vat).HasPrecision(10, 2);
+            e.Property(x => x.VatPercent).HasPrecision(5, 2);
+            e.Property(x => x.Data).HasColumnType("jsonb").HasConversion(
+                v => System.Text.Json.JsonSerializer.Serialize(v, JsonColumn.Options),
+                v => System.Text.Json.JsonSerializer.Deserialize<InvoiceData>(v, JsonColumn.Options)!);
+            e.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.IssuedById).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t => t.HasCheckConstraint("chk_invoices_amounts", "net + vat = gross AND gross >= 0"));
+        });
+
+        b.Entity<InvoiceSettings>(e =>
+        {
+            e.ToTable("invoice_settings", t => t.HasCheckConstraint("chk_invoice_settings_single", "id = 1"));
+            e.Property(x => x.Id).ValueGeneratedNever();
+            foreach (var p in new[] { nameof(InvoiceSettings.IssuerName), nameof(InvoiceSettings.Address), nameof(InvoiceSettings.Bank) })
+                e.Property(p).HasMaxLength(200);
+            foreach (var p in new[] { nameof(InvoiceSettings.PostCity), nameof(InvoiceSettings.Email), nameof(InvoiceSettings.Web) })
+                e.Property(p).HasMaxLength(100);
+            foreach (var p in new[] { nameof(InvoiceSettings.TaxId), nameof(InvoiceSettings.VatId), nameof(InvoiceSettings.RegistrationNumber),
+                         nameof(InvoiceSettings.Iban), nameof(InvoiceSettings.Swift), nameof(InvoiceSettings.Phone) })
+                e.Property(p).HasMaxLength(40);
+            e.Property(x => x.FooterText).HasMaxLength(1000);
+            e.Property(x => x.VatPercent).HasPrecision(5, 2).HasDefaultValue(9.5m);
+            e.Property(x => x.NumberPrefix).HasMaxLength(10).HasDefaultValue("");
+            e.Property(x => x.DueDays).HasDefaultValue(15);
+            e.Property(x => x.LogoContentType).HasMaxLength(30);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasData(new InvoiceSettings { Id = TaxiDispatch.Api.Entities.InvoiceSettings.SingletonId });
         });
 
         b.Entity<AppSetting>(e =>

@@ -16,6 +16,8 @@ RUN dotnet publish src/TaxiDispatch.Api/TaxiDispatch.Api.csproj -c Release -o /a
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
+# fonts for the invoice PDFs (DejaVu Sans covers č, š, ž, ć, đ)
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app .
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080

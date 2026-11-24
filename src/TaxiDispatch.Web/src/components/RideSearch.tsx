@@ -5,6 +5,7 @@ import type { Paged, Ride, RideStatus } from "../api/types";
 import { can } from "../admin/useCrud";
 import { duration, money, priceRange } from "../format";
 import { hasRidePrice, RidePrice } from "./RidePrice";
+import { InvoiceButton } from "./InvoiceButton";
 import { StatusBadge, statusName } from "./StatusBadge";
 import { Dialog } from "./Dialog";
 import { PageShell } from "./PageShell";
@@ -253,6 +254,9 @@ export function RideSearch() {
                 <RequestBoxes requests={open.requests} />
               </aside>
             </div>
+            {open.status === "Completed" && (
+              <div className="actions"><InvoiceButton rideId={open.id} /></div>
+            )}
             {/* archived rides keep their history under the same id in rides_audit */}
             {supervisor && source === "current" && ["Completed", "Cancelled", "NoShow"].includes(open.status) && (
               <div className="actions">

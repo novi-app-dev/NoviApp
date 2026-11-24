@@ -17,7 +17,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   not the slnx, because of the esproj). Locally Application Control blocks the test DLLs → run in the SDK container:
   copy `src/TaxiDispatch.Api`, `src/TaxiDispatch.PbxBridge`, `tests/*` (without bin/obj) + `dotnet-tools.json` to the
   scratchpad, then `docker run -v <copy>:/repo -v //var/run/docker.sock:/var/run/docker.sock -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal --add-host host.docker.internal:host-gateway -w /repo mcr.microsoft.com/dotnet/sdk:10.0 dotnet test tests/...`
-  (`MSYS_NO_PATHCONV=1` in Git Bash). The test project pins EF Core Relational 10.0.14 (else Npgsql's 10.0.4 wins there).
+  (`MSYS_NO_PATHCONV=1` in Git Bash). Invoice PDF tests need a font: run `bash -c "apt-get update && apt-get install -y fonts-dejavu-core && dotnet test ..."` in that container (CI installs it too). The test project pins EF Core Relational 10.0.14 (else Npgsql's 10.0.4 wins there).
   `down -v` keeps the map volumes (external). e2e sends bodies via stdin because Windows argv mangles UTF-8 (š, č, ž).
   If Docker isn't running: start `C:\Users\bostj\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe`.
 - In Git Bash, prefix curl loops with `MSYS_NO_PATHCONV=1` or paths like `/api/roles` get mangled.
@@ -193,6 +193,20 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   + `mobile_user_addresses` (label, address, lat, lng, cascade). `Controllers/MobileUsersController.cs` `/api/mobile-users`
   (+ `/{id}/addresses`, `/{id}/deactivate|activate`): read any staff, write Supervisor. Admin Customers → "App users"
   (`admin/sections/MobileUsers.tsx`; addresses with `AddressInput`, whose 📍 is now optional).
+- Invoices (user's choices: numbered invoice per completed ride, buttons for staff (Ride search, call center) and external
+  partners, VAT included in the ride price, issuer data in admin): `invoices` (`Entities/Invoice.cs`, `AddInvoices`; number =
+  prefix + local year + "-" + 5-digit seq, unique (year, seq) and ride_id (no FK: rides get archived); `data` jsonb =
+  issuer + customer + ride frozen at issue; net + vat = gross) + one-row `invoice_settings` (issuer, IBAN, footer text,
+  VatPercent 9.5, NumberPrefix, DueDays 15, logo bytea). `Services/Invoicing/InvoiceService` (issue once, advisory lock
+  numbering, live or archived ride, completed with a final price only; VAT = taxable company's DefaultTaxRate else
+  settings; due date for DelayedPayment companies else "Paid (payment type)"), `InvoicePdf` (MigraDoc 6.2, MIT; labels via
+  Messages catalog; fonts `InvoiceFonts` = DejaVu Sans from fonts-dejavu-core in the Docker image / Arial on Windows; bad
+  logo → printed without). `InvoicesController`: POST/GET `/api/invoices/ride/{rideId}`, GET `{id}/pdf` (any staff),
+  `settings` (+ `/logo` PNG/JPEG ≤ 500 KB; read Supervisor, write Admin); partner POST `rides/{id}/invoice`, GET
+  `invoices/{id}/pdf` (own company). PDFsharp pulls System.Security.Cryptography.Pkcs 8.0.1 (vulnerable) → pinned 10.0.14.
+  Front end `components/InvoiceButton.tsx` (issue + download) in Ride search (completed), call center `Gone` panel (ride
+  just completed), partner ride card + Invoices tab lines; admin Settings → "Invoices" (`admin/sections/InvoiceSettings.tsx`).
+  No FURS fiscal verification (ZOI / EOR) yet.
 - Partner roles (user's choices: per-user "may see rides", separate portal, company defaults on orders, edit only while
   Ordered): roles 4 "Internal partner" (driver firm) / 5 "External partner" (hotel…), `users.company_id` +
   `users.partner_can_see_rides` (`AddPartnerRoles`, also moves the roles identity past the seeded ids). `UsersController`

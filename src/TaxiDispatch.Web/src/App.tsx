@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { auth } from "./api/client";
 import { useNearest, useOpenRides, useUnits } from "./api/hooks";
 import { useLive, type LiveCall } from "./api/live";
@@ -19,6 +19,10 @@ import {
   type DispatchState,
 } from "./sync";
 import { TopNav } from "./components/TopNav";
+import { InvoiceButton } from "./components/InvoiceButton";
+import { RidePrice } from "./components/RidePrice";
+import { api } from "./api/client";
+import type { Ride } from "./api/types";
 // charts (recharts) are only loaded on the dashboard, keeping the call center bundle small
 const Dashboard = lazy(() => import("./components/Dashboard").then(m => ({ default: m.Dashboard })));
 // ride search and company statements are separate pages, loaded only there
@@ -159,22 +163,34 @@ function CallCenter() {
           {drawer.kind === "edit" && (selected
             ? <OrderForm key={`edit-${selected.id}`} ride={selected} onDraft={setDraft} onPickOnMap={startPick} onOpenRide={selectRide}
                 picking={!!pick} onMapPick={mapPick} onSaved={selectRide} onClose={() => selectRide(selected.id)} />
-            : <Gone onClose={close} />)}
+            : <Gone rideId={selectedId ?? undefined} onClose={close} />)}
           {drawer.kind === "ride" && (selected
             ? <RideDetails ride={selected} nearest={nearest} onEdit={() => setDrawer({ kind: "edit", rideId: selected.id })}
                 onClose={close} />
-            : rides.isLoading ? null : <Gone onClose={close} />)}
+            : rides.isLoading ? null : <Gone rideId={selectedId ?? undefined} onClose={close} />)}
         </Dialog>
       )}
     </div>
   );
 }
 
-function Gone({ onClose }: { onClose: () => void }) {
+/** The ride left the board (completed, cancelled, archived); a completed one offers its invoice PDF. */
+function Gone({ rideId, onClose }: { rideId?: number; onClose: () => void }) {
+  const ride = useQuery({
+    queryKey: ["rides", "gone", rideId], enabled: rideId != null, retry: false,
+    queryFn: () => api<Ride>(`/api/rides/${rideId}`),
+  });
+  const r = ride.data;
   return (
     <div className="panel">
-      <div className="panel-head"><h2>{t("Ride closed")}</h2><button className="icon" onClick={onClose} aria-label={t("Close")}>×</button></div>
-      <p className="muted">{t("This ride is no longer open (finished, cancelled or archived).")}</p>
+      <div className="panel-head"><h2>{r?.status === "Completed" ? t("Ride #{id} completed", { id: r.id }) : t("Ride closed")}</h2><button className="icon" onClick={onClose} aria-label={t("Close")}>×</button></div>
+      {r?.status === "Completed" ? (
+        <>
+          <p>{r.pickupAddress}{r.destinationAddress ? ` → ${r.destinationAddress}` : ""}</p>
+          <p><b><RidePrice status={r.status} finalPrice={r.finalPrice} estimatedPriceMin={r.estimatedPriceMin} estimatedPriceMax={r.estimatedPriceMax} /></b></p>
+          <div className="actions"><InvoiceButton rideId={r.id} /><button type="button" onClick={onClose}>{t("Close")}</button></div>
+        </>
+      ) : <p className="muted">{t("This ride is no longer open (finished, cancelled or archived).")}</p>}
     </div>
   );
 }

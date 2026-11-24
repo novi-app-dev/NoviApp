@@ -12,6 +12,7 @@ import { canCancelRide, canEditRide, point, useOpenPartnerRides, usePartnerRides
 import { PartnerRideForm } from "./PartnerRideForm";
 import { RideMap } from "../components/RideMap";
 import { hasRidePrice, RidePrice } from "../components/RidePrice";
+import { InvoiceButton } from "../components/InvoiceButton";
 import type { LatLng } from "../components/DispatchMap";
 
 
@@ -185,6 +186,7 @@ function RideCard({ ride: r, me, onEdit, onClose, onCancelled }: {
         <button onClick={onClose}>{t("Close")}</button>
         {me.canOrder && canCancelRide(r) && <button className="danger" disabled={busy} onClick={cancel}>{t("Cancel ride")}</button>}
         {me.canOrder && canEditRide(r) && <button className="primary" disabled={busy} onClick={onEdit}>{t("Edit")}</button>}
+        {me.canOrder && r.status === "Completed" && r.finalPrice != null && <InvoiceButton rideId={r.id} partner />}
       </div>
     </div>
   );

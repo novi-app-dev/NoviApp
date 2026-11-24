@@ -3,6 +3,7 @@ import { ApiError, auth } from "../api/client";
 import { can, type Level } from "./useCrud";
 import { TopNav } from "../components/TopNav";
 import { Settings } from "./sections/Settings";
+import { InvoiceSettings } from "./sections/InvoiceSettings";
 import { Drivers } from "./sections/Drivers";
 import { Vehicles } from "./sections/Vehicles";
 import { Companies } from "./sections/Companies";
@@ -42,6 +43,7 @@ const SECTIONS: SectionDef[] = [
   { key: "ride-statuses", label: t("Ride statuses"), component: RideStatuses, group: t("Settings") },
   { key: "users", label: t("Users"), component: Users, group: t("Settings"), read: "supervisor" },
   { key: "settings", label: t("System settings"), component: Settings, group: t("Settings"), read: "supervisor" },
+  { key: "invoices", label: t("Invoices"), component: InvoiceSettings, group: t("Settings"), read: "supervisor" },
 ];
 
 /** "#drivers/12" → { section: "drivers", sel: 12 }; "#drivers/new" → sel "new". */

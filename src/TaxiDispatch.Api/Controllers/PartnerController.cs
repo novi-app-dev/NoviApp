@@ -19,7 +19,7 @@ namespace TaxiDispatch.Api.Controllers;
 /// </summary>
 [Route("api/partner")]
 public class PartnerController(TaxiDbContext db, HistoryDbContext history, RideEditor editor, UnitTracker tracker,
-    CompanyStatements statements,
+    CompanyStatements statements, Services.Invoicing.InvoiceService invoices,
     DispatchNotifier notify) : ApiControllerBase(db)
 {
     private record PartnerUser(int UserId, string Role, int CompanyId, CompanyType CompanyType, bool CanSeeRides);
@@ -277,6 +277,29 @@ public class PartnerController(TaxiDbContext db, HistoryDbContext history, RideE
         if (await statements.CompanyAsync(p.CompanyId, y, m, ct) is not { } s) return NotFound();
         return File(CompanyStatements.Excel(s, Languages.FromRequest(HttpContext)), StatementsController.XlsxType,
             $"statement-{StatementsController.FileName(s.Company.Name)}-{y}-{m:00}.xlsx");
+    }
+
+    /// <summary>Invoice of the company's completed ride (issued now when it has none yet).</summary>
+    [Authorize(Policy = Policies.ExternalPartner)]
+    [HttpPost("rides/{id:long}/invoice")]
+    public async Task<ActionResult<InvoiceDto>> Invoice(long id, CancellationToken ct)
+    {
+        if (await PartnerAsync() is not { } p) return NoCompany();
+        var (found, companyId) = await invoices.RideCompanyAsync(id, ct);
+        if (!found || companyId != p.CompanyId) return NotFound();
+        var r = await invoices.IssueAsync(id, p.UserId, ct);
+        return r.Invoice is { } i ? InvoiceDto.From(i) : Problem(statusCode: r.Status, title: r.Error);
+    }
+
+    [Authorize(Policy = Policies.ExternalPartner)]
+    [HttpGet("invoices/{id:int}/pdf")]
+    public async Task<IActionResult> InvoicePdf(int id, CancellationToken ct)
+    {
+        if (await PartnerAsync() is not { } p) return NoCompany();
+        if (await Db.Invoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.CompanyId == p.CompanyId, ct) is not { } invoice)
+            return NotFound();
+        return File(await invoices.PdfAsync(invoice, Languages.FromRequest(HttpContext), ct), InvoicesController.PdfType,
+            InvoicesController.FileName(invoice));
     }
 
     /// <summary>Route and price with the company's tariff and discount, for the order form.</summary>

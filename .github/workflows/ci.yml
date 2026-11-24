@@ -44,6 +44,8 @@ jobs:
       # project files, not TaxiDispatch.slnx: the solution also holds the JavaScript project (built by the web job)
       - name: Phone bridge tests
         run: dotnet test tests/TaxiDispatch.PbxBridge.Tests --logger "console;verbosity=normal"
+      - name: Fonts for the invoice PDFs
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-dejavu-core
       - name: API tests
         run: dotnet test tests/TaxiDispatch.Api.Tests --logger "console;verbosity=normal"
       - name: Migrations match the model

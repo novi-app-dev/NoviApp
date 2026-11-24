@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, download } from "../api/client";
 import { dateTime, money } from "../format";
 import { locale, t } from "../i18n";
+import { InvoiceButton } from "../components/InvoiceButton";
 
 interface StatementMonth { year: number; month: number; rides: number; total: number; withoutPrice: number; current: boolean }
 interface StatementLine {
@@ -72,7 +73,7 @@ export function PartnerStatements() {
           <div className="table-scroll">
             <table className="grid search-results">
               <thead>
-                <tr><th>#</th><th>{t("When")}</th><th>{t("Passenger")}</th><th>{t("Pickup → destination")}</th><th>{t("Driver")}</th><th className="num">{t("km")}</th><th className="num">{t("Price")}</th></tr>
+                <tr><th>#</th><th>{t("When")}</th><th>{t("Passenger")}</th><th>{t("Pickup → destination")}</th><th>{t("Driver")}</th><th className="num">{t("km")}</th><th className="num">{t("Price")}</th><th>{t("Invoice")}</th></tr>
               </thead>
               <tbody>
                 {statement.data.lines.map(l => (
@@ -84,6 +85,7 @@ export function PartnerStatements() {
                     <td>{l.driverName ? `${l.driverName}${l.vehicle ? ` · ${l.vehicle}` : ""}` : <span className="muted">–</span>}</td>
                     <td className="num">{l.distanceKm != null ? l.distanceKm.toLocaleString(locale(), { maximumFractionDigits: 1 }) : "–"}</td>
                     <td className="num">{l.price != null ? money(l.price) : <span className="muted">{t("no price")}</span>}</td>
+                    <td>{l.price != null && <InvoiceButton rideId={l.rideId} partner compact />}</td>
                   </tr>
                 ))}
               </tbody>

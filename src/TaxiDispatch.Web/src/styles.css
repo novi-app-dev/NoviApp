@@ -590,3 +590,6 @@ td .chip.zone { margin-left: 6px; }
 /* info price (estimate) of a ride that has no ride price: never mistaken for what was charged */
 .info-price { color: var(--muted); white-space: nowrap; }
 .info-price small { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; border: 1px solid var(--border); border-radius: 4px; padding: 0 3px; margin-left: 2px; vertical-align: 1px; }
+.invoice-logo { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.invoice-logo-box { width: 220px; height: 100px; border: 1px dashed var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; padding: 8px; text-align: center; }
+.invoice-logo-box img { max-width: 100%; max-height: 100%; object-fit: contain; }

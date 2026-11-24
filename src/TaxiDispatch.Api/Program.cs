@@ -68,6 +68,7 @@ builder.Services.AddSingleton<StandQueue>();
 builder.Services.AddScoped<NearestUnitFinder>();
 builder.Services.AddScoped<CarSuggester>();
 builder.Services.AddScoped<RideEditor>();
+builder.Services.AddScoped<TaxiDispatch.Api.Services.Invoicing.InvoiceService>();
 builder.Services.AddScoped<DashboardStats>();
 builder.Services.AddScoped<DocumentExpiry>();
 builder.Services.AddScoped<CompanyStatements>();
