@@ -68,7 +68,12 @@ public class DriversController(TaxiDbContext db, PhoneNormalizer phones, IPasswo
         if (d.DefaultVehicleId != req.DefaultVehicleId && await CheckVehicleAsync(req.DefaultVehicleId) is { } vehicleError)
             return vehicleError;
         if (req.ApplyTo(d, phones) is { } error) return error;
-        if (!string.IsNullOrEmpty(req.Password)) d.PasswordHash = hasher.HashPassword(d, req.Password);
+        if (!string.IsNullOrEmpty(req.Password))
+        {
+            d.PasswordHash = hasher.HashPassword(d, req.Password);
+            d.FailedLogins = 0; // a new password also ends a driver app lockout
+            d.LockedUntil = null;
+        }
         d.UpdatedById = userId;
         d.UpdatedAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();

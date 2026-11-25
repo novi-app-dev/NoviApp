@@ -5,7 +5,7 @@ import { HubConnectionBuilder, HubConnectionState, LogLevel, type HubConnection 
 import type { QueryClient } from "@tanstack/react-query";
 import { auth } from "./client";
 import { isPartner } from "../partnerRoles";
-import type { CallerInfo } from "./types";
+import type { CallerInfo, DriverMessage } from "./types";
 
 /** An incoming / answered call as pushed by the API (CallsController). */
 export type LiveCall = { callId: number; caller: CallerInfo };
@@ -21,6 +21,7 @@ let connected = false;
 let queryClient: QueryClient | null = null;
 const statusListeners = new Set<() => void>();
 const callListeners = new Set<(e: CallEvent) => void>();
+const messageListeners = new Set<(m: DriverMessage) => void>();
 
 function setConnected(value: boolean) {
   if (value === connected) return;
@@ -44,6 +45,11 @@ async function start() {
   });
   c.on("unitsChanged", () => {
     queryClient?.invalidateQueries({ queryKey: ["units"] });
+  });
+  // driver messages: a new one (message) or read marks (null)
+  c.on("messagesChanged", (_driverId: number, message: DriverMessage | null) => {
+    queryClient?.invalidateQueries({ queryKey: ["messages"] });
+    if (message) messageListeners.forEach(l => l(message));
   });
   c.on("incomingCall", (call: LiveCall) => callListeners.forEach(l => l({ type: "incoming", call })));
   c.on("callAnswered", (call: LiveCall) => callListeners.forEach(l => l({ type: "answered", call })));
@@ -104,5 +110,13 @@ export function useCallEvents(handler: (e: CallEvent) => void) {
   useEffect(() => {
     callListeners.add(handler);
     return () => { callListeners.delete(handler); };
+  }, [handler]);
+}
+
+/** New driver messages as they are pushed (both directions; the messages panel shows a toast for drivers' ones). */
+export function useMessageEvents(handler: (m: DriverMessage) => void) {
+  useEffect(() => {
+    messageListeners.add(handler);
+    return () => { messageListeners.delete(handler); };
   }, [handler]);
 }

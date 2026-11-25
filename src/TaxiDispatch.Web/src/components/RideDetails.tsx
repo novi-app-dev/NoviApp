@@ -10,6 +10,7 @@ import { dateTime, docLabel, isUpcomingPrebooking, money, prebookAlertMinutes, t
 import { hasRidePrice, RidePrice } from "./RidePrice";
 import { useToast } from "./Toast";
 import { AuditHistory } from "./AuditHistory";
+import { openMessages } from "./Messages";
 import { StatusBadge } from "./StatusBadge";
 import { can } from "../admin/useCrud";
 
@@ -60,7 +61,9 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
         {r.routeDistanceKm != null && <Fact label={t("Route")}>{t("{km} km · {min} min", { km: r.routeDistanceKm, min: r.routeDurationMin })}</Fact>}
         <Fact label={hasRidePrice(r.status) ? t("Ride price") : t("Info price")}><RidePrice status={r.status} finalPrice={r.finalPrice} estimatedPriceMin={r.estimatedPriceMin} estimatedPriceMax={r.estimatedPriceMax} /> <span className="muted">· {r.tariff}{r.discountPercent ? `, −${r.discountPercent}%` : ""}</span></Fact>
         {r.paymentType && <Fact label={t("Payment")}>{r.paymentType}{r.signatureRequired ? ` · ${t("signature")}` : ""}</Fact>}
-        {r.driver && <Fact label={t("Car")}>{r.vehicle ?? t("no car")} · {r.driver}{r.driverNumber ? ` (${r.driverNumber})` : ""}</Fact>}
+        {r.driver && <Fact label={t("Car")}>{r.vehicle ?? t("no car")} · {r.driver}{r.driverNumber ? ` (${r.driverNumber})` : ""}
+          {r.driverId != null && <>{" "}<button type="button" className="small" onClick={() => openMessages({ driverId: r.driverId!, rideId: r.id })}
+            title={t("Send a message to the driver about this ride")}>✉ {t("Message")}</button></>}</Fact>}
         {r.specialRequests.length > 0 && <Fact label={t("Requests")}>{r.specialRequests.map(c => <span key={c.id} className="chip">{c.name}</span>)}</Fact>}
         {r.note && <Fact label={t("Note")}>{r.note}</Fact>}
       </dl>

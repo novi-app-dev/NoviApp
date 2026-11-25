@@ -9,6 +9,9 @@ public class AppSetting
     public const string CommissionPercent = "CommissionPercent";
     public const string DocumentWarnDays = "DocumentWarnDays";
 
+    /// <summary>Minutes without a word from the driver app after which a running shift ends (reason timeout). Default 30.</summary>
+    public const string ShiftTimeoutMinutes = "ShiftTimeoutMinutes";
+
     /// <summary>Comma-separated order form field keys that Tab / Enter visit, in order (missing row = the built-in order).</summary>
     public const string OrderFormTabOrder = "OrderFormTabOrder";
 

@@ -16,6 +16,12 @@ public static class Roles
     /// <summary>Customer company (hotel...): orders and sees its own rides.</summary>
     public const string ExternalPartner = "External partner";
 
+    /// <summary>
+    /// Not a database role: a driver logged in with phone + PIN (POST /api/driver/login). "sub" is then the DRIVER id,
+    /// so driver tokens only work on the driver API (/api/driver/*) and the driver hub.
+    /// </summary>
+    public const string Driver = "Driver";
+
     public static readonly string[] Staff = [Administrator, Supervisor, Dispatcher];
     public static readonly string[] Partners = [InternalPartner, ExternalPartner];
     public static readonly string[] Everyone = [.. Staff, .. Partners];
@@ -52,6 +58,9 @@ public static class Policies
     public const string Partner = "Partner";
     public const string InternalPartner = "InternalPartner";
     public const string ExternalPartner = "ExternalPartner";
+
+    /// <summary>A driver (driver app): only the driver API, always for the driver in the token.</summary>
+    public const string Driver = "Driver";
 
     /// <summary>Administrator or Supervisor.</summary>
     public const string Supervisor = "Supervisor";

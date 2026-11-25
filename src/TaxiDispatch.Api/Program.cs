@@ -39,6 +39,8 @@ builder.Services.AddScoped<RefreshTokens>();
 builder.Services.AddHostedService<CallRetentionService>();
 builder.Services.AddScoped<RideArchiver>();
 builder.Services.AddHostedService<RideArchiveService>();
+builder.Services.AddScoped<ShiftService>();
+builder.Services.AddHostedService<ShiftTimeoutService>();
 
 // --- Live push to the dispatcher screens (Hubs/DispatchHub.cs); the screens still poll slowly as a fallback ---
 builder.Services.AddSignalR()
@@ -109,8 +111,11 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             {
                 var db = ctx.HttpContext.RequestServices.GetRequiredService<TaxiDbContext>();
                 var role = ctx.Principal?.FindFirst(Claims.Role)?.Value;
-                var active = int.TryParse(ctx.Principal?.FindFirst(Claims.UserId)?.Value, out var id)
-                    && await db.Users.AnyAsync(u => u.Id == id && u.DisabledAt == null && u.Role.Name == role);
+                var hasId = int.TryParse(ctx.Principal?.FindFirst(Claims.UserId)?.Value, out var id);
+                // driver tokens carry the driver id: a deactivated driver is out at once too
+                var active = hasId && (role == Roles.Driver
+                    ? await db.Drivers.AnyAsync(d => d.Id == id && d.Active)
+                    : await db.Users.AnyAsync(u => u.Id == id && u.DisabledAt == null && u.Role.Name == role));
                 if (!active) ctx.Fail("User is disabled or unknown");
             }
         };
@@ -123,6 +128,7 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policies.Staff, p => p.RequireRole(Roles.Staff))
     .AddPolicy(Policies.AnyUser, p => p.RequireRole(Roles.Everyone))
     .AddPolicy(Policies.Partner, p => p.RequireRole(Roles.Partners))
+    .AddPolicy(Policies.Driver, p => p.RequireRole(Roles.Driver))
     .AddPolicy(Policies.InternalPartner, p => p.RequireRole(Roles.InternalPartner))
     .AddPolicy(Policies.ExternalPartner, p => p.RequireRole(Roles.ExternalPartner))
     .AddPolicy(Policies.Supervisor, p => p.RequireRole(Roles.Administrator, Roles.Supervisor))
@@ -211,6 +217,7 @@ app.UseAuthorization();
 
 app.MapControllers();
 app.MapHub<DispatchHub>(DispatchHub.Path);
+app.MapHub<DriverHub>(DriverHub.Path);
 
 app.Run();
 

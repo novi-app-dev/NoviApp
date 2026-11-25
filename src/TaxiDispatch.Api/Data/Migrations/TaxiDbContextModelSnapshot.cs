@@ -123,6 +123,43 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.ToTable("calls", (string)null);
                 });
 
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.CannedMessage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Audience")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("audience");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("text");
+
+                    b.HasKey("Id")
+                        .HasName("pk_canned_messages");
+
+                    b.HasIndex("Audience", "Position")
+                        .HasDatabaseName("ix_canned_messages_audience_position");
+
+                    b.ToTable("canned_messages", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_canned_messages_audience", "audience IN ('dispatcher', 'driver')");
+                        });
+                });
+
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Category", b =>
                 {
                     b.Property<int>("Id")
@@ -562,6 +599,14 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("email");
 
+                    b.Property<int>("FailedLogins")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed_logins");
+
+                    b.Property<DateTime?>("LockedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("locked_until");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -762,6 +807,91 @@ namespace TaxiDispatch.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.DriverMessage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("BroadcastId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("broadcast_id");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("direction");
+
+                    b.Property<int>("DriverId")
+                        .HasColumnType("integer")
+                        .HasColumnName("driver_id");
+
+                    b.Property<DateTime?>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
+
+                    b.Property<int?>("ReadById")
+                        .HasColumnType("integer")
+                        .HasColumnName("read_by_id");
+
+                    b.Property<long?>("RideId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ride_id");
+
+                    b.Property<DateTime>("SentAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int?>("SentById")
+                        .HasColumnType("integer")
+                        .HasColumnName("sent_by_id");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("text");
+
+                    b.HasKey("Id")
+                        .HasName("pk_driver_messages");
+
+                    b.HasIndex("BroadcastId")
+                        .HasDatabaseName("ix_driver_messages_broadcast_id");
+
+                    b.HasIndex("DriverId")
+                        .HasDatabaseName("ix_driver_messages_unread")
+                        .HasFilter("direction = 'from_driver' AND read_at IS NULL");
+
+                    b.HasIndex("ReadById")
+                        .HasDatabaseName("ix_driver_messages_read_by_id");
+
+                    b.HasIndex("RideId")
+                        .HasDatabaseName("ix_driver_messages_ride_id");
+
+                    b.HasIndex("SentById")
+                        .HasDatabaseName("ix_driver_messages_sent_by_id");
+
+                    b.HasIndex("DriverId", "Id")
+                        .HasDatabaseName("ix_driver_messages_driver_id_id");
+
+                    b.ToTable("driver_messages", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_driver_messages_broadcast", "broadcast_id IS NULL OR direction = 'to_driver'");
+
+                            t.HasCheckConstraint("chk_driver_messages_direction", "direction IN ('to_driver', 'from_driver')");
+
+                            t.HasCheckConstraint("chk_driver_messages_text", "length(btrim(text)) > 0");
+
+                            t.HasCheckConstraint("chk_driver_messages_users", "(direction = 'to_driver' OR sent_by_id IS NULL) AND (direction = 'from_driver' OR read_by_id IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("TaxiDispatch.Api.Entities.DriverPaymentInfo", b =>
                 {
                     b.Property<int>("Id")
@@ -838,6 +968,110 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasDatabaseName("ix_driver_payment_info_updated_by_id");
 
                     b.ToTable("driver_payment_info", (string)null);
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.DriverShift", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal?>("Card")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("card");
+
+                    b.Property<decimal?>("Cash")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("cash");
+
+                    b.Property<string>("DeviceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("device_id");
+
+                    b.Property<int>("DriverId")
+                        .HasColumnType("integer")
+                        .HasColumnName("driver_id");
+
+                    b.Property<decimal?>("Earned")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("earned");
+
+                    b.Property<string>("EndReason")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("end_reason");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<decimal?>("Invoice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("invoice");
+
+                    b.Property<int>("PauseSeconds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("pause_seconds");
+
+                    b.Property<int?>("RidesAccepted")
+                        .HasColumnType("integer")
+                        .HasColumnName("rides_accepted");
+
+                    b.Property<int?>("RidesCompleted")
+                        .HasColumnType("integer")
+                        .HasColumnName("rides_completed");
+
+                    b.Property<int?>("RidesOffered")
+                        .HasColumnType("integer")
+                        .HasColumnName("rides_offered");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<int?>("StreetPickups")
+                        .HasColumnType("integer")
+                        .HasColumnName("street_pickups");
+
+                    b.Property<int>("VehicleId")
+                        .HasColumnType("integer")
+                        .HasColumnName("vehicle_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_driver_shifts");
+
+                    b.HasIndex("DriverId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_driver_shifts_running_driver")
+                        .HasFilter("ended_at IS NULL");
+
+                    b.HasIndex("VehicleId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_driver_shifts_running_vehicle")
+                        .HasFilter("ended_at IS NULL");
+
+                    b.HasIndex("DriverId", "StartedAt")
+                        .HasDatabaseName("ix_driver_shifts_driver_id_started_at");
+
+                    b.HasIndex("VehicleId", "StartedAt")
+                        .HasDatabaseName("ix_driver_shifts_vehicle_id_started_at");
+
+                    b.ToTable("driver_shifts", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_driver_shifts_end_reason", "end_reason IN ('logout', 'timeout', 'admin', 'takeover')");
+
+                            t.HasCheckConstraint("chk_driver_shifts_ended", "(ended_at IS NULL) = (end_reason IS NULL) AND (ended_at IS NULL OR ended_at >= started_at)");
+                        });
                 });
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Invoice", b =>
@@ -1066,6 +1300,53 @@ namespace TaxiDispatch.Api.Data.Migrations
                             DueDays = 15,
                             NumberPrefix = "",
                             VatPercent = 9.5m
+                        });
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.MessageBroadcast", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Audience")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("audience");
+
+                    b.Property<int>("Recipients")
+                        .HasColumnType("integer")
+                        .HasColumnName("recipients");
+
+                    b.Property<DateTime>("SentAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("SentById")
+                        .HasColumnType("integer")
+                        .HasColumnName("sent_by_id");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("text");
+
+                    b.HasKey("Id")
+                        .HasName("pk_message_broadcasts");
+
+                    b.HasIndex("SentById")
+                        .HasDatabaseName("ix_message_broadcasts_sent_by_id");
+
+                    b.ToTable("message_broadcasts", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_message_broadcasts_audience", "audience IN ('all', 'working')");
                         });
                 });
 
@@ -1789,7 +2070,7 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                             t.HasCheckConstraint("chk_rides_prebook_alert", "prebook_alert_minutes IS NULL OR prebook_alert_minutes BETWEEN 0 AND 1440");
 
-                            t.HasCheckConstraint("chk_rides_source", "source IN ('phone', 'app', 'web')");
+                            t.HasCheckConstraint("chk_rides_source", "source IN ('phone', 'app', 'web', 'street')");
 
                             t.HasCheckConstraint("chk_rides_status", "status IN ('ordered', 'assigning', 'assigned', 'picked_up', 'completed', 'cancelled', 'no_show', 'deleted')");
                         });
@@ -2198,6 +2479,89 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasDatabaseName("ix_unit_positions_vehicle_id_recorded_at");
 
                     b.ToTable("unit_positions", (string)null);
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.UnitState", b =>
+                {
+                    b.Property<int>("VehicleId")
+                        .HasColumnType("integer")
+                        .HasColumnName("vehicle_id");
+
+                    b.Property<string>("DeviceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("device_id");
+
+                    b.Property<int?>("DriverId")
+                        .HasColumnType("integer")
+                        .HasColumnName("driver_id");
+
+                    b.Property<short?>("Heading")
+                        .HasColumnType("smallint")
+                        .HasColumnName("heading");
+
+                    b.Property<DateTime?>("LastTask")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_task");
+
+                    b.Property<decimal?>("Lat")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("lat");
+
+                    b.Property<decimal?>("Lng")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("lng");
+
+                    b.Property<bool>("Position")
+                        .HasColumnType("boolean")
+                        .HasColumnName("position");
+
+                    b.Property<DateTime?>("PositionAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("position_at");
+
+                    b.Property<long?>("RideId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ride_id");
+
+                    b.Property<long?>("ShiftId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("shift_id");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.Property<short?>("Taximeter")
+                        .HasColumnType("smallint")
+                        .HasColumnName("taximeter");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.HasKey("VehicleId")
+                        .HasName("pk_unit_states");
+
+                    b.HasIndex("DriverId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_unit_states_driver_id")
+                        .HasFilter("driver_id IS NOT NULL");
+
+                    b.HasIndex("RideId")
+                        .HasDatabaseName("ix_unit_states_ride_id");
+
+                    b.HasIndex("ShiftId")
+                        .HasDatabaseName("ix_unit_states_shift_id");
+
+                    b.ToTable("unit_states", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_unit_states_point", "(lat IS NULL) = (lng IS NULL) AND (lat IS NULL OR (lat BETWEEN -90 AND 90 AND lng BETWEEN -180 AND 180))");
+                        });
                 });
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.User", b =>
@@ -2891,6 +3255,44 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.Navigation("Driver");
                 });
 
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.DriverMessage", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.MessageBroadcast", null)
+                        .WithMany()
+                        .HasForeignKey("BroadcastId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_driver_messages_message_broadcasts_broadcast_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.Driver", "Driver")
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_driver_messages_drivers_driver_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReadById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_driver_messages_users_read_by_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.Ride", null)
+                        .WithMany()
+                        .HasForeignKey("RideId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_driver_messages_rides_ride_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.User", "SentBy")
+                        .WithMany()
+                        .HasForeignKey("SentById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_driver_messages_users_sent_by_id");
+
+                    b.Navigation("Driver");
+
+                    b.Navigation("SentBy");
+                });
+
             modelBuilder.Entity("TaxiDispatch.Api.Entities.DriverPaymentInfo", b =>
                 {
                     b.HasOne("TaxiDispatch.Api.Entities.User", null)
@@ -2914,6 +3316,27 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasConstraintName("fk_driver_payment_info_users_updated_by_id");
 
                     b.Navigation("Driver");
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.DriverShift", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.Driver", "Driver")
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_driver_shifts_drivers_driver_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.Vehicle", "Vehicle")
+                        .WithMany()
+                        .HasForeignKey("VehicleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_driver_shifts_vehicles_vehicle_id");
+
+                    b.Navigation("Driver");
+
+                    b.Navigation("Vehicle");
                 });
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Invoice", b =>
@@ -2941,6 +3364,18 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasForeignKey("UpdatedById")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_invoice_settings_users_updated_by_id");
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.MessageBroadcast", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.User", "SentBy")
+                        .WithMany()
+                        .HasForeignKey("SentById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_broadcasts_users_sent_by_id");
+
+                    b.Navigation("SentBy");
                 });
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.MobileUser", b =>
@@ -3194,6 +3629,40 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasForeignKey("UpdatedById")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_stands_users_updated_by_id");
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.UnitState", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.Driver", "Driver")
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_unit_states_drivers_driver_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.Ride", null)
+                        .WithMany()
+                        .HasForeignKey("RideId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_unit_states_rides_ride_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.DriverShift", "Shift")
+                        .WithMany()
+                        .HasForeignKey("ShiftId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_unit_states_driver_shifts_shift_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.Vehicle", "Vehicle")
+                        .WithOne()
+                        .HasForeignKey("TaxiDispatch.Api.Entities.UnitState", "VehicleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_unit_states_vehicles_vehicle_id");
+
+                    b.Navigation("Driver");
+
+                    b.Navigation("Shift");
+
+                    b.Navigation("Vehicle");
                 });
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.User", b =>

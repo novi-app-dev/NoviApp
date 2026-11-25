@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { auth } from "../api/client";
 import { LanguagePicker } from "./LanguagePicker";
+import { MessagesButton } from "./Messages";
 import { useLiveConnected } from "../api/live";
 import type { UnitsResponse } from "../api/types";
 import { time, UNIT_STATUSES } from "../format";
@@ -27,6 +28,7 @@ export function Header({ units, onNewOrder, children }: Props) {
       <h1>TaxiDispatch</h1>
       {onNewOrder && <button className="primary" onClick={onNewOrder} title="F2">{t("+ New order")}{" "}<kbd>F2</kbd></button>}
       {children}
+      <MessagesButton />
       <div className="counts">
         {UNIT_STATUSES.filter(([s]) => s !== "unknown" || counts[s]).map(([s, label]) => (
           <span key={s} title={label}><i className={`dot ${s}`} />{label} <b>{counts[s] ?? 0}</b></span>

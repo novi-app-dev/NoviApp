@@ -50,6 +50,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Jwt:AccessMinutes", "600");
         builder.UseSetting("Pbx:ApiKey", PbxKey);
         builder.UseSetting("Units:FeedUrl", "");
+        builder.UseSetting("Shifts:TimeoutCheck", "false"); // ShiftTests call EndSilentAsync themselves
         builder.UseSetting("Osrm:BaseUrl", "");
         builder.UseSetting("Nominatim:BaseUrl", "");
         builder.ConfigureTestServices(services =>

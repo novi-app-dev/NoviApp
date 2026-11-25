@@ -20,7 +20,10 @@ public enum RideSource
 {
     Phone,
     App,
-    Web
+    Web,
+
+    /// <summary>The driver picked the passenger up on the street (started from the driver app).</summary>
+    Street
 }
 
 /// <summary>

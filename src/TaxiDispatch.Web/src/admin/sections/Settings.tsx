@@ -39,7 +39,9 @@ export function Settings(_: SectionProps) {
       </form>
       <DocumentWarnForm />
       <PrebookForm />
+      <ShiftForm />
       <TabOrderForm />
+      <QuickMessagesForm />
     </div>
   );
 }
@@ -150,6 +152,74 @@ function PrebookForm() {
         <TextField label={t("Choices (minutes)")} value={text} onChange={setText} disabled={!canWrite} hint={t("e.g. 15, 30, 45, 60")} />
         <SelectField<number> label={t("Preselected")} value={def} onChange={setDef} disabled={!canWrite} required
           options={options.map(m => [m, t("{n} min before", { n: m })])} />
+      </div>
+      <FormActions canWrite={canWrite} busy={write.busy} isNew={false} />
+    </form>
+  );
+}
+
+/**
+ * Predefined messages (user's request: one list for the dispatchers, one for the drivers). Dispatcher texts are the
+ * quick buttons in the messages panel; driver texts are the quick replies the driver app offers (GET /api/driver/canned).
+ */
+function QuickMessagesForm() {
+  return (
+    <>
+      <CannedList audience="dispatcher" title={t("Predefined messages – dispatcher")}
+        help={t("Texts the dispatcher can pick in the messages panel instead of typing them (they can still be changed before sending). One message per line, in the order they are shown.")} />
+      <CannedList audience="driver" title={t("Predefined messages – driver")}
+        help={t("Quick replies the driver app offers the driver (e.g. \"On my way\", \"Customer not here\"). One message per line, in the order they are shown.")} />
+    </>
+  );
+}
+
+function CannedList({ audience, title, help }: { audience: "dispatcher" | "driver"; title: string; help: string }) {
+  const url = `/api/messages/canned/${audience}`;
+  const current = useOne<{ id: number; text: string }[]>(url);
+  const write = useWrite();
+  const canWrite = can("admin");
+  const [text, setText] = useState("");
+  useEffect(() => { if (current.data) setText(current.data.map(c => c.text).join("\n")); }, [current.data]);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const texts = text.split("\n").map(l => l.trim()).filter(Boolean);
+    write.run(url, "PUT", { texts }, t("Predefined messages saved")).catch(() => {});
+  }
+
+  return (
+    <form className="record" onSubmit={submit}>
+      <div className="record-head"><h2>{title}</h2></div>
+      <p className="muted">{help}</p>
+      <div className="field">
+        <label htmlFor={`canned-${audience}`}>{t("Messages, one per line")}</label>
+        <textarea id={`canned-${audience}`} rows={6} value={text} onChange={e => setText(e.target.value)} disabled={!canWrite} />
+      </div>
+      <FormActions canWrite={canWrite} busy={write.busy} isNew={false} />
+    </form>
+  );
+}
+
+/** Driver shifts: a shift whose driver app stays silent this long ends by itself (user's choice). */
+function ShiftForm() {
+  const current = useOne<{ timeoutMinutes: number }>("/api/settings/shifts");
+  const write = useWrite();
+  const canWrite = can("admin");
+  const [minutes, setMinutes] = useState<number | null>(null);
+  useEffect(() => { if (current.data) setMinutes(current.data.timeoutMinutes); }, [current.data]);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    write.run("/api/settings/shifts", "PUT", { timeoutMinutes: minutes ?? 30 }, t("Shift setting saved")).catch(() => {});
+  }
+
+  return (
+    <form className="record" onSubmit={submit}>
+      <div className="record-head"><h2>{t("Driver shifts")}</h2></div>
+      <p className="muted">{t("If the driver app sends nothing for this long, the driver's shift ends by itself at the time the app was last seen. Another driver logging in to the same car ends the running shift at once.")}</p>
+      <div className="form-grid">
+        <NumberField label={t("End a silent shift after (minutes)")} value={minutes} onChange={setMinutes} min={5} max={1440} step={5}
+          required disabled={!canWrite} />
       </div>
       <FormActions canWrite={canWrite} busy={write.busy} isNew={false} />
     </form>

@@ -2,7 +2,7 @@
 
 /** Assigning = car offered, waiting for the driver to confirm; Deleted = finished ride removed by a supervisor. */
 export type RideStatus = "Ordered" | "Assigning" | "Assigned" | "PickedUp" | "Completed" | "Cancelled" | "NoShow" | "Deleted";
-export type RideSource = "Phone" | "App" | "Web";
+export type RideSource = "Phone" | "App" | "Web" | "Street";
 
 export interface Category {
   id: number;
@@ -272,3 +272,39 @@ export interface StandArea { id: number; title: string; locationPolygon: [number
 export type SuggestionSource = "Stand" | "BackupStand" | "Zone" | "BackupZone" | "Nearest" | "None";
 /** GET /api/units/suggest, /api/rides/{id}/suggestion: the car to send and why. */
 export interface CarSuggestion { car: NearestUnit | null; source: SuggestionSource; area: string | null; queuePosition: number | null }
+
+// --- Driver messages (MessagesController) ---
+export interface MessageDriver {
+  id: number;
+  name: string;
+  surname: string;
+  driverNumber: string | null;
+  /** Number of the driver's default car (= car title on the map). */
+  vehicle: string | null;
+  active: boolean;
+}
+
+export interface DriverMessage {
+  id: number;
+  driverId: number;
+  driverName: string;
+  direction: "ToDriver" | "FromDriver";
+  text: string;
+  sentAt: string;
+  sentById: number | null;
+  sentBy: string | null;
+  readAt: string | null;
+  rideId: number | null;
+  /** Set on a driver's copy of a message to many drivers. */
+  broadcastId: number | null;
+}
+
+export type BroadcastAudience = "All" | "Working";
+export interface Broadcast { id: number; audience: BroadcastAudience; text: string; sentBy: string; sentAt: string; recipients: number; read: number }
+/** working = drivers of cars online now (null while the car feed is down). */
+export interface BroadcastRecipients { all: number; working: number | null; feedOk: boolean }
+
+export interface Conversation { driver: MessageDriver; last: DriverMessage; unread: number }
+export interface MessageThread { driver: MessageDriver; messages: DriverMessage[]; more: boolean }
+export interface UnreadMessages { count: number; driverIds: number[] }
+export interface CannedMessage { id: number; text: string }

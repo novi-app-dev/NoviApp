@@ -51,6 +51,25 @@ public class SettingsController(TaxiDbContext db) : ApiControllerBase(db)
         return NoContent();
     }
 
+    /// <summary>Minutes without a word from the driver app after which a running shift ends (default 30).</summary>
+    [Authorize(Policy = Policies.Staff)]
+    [HttpGet("shifts")]
+    public async Task<ShiftSetting> GetShifts() => new(await ShiftService.TimeoutMinutesAsync(Db));
+
+    [Authorize(Policy = Policies.Admin)]
+    [HttpPut("shifts")]
+    public async Task<IActionResult> SetShifts(ShiftSetting req)
+    {
+        if (await ActingUserIdAsync() is not int userId) return NoActingUser();
+        var s = await Db.AppSettings.FindAsync(AppSetting.ShiftTimeoutMinutes);
+        if (s is null) Db.AppSettings.Add(s = new AppSetting { Key = AppSetting.ShiftTimeoutMinutes });
+        s.Value = req.TimeoutMinutes.ToString(CultureInfo.InvariantCulture);
+        s.UpdatedById = userId;
+        s.UpdatedAt = DateTime.UtcNow;
+        await Db.SaveChangesAsync();
+        return NoContent();
+    }
+
     /// <summary>
     /// Order form fields that Tab / Enter move through, in order; null = the built-in order (every field as laid out).
     /// Read by every dispatcher's order form.
@@ -140,6 +159,8 @@ public class SettingsController(TaxiDbContext db) : ApiControllerBase(db)
 public record CommissionSetting([Range(0, 100)] decimal Percent);
 
 public record DocumentSetting([Range(0, 365)] int WarnDays);
+
+public record ShiftSetting([Range(5, 1440)] int TimeoutMinutes);
 
 /// <param name="TabOrder">Order form field keys (front end names: pickup, destination, note, company, submit…); null = built-in order.</param>
 public record OrderFormSetting(string[]? TabOrder);

@@ -23,6 +23,12 @@ public class Driver
 
     public bool Blocked { get; set; }
 
+    /// <summary>Wrong PINs in a row on the driver login (POST /api/driver/login); reset on success.</summary>
+    public int FailedLogins { get; set; }
+
+    /// <summary>Driver login locked until then after <see cref="LoginLockout.MaxFailures"/> wrong PINs.</summary>
+    public DateTime? LockedUntil { get; set; }
+
     /// <summary>Company the driver drives for (own fleet or partner).</summary>
     public int? CompanyId { get; set; }
     public Company? Company { get; set; }

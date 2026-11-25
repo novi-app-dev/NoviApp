@@ -7,8 +7,15 @@ namespace TaxiDispatch.Api.Services;
 /// Sends live events to the dispatcher screens (<see cref="DispatchHub"/>). A failed push is logged and never fails
 /// the request: the screens still poll as a fallback.
 /// </summary>
-public class DispatchNotifier(IHubContext<DispatchHub> hub, ILogger<DispatchNotifier> log)
+public class DispatchNotifier(IHubContext<DispatchHub> hub, IHubContext<DriverHub> drivers, ILogger<DispatchNotifier> log)
 {
+    /// <summary>A message was sent or read: the call centers refresh the conversations (message = the new one, or null).</summary>
+    public Task MessagesChanged(int driverId, object? message) => Send(hub.Clients.All, "messagesChanged", driverId, message);
+
+    /// <summary>A message from the call center to the driver's app.</summary>
+    public Task MessageToDriver(int driverId, object message) =>
+        Send(drivers.Clients.Group(DriverHub.DriverGroup(driverId)), "message", message);
+
     public Task RideChanged(long rideId) => Send(hub.Clients.All, "rideChanged", rideId);
 
     public Task UnitsChanged() => Send(hub.Clients.All, "unitsChanged");

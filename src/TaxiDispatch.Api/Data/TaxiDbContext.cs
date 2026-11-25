@@ -41,6 +41,11 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
     /// <summary>The one invoice settings row (id 1).</summary>
     public DbSet<InvoiceSettings> InvoiceSetup => Set<InvoiceSettings>();
     public DbSet<DocumentSnooze> DocumentSnoozes => Set<DocumentSnooze>();
+    public DbSet<DriverMessage> DriverMessages => Set<DriverMessage>();
+    public DbSet<CannedMessage> CannedMessages => Set<CannedMessage>();
+    public DbSet<MessageBroadcast> MessageBroadcasts => Set<MessageBroadcast>();
+    public DbSet<DriverShift> DriverShifts => Set<DriverShift>();
+    public DbSet<UnitState> UnitStates => Set<UnitState>();
     public DbSet<Poi> Pois => Set<Poi>();
     public DbSet<Zone> Zones => Set<Zone>();
     public DbSet<Stand> Stands => Set<Stand>();
@@ -475,6 +480,49 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.ToTable(t => t.HasCheckConstraint("chk_pois_point", "lat BETWEEN -90 AND 90 AND lng BETWEEN -180 AND 180"));
         });
 
+        b.Entity<DriverMessage>(e =>
+        {
+            e.Property(x => x.Direction).HasMaxLength(12).HasConversion<SnakeCaseEnumConverter<MessageDirection>>();
+            e.Property(x => x.Text).HasMaxLength(DriverMessage.MaxLength);
+            e.Property(x => x.SentAt).HasDefaultValueSql("now()");
+            e.HasIndex(x => new { x.DriverId, x.Id });
+            e.HasIndex(x => x.DriverId).HasFilter("direction = 'from_driver' AND read_at IS NULL")
+                .HasDatabaseName("ix_driver_messages_unread");
+            e.HasOne(x => x.Driver).WithMany().HasForeignKey(x => x.DriverId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.SentBy).WithMany().HasForeignKey(x => x.SentById).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.ReadById).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Ride>().WithMany().HasForeignKey(x => x.RideId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<MessageBroadcast>().WithMany().HasForeignKey(x => x.BroadcastId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("chk_driver_messages_broadcast", "broadcast_id IS NULL OR direction = 'to_driver'");
+                t.HasCheckConstraint("chk_driver_messages_direction", $"direction IN ({SnakeCaseEnumConverter<MessageDirection>.SqlList})");
+                t.HasCheckConstraint("chk_driver_messages_text", "length(btrim(text)) > 0");
+                // a driver's message has no sending user; a dispatcher's never has a reading user
+                t.HasCheckConstraint("chk_driver_messages_users",
+                    "(direction = 'to_driver' OR sent_by_id IS NULL) AND (direction = 'from_driver' OR read_by_id IS NULL)");
+            });
+        });
+
+        b.Entity<MessageBroadcast>(e =>
+        {
+            e.Property(x => x.Audience).HasMaxLength(10).HasConversion<SnakeCaseEnumConverter<BroadcastAudience>>();
+            e.Property(x => x.Text).HasMaxLength(DriverMessage.MaxLength);
+            e.Property(x => x.SentAt).HasDefaultValueSql("now()");
+            e.HasOne(x => x.SentBy).WithMany().HasForeignKey(x => x.SentById).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t => t.HasCheckConstraint("chk_message_broadcasts_audience",
+                $"audience IN ({SnakeCaseEnumConverter<BroadcastAudience>.SqlList})"));
+        });
+
+        b.Entity<CannedMessage>(e =>
+        {
+            e.Property(x => x.Audience).HasMaxLength(12).HasConversion<SnakeCaseEnumConverter<CannedAudience>>();
+            e.Property(x => x.Text).HasMaxLength(DriverMessage.MaxLength);
+            e.HasIndex(x => new { x.Audience, x.Position });
+            e.ToTable(t => t.HasCheckConstraint("chk_canned_messages_audience",
+                $"audience IN ({SnakeCaseEnumConverter<CannedAudience>.SqlList})"));
+        });
+
         b.Entity<DocumentSnooze>(e =>
         {
             e.Property(x => x.OwnerKind).HasMaxLength(10);
@@ -587,6 +635,47 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
 
         // created PARTITION BY RANGE (recorded_at) in the AddUnitPositions migration's raw SQL;
         // daily partitions are created / dropped by UnitPollingService
+        b.Entity<DriverShift>(e =>
+        {
+            e.Property(x => x.DeviceId).HasMaxLength(100);
+            e.Property(x => x.EndReason).HasMaxLength(10).HasConversion<SnakeCaseEnumConverter<ShiftEndReason>>();
+            e.Property(x => x.PauseSeconds).HasDefaultValue(0);
+            e.Property(x => x.Earned).HasPrecision(10, 2);
+            e.Property(x => x.Cash).HasPrecision(10, 2);
+            e.Property(x => x.Card).HasPrecision(10, 2);
+            e.Property(x => x.Invoice).HasPrecision(10, 2);
+            e.HasOne(x => x.Driver).WithMany().HasForeignKey(x => x.DriverId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Vehicle).WithMany().HasForeignKey(x => x.VehicleId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.DriverId, x.StartedAt });
+            e.HasIndex(x => new { x.VehicleId, x.StartedAt });
+            // one running shift per driver and per vehicle
+            e.HasIndex(x => x.DriverId).IsUnique().HasFilter("ended_at IS NULL").HasDatabaseName("uq_driver_shifts_running_driver");
+            e.HasIndex(x => x.VehicleId).IsUnique().HasFilter("ended_at IS NULL").HasDatabaseName("uq_driver_shifts_running_vehicle");
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("chk_driver_shifts_end_reason", $"end_reason IN ({SnakeCaseEnumConverter<ShiftEndReason>.SqlList})");
+                t.HasCheckConstraint("chk_driver_shifts_ended",
+                    "(ended_at IS NULL) = (end_reason IS NULL) AND (ended_at IS NULL OR ended_at >= started_at)");
+            });
+        });
+
+        b.Entity<UnitState>(e =>
+        {
+            e.HasKey(x => x.VehicleId);
+            e.Property(x => x.VehicleId).ValueGeneratedNever();
+            e.Property(x => x.DeviceId).HasMaxLength(100);
+            e.Property(x => x.Lat).HasPrecision(9, 6);
+            e.Property(x => x.Lng).HasPrecision(9, 6);
+            e.Property(x => x.UpdatedAt).HasDefaultValueSql("now()");
+            e.HasOne(x => x.Vehicle).WithOne().HasForeignKey<UnitState>(x => x.VehicleId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Shift).WithMany().HasForeignKey(x => x.ShiftId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Driver).WithMany().HasForeignKey(x => x.DriverId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Ride>().WithMany().HasForeignKey(x => x.RideId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(x => x.DriverId).IsUnique().HasFilter("driver_id IS NOT NULL"); // a driver is in one car at a time
+            e.ToTable(t => t.HasCheckConstraint("chk_unit_states_point",
+                "(lat IS NULL) = (lng IS NULL) AND (lat IS NULL OR (lat BETWEEN -90 AND 90 AND lng BETWEEN -180 AND 180))"));
+        });
+
         b.Entity<UnitPosition>(e =>
         {
             e.HasKey(x => new { x.Id, x.RecordedAt }); // a partitioned table's PK must contain the partition key

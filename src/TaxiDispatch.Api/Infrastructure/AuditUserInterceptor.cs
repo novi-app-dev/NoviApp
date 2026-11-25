@@ -13,8 +13,10 @@ public sealed class AuditUserInterceptor(IHttpContextAccessor http) : DbConnecti
 {
     public const string Setting = "taxi.user_id";
 
+    // a driver token's "sub" is a driver id, not a user: driver app changes count as "System"
     private string UserId =>
-        int.TryParse(http.HttpContext?.User.FindFirst(Claims.UserId)?.Value, out var id) ? id.ToString() : "";
+        http.HttpContext?.User.FindFirst(Claims.Role)?.Value != Roles.Driver
+        && int.TryParse(http.HttpContext?.User.FindFirst(Claims.UserId)?.Value, out var id) ? id.ToString() : "";
 
     public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
     {

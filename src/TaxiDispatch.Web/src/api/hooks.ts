@@ -6,6 +6,7 @@ import type { RideStatusRow,
   AssignResult, Category, Driver, Estimate, ExpiringDocument, ExpiringDocuments, GeoRoute, NearestUnit, Paged, PartnerCompany, PaymentType, Ride,
   RideRequest, Tariff,
   UnitsResponse, AreaHit, StandQueue, StandArea, CarSuggestion,
+  Broadcast, BroadcastAudience, BroadcastRecipients, CannedMessage, Conversation, DriverMessage, MessageThread, UnreadMessages,
 } from "./types";
 import { useToast } from "../components/Toast";
 import { useLiveConnected } from "./live";
@@ -274,3 +275,61 @@ export const useExpiringDocuments = () =>
     refetchOnWindowFocus: true,
     staleTime: 60000,
   });
+
+// --- Driver messages: refreshed by the "messagesChanged" push (live.ts invalidates ["messages"]) ---
+export const useUnreadMessages = () => {
+  const refetchInterval = usePollMs();
+  return useQuery({ queryKey: ["messages", "unread"], queryFn: () => api<UnreadMessages>("/api/messages/unread"), refetchInterval });
+};
+
+export const useConversations = (enabled: boolean) =>
+  useQuery({ queryKey: ["messages", "conversations"], queryFn: () => api<Conversation[]>("/api/messages/conversations"), enabled });
+
+export const useMessageThread = (driverId: number | null) =>
+  useQuery({
+    queryKey: ["messages", "thread", driverId],
+    queryFn: () => api<MessageThread>(`/api/messages/driver/${driverId}?limit=100`),
+    enabled: driverId != null,
+  });
+
+export const useCannedMessages = () =>
+  useQuery({ queryKey: ["canned-messages"], queryFn: () => api<CannedMessage[]>("/api/messages/canned/dispatcher"), staleTime: 300000 });
+
+export function useSendMessage() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: ({ driverId, text, rideId }: { driverId: number; text: string; rideId?: number | null }) =>
+      api<DriverMessage>(`/api/messages/driver/${driverId}`, { method: "POST", body: { text, rideId: rideId ?? null } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["messages"] }),
+    onError: e => toast(e instanceof ApiError ? e.message : t("Message not sent"), "error"),
+  });
+}
+
+export function useMarkMessagesRead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (driverId: number) => api<void>(`/api/messages/driver/${driverId}/read`, { method: "POST" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["messages"] }),
+  });
+}
+
+export const useBroadcasts = () =>
+  useQuery({ queryKey: ["messages", "broadcasts"], queryFn: () => api<Broadcast[]>("/api/messages/broadcasts") });
+
+/** Who a message to many drivers would reach now; working drivers change with the car feed. */
+export const useBroadcastRecipients = () =>
+  useQuery({ queryKey: ["units", "broadcast-recipients"], queryFn: () => api<BroadcastRecipients>("/api/messages/broadcasts/recipients"), refetchInterval: 30000 });
+
+export function useSendBroadcast() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (body: { text: string; audience: BroadcastAudience }) => api<Broadcast>("/api/messages/broadcasts", { method: "POST", body }),
+    onSuccess: b => {
+      qc.invalidateQueries({ queryKey: ["messages"] });
+      toast(t("Message sent to {n} drivers", { n: b.recipients }), "success");
+    },
+    onError: e => toast(e instanceof ApiError ? e.message : t("Message not sent"), "error"),
+  });
+}

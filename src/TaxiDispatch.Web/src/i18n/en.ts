@@ -27,5 +27,7 @@ const en: Dictionary = {
   "{n} extra stops": { one: "{n} extra stop", other: "{n} extra stops" },
   "{n} cars": { one: "{n} car", other: "{n} cars" },
   "{n} without price": { one: "{n} without price", other: "{n} without price" },
+  "Send to {n} drivers": { one: "Send to {n} driver", other: "Send to {n} drivers" },
+  "Message sent to {n} drivers": { one: "Message sent to {n} driver", other: "Message sent to {n} drivers" },
 };
 export default en;

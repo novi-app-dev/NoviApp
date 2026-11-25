@@ -10,6 +10,7 @@ import { rideStatusId, statusColors, statusName } from "./StatusBadge";
 import { isUpcomingPrebooking, rideWho, UNIT_STATUSES } from "../format";
 
 import { t } from "../i18n";
+import { openMessages } from "./Messages";
 export type LatLng = [number, number];
 
 /** What the order form shows on the map while it is being filled in. */
@@ -170,7 +171,11 @@ function UnitPopup({ u, onShowRoute }: { u: Unit; onShowRoute: () => void }) {
       <h3>{u.title} <span className={`badge ${u.statusName}`}>{label}</span></h3>
       {u.vehicle ? <p><b>{u.vehicle.registration}</b> · {u.vehicle.make} {u.vehicle.model}{u.vehicle.color ? ` · ${u.vehicle.color}` : ""}</p>
         : <p className="muted">{t("No active vehicle with number {title}", { title: u.title })}</p>}
-      {u.drivers.map(d => <p key={d.id}>{d.name}{d.driverNumber ? ` (${d.driverNumber})` : ""}{d.phone ? ` · ${d.phone}` : ""}</p>)}
+      {u.drivers.map(d => (
+        <p key={d.id}>{d.name}{d.driverNumber ? ` (${d.driverNumber})` : ""}{d.phone ? ` · ${d.phone}` : ""}{" "}
+          <button type="button" className="small" onClick={() => openMessages({ driverId: d.id, rideId: u.ride?.id })}
+            title={t("Send a message to {driver}", { driver: d.name })}>✉</button></p>
+      ))}
       {u.ride && <p>{t("Ride #{id}", { id: u.ride.id })} ({statusName(statuses.data, u.ride.status, true)}){u.ride.passengerName ? `, ${u.ride.passengerName}` : ""}<br />
         {u.ride.pickupAddress}{u.ride.destinationAddress ? ` → ${u.ride.destinationAddress}` : ""}</p>}
       <button type="button" className="small" onClick={onShowRoute}>{t("Show route")}</button>

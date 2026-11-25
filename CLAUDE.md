@@ -219,6 +219,50 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   Front end `components/InvoiceButton.tsx` (issue + download) in Ride search (completed), call center `Gone` panel (ride
   just completed), partner ride card + Invoices tab lines; admin Settings → "Invoices" (`admin/sections/InvoiceSettings.tsx`).
   No FURS fiscal verification (ZOI / EOR) yet.
+- Driver messages (user's choices: our own driver API (driver app later), one driver at a time, messages panel, send
+  from the map car popup / ride details, predefined messages for dispatcher AND driver; no read receipts in the UI):
+  `driver_messages` (`Entities/DriverMessage.cs`, migration `DriverMessages`: driver_id cascade, direction
+  to_driver / from_driver, text ≤ 500, sent_by_id (dispatcher), read_at + read_by_id (dispatcher who read a driver's
+  message; any dispatcher opening the conversation marks it read), ride_id SET NULL) + `canned_messages` (audience
+  dispatcher / driver, text, position). Staff `Controllers/MessagesController.cs` `/api/messages`: `conversations`,
+  `unread`, `driver/{id}` (thread, `before`/`limit`), POST `driver/{id}` {text, rideId}, POST `driver/{id}/read`,
+  `canned/{dispatcher|driver}` (read any staff, PUT Admin = replace the list). Driver app
+  `Controllers/DriverAppController.cs` `/api/driver`: anonymous `login` {phone, password} (driver's password from
+  admin Drivers; 5 wrong → 15 min lock in `drivers.failed_logins / locked_until`, ignored by the drivers audit trigger,
+  a new password unlocks) → JWT role `Driver` (`Roles.Driver`, not a DB role, "sub" = DRIVER id, `Jwt:DriverHours` 14,
+  no refresh cookie; `OnTokenValidated` checks drivers.active; `AuditUserInterceptor` records driver requests as
+  System), `me`, `messages?after=`, POST `messages`, POST `messages/read {upToId}`, `canned` (driver list). Push:
+  `messagesChanged(driverId, message|null)` to staff, `DriverHub` `/api/hubs/driver` event `message` (group driver:{id}).
+  Front end `components/Messages.tsx`: `MessagesButton` in the Header (both windows; unread badge, toast for a driver
+  message unless its conversation is open) → portal Dialog (conversation list + "Find a driver…", thread, predefined
+  buttons fill the box, Enter sends); `openMessages({driverId, rideId})` from `UnitPopup` (✉ per driver) and RideDetails
+  (✉ Message next to the car). Admin System settings: "Predefined messages – dispatcher / – driver" (one per line).
+  Message to many drivers (user's request: all drivers or only working ones; any staff): `message_broadcasts`
+  (audience all / working, text, sent_by_id, recipients; migration `MessageBroadcasts`) + one driver_messages copy
+  per driver (`broadcast_id`, cascade; left out of `conversations`). `GET /api/messages/broadcasts` (with read
+  count), `GET broadcasts/recipients` ({all, working|null, feedOk}), POST `broadcasts {text, audience}` (audience
+  required). Working = drivers of the cars online in the live feed (status ≥ 0) via `UnitMatcher` (driver on the
+  car's ride, else its default drivers); feed down → 409. UI: "📢 Message to many drivers" at the top of the
+  conversation list → `BroadcastView` (Working / All radio with counts, "Send to n drivers").
+- Driver shifts + current unit state (user's choice: tables only for now, columns as Claude proposed; the driver app's
+  car login will fill them, then `UnitMatcher` can use the real driver instead of ride / default-vehicle guessing):
+  `Entities/DriverShift.cs`, migration `DriverShiftsAndUnitStates`. `driver_shifts` (id, driver_id, vehicle_id
+  (both RESTRICT), device_id, started_at, ended_at (NULL = running), end_reason logout / timeout / admin, set iff
+  ended_at; partial unique `uq_driver_shifts_running_driver` / `_vehicle` = one running shift per driver and per
+  car). `unit_states` (PK vehicle_id cascade, shift_id / driver_id / ride_id SET NULL, device_id, lat, lng (both or
+  none), heading, status = feed values, position_at, updated_at, position bool (default false), taximeter smallint,
+  last_task timestamptz (user's columns, `UnitStateTaximeter`); driver_id unique when set). No API / UI yet;
+  `ShiftTests` check the rules. Car positions still come from the NetCab feed (in memory + unit_positions).
+  Shift totals (user's list, migration `ShiftTotals`, NULL while running): rides_offered (rides_audit: status
+  assigning with his driver_id), rides_accepted (became assigned with him), rides_completed, street_pickups (his rides
+  with the new `RideSource.Street`, created in the shift), pause_seconds (running total, NOT NULL 0; Pause button in
+  the driver app = user's choice, not built yet), earned (sum of completed final prices) / cash / card / invoice
+  (payment type code CASH / CARD / INV). `Services/ShiftService.cs`: `StartAsync` (same driver + car = keeps the
+  shift; otherwise the car's and the driver's running shifts end with the new reason `takeover` = user's choice, then
+  unit_states row upserted), `EndAsync` (fills totals, clears the car's driver), `EndSilentAsync` + `ShiftTimeoutService`
+  (every minute; app silent > app_settings `ShiftTimeoutMinutes` (default 30, `GET/PUT /api/settings/shifts`, admin
+  System settings "Driver shifts") → reason timeout at the last seen time = unit_states.updated_at; tests set
+  `Shifts:TimeoutCheck` false). No driver app endpoints call it yet.
 - Partner roles (user's choices: per-user "may see rides", separate portal, company defaults on orders, edit only while
   Ordered): roles 4 "Internal partner" (driver firm) / 5 "External partner" (hotel…), `users.company_id` +
   `users.partner_can_see_rides` (`AddPartnerRoles`, also moves the roles identity past the seeded ids). `UsersController`

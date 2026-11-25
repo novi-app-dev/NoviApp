@@ -18,6 +18,9 @@ public class JwtOptions
     /// <summary>Login ends after this long without a refresh (user's choice: 12 h idle).</summary>
     public int RefreshIdleHours { get; set; } = 12;
 
+    /// <summary>Driver app token lifetime (one shift); the driver logs in again afterwards.</summary>
+    public int DriverHours { get; set; } = 14;
+
     public SymmetricSecurityKey SigningKey() => new(Encoding.UTF8.GetBytes(Key));
 
     /// <summary>Fails startup with a clear message instead of an obscure error on the first login.</summary>
@@ -26,7 +29,7 @@ public class JwtOptions
         if (Encoding.UTF8.GetByteCount(Key) < 32)
             throw new InvalidOperationException(
                 "Jwt:Key must be set and at least 32 bytes long (user-secrets or environment variable Jwt__Key).");
-        if (AccessMinutes <= 0 || RefreshIdleHours <= 0)
-            throw new InvalidOperationException("Jwt:AccessMinutes and Jwt:RefreshIdleHours must be positive.");
+        if (AccessMinutes <= 0 || RefreshIdleHours <= 0 || DriverHours <= 0)
+            throw new InvalidOperationException("Jwt:AccessMinutes, Jwt:RefreshIdleHours and Jwt:DriverHours must be positive.");
     }
 }
