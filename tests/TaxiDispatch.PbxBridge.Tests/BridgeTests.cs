@@ -100,7 +100,8 @@ public class CallTrackerTests
         t.Handle(Inbound("1.1", "041123456"));
         t.Handle(Ev("DialBegin", ("DestChannel", "PJSIP/101-00000002"), ("Uniqueid", "1.1"), ("Linkedid", "1.1")));
         t.Handle(Ev("DialBegin", ("DestChannel", "PJSIP/102-00000003"), ("Uniqueid", "1.1"), ("Linkedid", "1.1")));
-        await Task.Delay(400);
+        // 103 must ring after the debounced "incoming" went out; wait for it instead of a fixed delay (slow CI runners)
+        for (var i = 0; i < 100 && api.Calls.Count == 0; i++) await Task.Delay(50);
         t.Handle(Ev("DialBegin", ("DestChannel", "PJSIP/103-00000004"), ("Uniqueid", "1.1"), ("Linkedid", "1.1")));
         t.Handle(Ev("BridgeEnter", ("Channel", Trunk), ("Uniqueid", "1.1"), ("Linkedid", "1.1")));
         t.Handle(Ev("BridgeEnter", ("Channel", "PJSIP/102-00000003"), ("Uniqueid", "1.3"), ("Linkedid", "1.1")));
