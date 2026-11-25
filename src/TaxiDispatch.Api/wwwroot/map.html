@@ -207,9 +207,18 @@
   });
 
   // --- data + login ---
+  // the access token lives 15 min; the HttpOnly refresh cookie (set at login) gets a new one
+  async function renew() {
+    const res = await fetch("/api/auth/refresh", { method: "POST" }).catch(() => null);
+    if (!res || !res.ok) return false;
+    token = (await res.json()).token;
+    store.set("taxi.token", token);
+    return true;
+  }
   async function api(url) {
-    if (!token) { showLogin(); return null; }
-    const res = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+    if (!token && !(await renew())) { showLogin(); return null; }
+    let res = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+    if (res.status === 401 && await renew()) res = await fetch(url, { headers: { Authorization: "Bearer " + token } });
     if (res.status === 401) { token = null; store.set("taxi.token", null); showLogin(); return null; }
     return res.ok ? res : null;
   }
@@ -237,7 +246,7 @@
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: document.getElementById("username").value, password: document.getElementById("password").value })
     }).catch(() => null);
-    if (!res || !res.ok) { err.textContent = res && res.status === 401 ? "Wrong username or password" : "Login failed"; return; }
+    if (!res || !res.ok) { err.textContent = res && res.status === 401 ? ((await res.json().catch(() => null))?.title || "Wrong username or password") : "Login failed"; return; }
     token = (await res.json()).token;
     store.set("taxi.token", token);
     document.getElementById("password").value = "";
@@ -246,10 +255,11 @@
   });
 
   document.getElementById("logout").addEventListener("click", () => {
+    fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
     token = null; store.set("taxi.token", null); showLogin();
   });
 
-  token ? start() : showLogin();
+  start(); // api() shows the login form when there is no token and no live login
 })();
 </script>
 </body>

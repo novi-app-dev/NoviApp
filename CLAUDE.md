@@ -37,7 +37,19 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   `InitialHistory`; later history table changes must also be hand-written SQL (ALTER on the parent propagates to partitions).
 - `Controllers/` CRUD per table, request/response records at the bottom of each controller file.
   Audit fields (created_by/updated_by) are set explicitly in controllers from `ActingUserId` (JWT `sub` claim).
-- Auth: `POST /api/auth/login` → JWT (12 h, HMAC key `Jwt:Key`, ≥32 bytes, required at startup). Disabled users' tokens are
+- Auth: `POST /api/auth/login` → JWT (15 min `Jwt:AccessMinutes`, HMAC key `Jwt:Key`, ≥32 bytes, required at startup) +
+  HttpOnly cookie `taxi_refresh` (path /api/auth, SameSite Strict). User's choices: 15 min access + logged out after 12 h
+  without use (`Jwt:RefreshIdleHours`); 5 wrong passwords → locked 15 min, admin can unlock; history of users = Admin.
+  `refresh_tokens` (`Entities/RefreshToken.cs`, `Services/RefreshTokens.cs`, migration `LoginSessions`): SHA-256 only,
+  rotation per refresh (family_id), a replaced token still works 30 s (`Grace`: call center + map window refresh at once),
+  later reuse ends the family; `POST /api/auth/refresh` / `logout` (anonymous, cookie); admin password reset + disable
+  revoke all of the user's; expired rows deleted on login. Lockout: `users.failed_logins` / `locked_until`
+  (`LoginLockout`), login answers 401 "Too many wrong passwords. The account is locked for {0} min." (also for the right
+  password), failures logged (ILogger, user + IP), `POST /api/users/{id}/unlock` (Admin), `UserDto.lockedUntil`.
+  Front end `api/client.ts`: `authedFetch` retries once after `refreshToken()` (single flight) on a 401, renewal timer
+  ~1 min before exp (random 0–20 s), `auth.logout()` (every Log out button), `auth.restore()` in main.tsx (new tab /
+  reload logs in from the cookie), `auth.fresh()` = SignalR accessTokenFactory; `wwwroot/map.html` renews too. Tests set
+  `Jwt:AccessMinutes` 600 (shared admin token). Disabled users' tokens are
   rejected in `OnTokenValidated` (Program.cs). Phone system uses `X-Api-Key` (`Pbx:ApiKey`, `Infrastructure/ApiKeyAuthenticationHandler.cs`).
   Policies in `Infrastructure/Policies.cs`: fallback = any staff; `Supervisor`, `Admin`, `PhoneSystem` (calls incoming/end); partner policies see "Partner roles".
   Writes on roles/tariffs/payment types/categories/users = Admin; companies + call delete = Supervisor; clients/phone numbers = any staff.
@@ -248,6 +260,10 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   hides bookkeeping columns (created/updated *); `GET /api/audit/{drivers|vehicles|rides}/{id}` (Supervisor, newest
   first, max 500). Front end `components/AuditHistory.tsx` (collapsed "History of changes", field labels by column name)
   in admin Drivers / Vehicles, call center ride details and the Ride search window. rides_audit rows are kept after archiving.
+  Migration `AuditCompaniesTariffsUsers` adds `companies_audit`, `tariffs_audit`, `users_audit` (admin Companies / Tariffs =
+  supervisors, Users = Admin only, `AuditController` checks) and extends `audit_row()`: argument `'!col'` = ignored
+  completely (not copied, not a change) — users ignore `failed_logins` / `locked_until`, hide `password_hash`.
+  company_categories (special requests) are not audited (composite key, no id column).
 - Document warnings: `Services/DocumentExpiry.cs` = current document per (owner, type) (latest valid_until, active owners),
   local days (Stats:TimeZone). `GET /api/documents/expiring?days=` (any staff), setting `DocumentWarnDays` (default 30,
   `GET/PUT /api/settings/documents`, read any staff / write Admin, admin "Commission & warnings" page). Header badge
@@ -359,7 +375,8 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   Feed status: < 0 offline, 0 free, 1 assigning, 2 on the way to the customer, 3 with the customer.
 
 ## Open items / possible next steps
-1. ~~Real login~~ done (JWT + roles + PBX API key). Possible later: refresh tokens, login attempt lockout, HTTPS-only in production.
+1. ~~Real login~~ done (JWT + roles + PBX API key). ~~Refresh tokens, login lockout~~ done. Possible later: HTTPS-only in
+   production (the refresh cookie gets `Secure` automatically on HTTPS requests).
 2. ~~Drivers and vehicles~~ done. Possible later: expiry warnings for driver/vehicle documents (`valid_until` is indexed),
    matching company special requests against driver + vehicle categories when assigning a ride.
 3. ~~Rides/orders~~ done. ~~Extra stops~~ done. Possible later: auto-suggest nearest free driver (needs driver GPS),
@@ -373,8 +390,8 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
 8. ~~Dashboard~~ done (admin + supervisor). Possible later: street pickup / kiosk / Viber channels and driver accept /
    decline (real acceptance rate), auction dispatch, invoicing per company, export to Excel.
 7. ~~Admin screens~~ done (`/dispatch/admin`). ~~Document warnings, ride search / history view, company statements~~ done.
-   ~~Audit log~~ done for drivers / vehicles / rides / documents (shadow tables). Possible later: audit for companies,
-   tariffs, users; real invoices (numbering, VAT, PDF) if they leave the accounting program.
+   ~~Audit log~~ done for drivers / vehicles / rides / documents / companies / tariffs / users (shadow tables).
+   Possible later: audit of company special requests, payment types, settings.
 
 ## Decisions (dispatcher screen)
 - First version scope: board + new order form + rides on the map + nearest free car (user picked all four).

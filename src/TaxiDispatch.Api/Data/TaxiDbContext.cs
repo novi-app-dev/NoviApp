@@ -15,6 +15,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
     public DbSet<MobileUser> MobileUsers => Set<MobileUser>();
     public DbSet<MobileUserAddress> MobileUserAddresses => Set<MobileUserAddress>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<PaymentType> PaymentTypes => Set<PaymentType>();
     public DbSet<Tariff> Tariffs => Set<Tariff>();
     public DbSet<Company> Companies => Set<Company>();
@@ -121,6 +122,17 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
                 "(disabled_by_id IS NULL) = (disabled_at IS NULL)");
                 t.HasCheckConstraint("chk_users_language", "language IN ('en', 'sl', 'de', 'sr')");
             });
+        });
+
+        b.Entity<RefreshToken>(e =>
+        {
+            e.Property(x => x.TokenHash).HasMaxLength(64).IsFixedLength();
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            e.HasIndex(x => x.FamilyId);
+            e.HasIndex(x => x.ExpiresAt);
+            e.HasIndex(x => x.UserId);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<PaymentType>(e =>

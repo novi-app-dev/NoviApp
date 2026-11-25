@@ -78,7 +78,7 @@ export function Admin() {
         <span className="muted small">{t("Changes apply to the call center at once.")}</span>
         <LanguagePicker style={{ marginLeft: "auto" }} />
         <span className="user">{user?.name} <span className="muted small">({user?.roles.join(", ")})</span></span>
-        <button onClick={() => auth.set(null)}>{t("Log out")}</button>
+        <button onClick={() => void auth.logout()}>{t("Log out")}</button>
       </header>
       <nav className="admin-menu" aria-label={t("Admin sections")}>
         {[...new Set(visible.map(s => s.group))].map(group => (

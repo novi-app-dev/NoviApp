@@ -70,6 +70,8 @@ export interface AdminUser {
   id: number; username: string; fullName: string; roleId: number; role: string; createdAt: string;
   disabledAt: string | null; isActive: boolean; extension: string | null; language: string;
   companyId: number | null; company: string | null; partnerCanSeeRides: boolean;
+  /** Set while the login is locked after 5 wrong passwords. */
+  lockedUntil: string | null;
 }
 export interface Role { id: number; role: string; description: string | null }
 

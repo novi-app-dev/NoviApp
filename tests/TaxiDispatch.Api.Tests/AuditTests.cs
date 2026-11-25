@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace TaxiDispatch.Api.Tests;
 
-/// <summary>Shadow tables (drivers_audit, vehicles_audit, rides_audit, documents) and GET /api/audit/{entity}/{id}.</summary>
+/// <summary>Shadow tables (drivers_audit, vehicles_audit, rides_audit, documents) and GET /api/audit/{entity}/{id}; companies / tariffs / users in LoginSessionTests.</summary>
 [Collection(ApiCollection.Name)]
 public class AuditTests(ApiFactory api)
 {
@@ -81,6 +81,6 @@ public class AuditTests(ApiFactory api)
     {
         var (_, dispatcher) = await api.NewUserAsync();
         Assert.Equal(HttpStatusCode.Forbidden, (await api.Client(dispatcher).GetAsync("/api/audit/drivers/1")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await api.Client(api.AdminToken).GetAsync("/api/audit/users/1")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await api.Client(api.AdminToken).GetAsync("/api/audit/clients/1")).StatusCode);
     }
 }

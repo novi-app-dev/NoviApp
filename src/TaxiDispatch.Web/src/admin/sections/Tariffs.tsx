@@ -6,6 +6,7 @@ import { can, useForm, useOne, useWrite } from "../useCrud";
 import type { AdminTariff, TariffRequest } from "../types";
 import { money } from "../../format";
 
+import { AuditHistory } from "../../components/AuditHistory";
 import { t } from "../../i18n";
 const EXAMPLE_KM = 10;
 
@@ -24,7 +25,10 @@ export function Tariffs({ sel, go }: SectionProps) {
         onNew={canWrite ? () => go("new") : undefined} newLabel={t(t("New tariff"))} />}>
       {sel === "new" && <TariffForm key="new" tariff={null} canWrite={canWrite} onSaved={go} onDeleted={() => go(null)} />}
       {typeof sel === "number" && one.data &&
-        <TariffForm key={one.data.id} tariff={one.data} canWrite={canWrite} onSaved={go} onDeleted={() => go(null)} />}
+        <>
+          <TariffForm key={one.data.id} tariff={one.data} canWrite={canWrite} onSaved={go} onDeleted={() => go(null)} />
+          {can("supervisor") && <AuditHistory entity="tariffs" id={sel} />}
+        </>}
     </Split>
   );
 }

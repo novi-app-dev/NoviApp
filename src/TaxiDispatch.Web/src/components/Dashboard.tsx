@@ -90,7 +90,7 @@ export function Dashboard() {
         <TopNav />
         <LanguagePicker style={{ marginLeft: "auto" }} />
         <span className="user">{user?.name}</span>
-        <button onClick={() => auth.set(null)}>{t("Log out")}</button>
+        <button onClick={() => void auth.logout()}>{t("Log out")}</button>
       </header>
       <main className="dash-main">
         {!can("supervisor") ? <p className="pad muted">{t("The dashboard is for supervisors and admins.")}</p> : <>

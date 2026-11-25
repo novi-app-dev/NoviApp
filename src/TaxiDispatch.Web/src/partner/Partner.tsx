@@ -35,7 +35,7 @@ export function Partner() {
         )}
         <LanguagePicker style={{ marginLeft: "auto" }} />
         <span className="user">{user?.name}</span>
-        <button onClick={() => auth.set(null)}>{t("Log out")}</button>
+        <button onClick={() => void auth.logout()}>{t("Log out")}</button>
       </header>
       <main className={`dash-main${tab === "map" ? " partner-map-main" : ""}`}>
         {me.isLoading && <p className="muted">{t("Loading…")}</p>}

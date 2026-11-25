@@ -78,7 +78,11 @@ for review or for a DBA.
 
 ## Login and permissions
 `POST /api/auth/login {"username":"...","password":"..."}` returns `{ token, expiresAt, user }`. Send the token on every
-request as `Authorization: Bearer <token>` (valid 12 h, `Jwt:LifetimeHours`). In Swagger UI use **Authorize**.
+request as `Authorization: Bearer <token>` (valid 15 min, `Jwt:AccessMinutes`). In Swagger UI use **Authorize**.
+Login also sets an HttpOnly cookie `taxi_refresh` (path `/api/auth`): `POST /api/auth/refresh` exchanges it for a new
+token (and a new cookie), so the screens stay logged in while used; after 12 h without use (`Jwt:RefreshIdleHours`)
+the login ends. `POST /api/auth/logout` ends it at once. 5 wrong passwords in a row lock the account for 15 minutes
+(an admin can unlock it in the Users form: `POST /api/users/{id}/unlock`).
 `GET /api/auth/me` returns the logged-in user, `POST /api/auth/change-password` changes their own password.
 Disabling a user rejects their token immediately. The token's user is the one written to created_by / updated_by / answered_by.
 

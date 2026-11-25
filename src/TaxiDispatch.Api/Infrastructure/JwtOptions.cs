@@ -11,7 +11,12 @@ public class JwtOptions
     public string Issuer { get; set; } = "TaxiDispatch";
     public string Audience { get; set; } = "TaxiDispatch";
     public string Key { get; set; } = "";
-    public int LifetimeHours { get; set; } = 12;
+
+    /// <summary>Access token (JWT) lifetime; the front end renews it silently with the refresh cookie.</summary>
+    public int AccessMinutes { get; set; } = 15;
+
+    /// <summary>Login ends after this long without a refresh (user's choice: 12 h idle).</summary>
+    public int RefreshIdleHours { get; set; } = 12;
 
     public SymmetricSecurityKey SigningKey() => new(Encoding.UTF8.GetBytes(Key));
 
@@ -21,7 +26,7 @@ public class JwtOptions
         if (Encoding.UTF8.GetByteCount(Key) < 32)
             throw new InvalidOperationException(
                 "Jwt:Key must be set and at least 32 bytes long (user-secrets or environment variable Jwt__Key).");
-        if (LifetimeHours <= 0)
-            throw new InvalidOperationException("Jwt:LifetimeHours must be positive.");
+        if (AccessMinutes <= 0 || RefreshIdleHours <= 0)
+            throw new InvalidOperationException("Jwt:AccessMinutes and Jwt:RefreshIdleHours must be positive.");
     }
 }

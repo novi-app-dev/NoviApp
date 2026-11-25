@@ -38,7 +38,7 @@ export function Header({ units, onNewOrder, children }: Props) {
       </span>
       <LanguagePicker />
       <span className="user">{user?.name}</span>
-      <button onClick={() => auth.set(null)}>{t("Log out")}</button>
+      <button onClick={() => void auth.logout()}>{t("Log out")}</button>
     </header>
   );
 }

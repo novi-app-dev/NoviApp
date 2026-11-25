@@ -201,6 +201,12 @@ public static partial class Messages
         ["The ride has no pickup coordinates"] = new("Vožnja nima koordinat prevzema", "Die Fahrt hat keine Abholkoordinaten",
             "Vožnja nema koordinate polaska"),
         ["Too many fields."] = new("Preveč polj.", "Zu viele Felder.", "Previše polja."),
+        ["Too many wrong passwords. The account is locked for {0} min."] = new(
+            "Preveč napačnih gesel. Račun je zaklenjen še {0} min.",
+            "Zu viele falsche Passwörter. Das Konto ist für {0} Min. gesperrt.",
+            "Previše pogrešnih lozinki. Nalog je zaključan još {0} min."),
+        ["The login has ended. Please log in again."] = new("Prijava je potekla. Prijavite se znova.",
+            "Die Anmeldung ist abgelaufen. Bitte melden Sie sich erneut an.", "Prijava je istekla. Prijavite se ponovo."),
         ["Unknown category id"] = new("Neznana kategorija", "Unbekannte Kategorie", "Nepoznata kategorija"),
         ["Vehicle does not exist, is inactive or blocked"] = new("Vozilo ne obstaja, ni aktivno ali je blokirano",
             "Fahrzeug existiert nicht, ist inaktiv oder gesperrt", "Vozilo ne postoji, nije aktivno ili je blokirano"),

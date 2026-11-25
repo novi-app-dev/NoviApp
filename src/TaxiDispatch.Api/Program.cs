@@ -35,6 +35,7 @@ builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<IPasswordHasher<Driver>, PasswordHasher<Driver>>();
 builder.Services.AddScoped<IPasswordHasher<MobileUser>, PasswordHasher<MobileUser>>();
 builder.Services.AddSingleton<TokenService>();
+builder.Services.AddScoped<RefreshTokens>();
 builder.Services.AddHostedService<CallRetentionService>();
 builder.Services.AddScoped<RideArchiver>();
 builder.Services.AddHostedService<RideArchiveService>();

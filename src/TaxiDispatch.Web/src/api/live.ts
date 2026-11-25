@@ -32,7 +32,7 @@ async function start() {
   // partners have no live push (the hub is for staff): their portal polls
   if (connection || !auth.token || isPartner()) return;
   const c = new HubConnectionBuilder()
-    .withUrl("/api/hubs/dispatch", { accessTokenFactory: () => auth.token ?? "" })
+    .withUrl("/api/hubs/dispatch", { accessTokenFactory: () => auth.fresh() })
     .withAutomaticReconnect({ nextRetryDelayInMilliseconds: ctx => Math.min(30000, 1000 * 2 ** Math.min(ctx.previousRetryCount, 5)) })
     .configureLogging(LogLevel.Warning)
     .build();

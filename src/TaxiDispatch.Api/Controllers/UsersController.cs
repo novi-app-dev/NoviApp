@@ -6,13 +6,14 @@ using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Data;
 using TaxiDispatch.Api.Entities;
 using TaxiDispatch.Api.Infrastructure;
+using TaxiDispatch.Api.Services;
 
 namespace TaxiDispatch.Api.Controllers;
 
 /// <summary>
 /// Users are disabled, never deleted, so created_by / updated_by on other records stay valid.
 /// </summary>
-public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : ApiControllerBase(db)
+public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher, RefreshTokens refresh) : ApiControllerBase(db)
 {
     [HttpGet]
     [Authorize(Policy = Policies.Supervisor)]
@@ -83,8 +84,30 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
             if (!Languages.IsSupported(req.Language)) return ValidationProblem("Language must be en, sl, de or sr");
             user.Language = req.Language;
         }
-        if (!string.IsNullOrEmpty(req.NewPassword))
-            user.PasswordHash = hasher.HashPassword(user, req.NewPassword);
+        var newPassword = !string.IsNullOrEmpty(req.NewPassword);
+        if (newPassword)
+        {
+            user.PasswordHash = hasher.HashPassword(user, req.NewPassword!);
+            // a new password from the admin also unlocks the account
+            user.FailedLogins = 0;
+            user.LockedUntil = null;
+        }
+        await Db.SaveChangesAsync();
+        // a password reset ends the user's logins everywhere (their access token runs out within 15 min)
+        if (newPassword) await refresh.RevokeUserAsync(id);
+        return NoContent();
+    }
+
+    /// <summary>Lifts a login lockout (5 wrong passwords) before its 15 minutes are over.</summary>
+    [Authorize(Policy = Policies.Admin)]
+    [HttpPost("{id:int}/unlock")]
+    public async Task<IActionResult> Unlock(int id)
+    {
+        if (await ActingUserIdAsync() is null) return NoActingUser();
+        var user = await Db.Users.FindAsync(id);
+        if (user is null) return NotFound();
+        user.FailedLogins = 0;
+        user.LockedUntil = null;
         await Db.SaveChangesAsync();
         return NoContent();
     }
@@ -128,6 +151,7 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
             user.DisabledAt = DateTime.UtcNow;
             await Db.SaveChangesAsync();
         }
+        await refresh.RevokeUserAsync(id);
         return NoContent();
     }
 
@@ -147,12 +171,13 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher) : A
 
 public record UserDto(int Id, string Username, string FullName, int RoleId, string Role,
     int? CreatedById, DateTime CreatedAt, int? DisabledById, DateTime? DisabledAt, bool IsActive, string? Extension,
-    string Language, int? CompanyId, string? Company, bool PartnerCanSeeRides)
+    string Language, int? CompanyId, string? Company, bool PartnerCanSeeRides, DateTime? LockedUntil)
 {
     public static readonly System.Linq.Expressions.Expression<Func<User, UserDto>> Projection =
         u => new UserDto(u.Id, u.Username, u.FullName, u.RoleId, u.Role.Name,
             u.CreatedById, u.CreatedAt, u.DisabledById, u.DisabledAt, u.DisabledAt == null, u.Extension, u.Language,
-            u.CompanyId, u.Company != null ? u.Company.Name : null, u.PartnerCanSeeRides);
+            u.CompanyId, u.Company != null ? u.Company.Name : null, u.PartnerCanSeeRides,
+            u.LockedUntil > DateTime.UtcNow ? u.LockedUntil : null);
 }
 
 public record CreateUserRequest(

@@ -14,7 +14,7 @@ export function PageShell({ children }: { children: ReactNode }) {
         <TopNav />
         <LanguagePicker style={{ marginLeft: "auto" }} />
         <span className="user">{user?.name}</span>
-        <button onClick={() => auth.set(null)}>{t("Log out")}</button>
+        <button onClick={() => void auth.logout()}>{t("Log out")}</button>
       </header>
       <main className="dash-main">{children}</main>
     </div>

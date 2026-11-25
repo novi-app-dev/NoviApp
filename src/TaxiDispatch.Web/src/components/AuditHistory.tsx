@@ -36,12 +36,32 @@ const FIELD_LABEL: Record<string, string> = {
   assign_distance_m: t("Distance at assignment (m)"), zone_id: t("Zone"), stand_id: t("Stand"),
   document_type: t("Type"), document_number: t("Number"), licence_categories: t("Licence categories"),
   issued_by: t("Issued by"), issued_on: t("Issued on"), valid_until: t("Valid until"),
+  // companies
+  short_name: t("Short name"), category: t("Category"), company_type: t("Type"), post_code: t("Post code"),
+  tax_id: t("Tax number"), delayed_payment: t("Delayed payment"), default_payment_type_id: t("Default payment type"),
+  default_tariff_id: t("Default tariff"), taxable_entity: t("Taxable entity"), default_tax_rate: t("Default tax rate"),
+  notes: t("Notes"),
+  // tariffs
+  start_fee: t("Start fee"), price_km: t("Price per km"), wait_time_hour: t("Waiting per hour"),
+  min_distance: t("Minimum distance"), price_estimation_percentage_margin: t("Estimate margin %"), is_default: t("Default"),
+  // users
+  username: t("Username"), full_name: t("Full name"), extension: t("Phone extension"), language: t("Language"),
+  role_id: t("Role"), partner_can_see_rides: t("May see the rides of the company's drivers"),
+  disabled_at: t("Disabled"), disabled_by_id: t("Disabled by"),
+};
+
+/** Same column, other meaning per record kind. */
+const KIND_FIELD_LABEL: Record<string, Record<string, string>> = {
+  user: { password_hash: t("Password") },
 };
 
 const KIND_LABEL: Record<string, string> = {
   driver: t("Driver"), vehicle: t("Vehicle"), ride: t("Ride"),
   driver_document: t("Document"), vehicle_document: t("Document"),
+  company: t("Company"), tariff: t("Tariff"), user: t("User"),
 };
+
+export type AuditEntity = "drivers" | "vehicles" | "rides" | "companies" | "tariffs" | "users";
 
 const pascal = (s: string) => s.replace(/(^|_)([a-z])/g, (_, __, c: string) => c.toUpperCase());
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
@@ -73,7 +93,7 @@ function summaryText(s: Record<string, Json> | null) {
  * Change history of a driver, vehicle (with its documents) or ride from the shadow tables: newest first, who and when,
  * each changed field old → new. Supervisors only (the API says 403 otherwise). Collapsed until opened.
  */
-export function AuditHistory({ entity, id }: { entity: "drivers" | "vehicles" | "rides"; id: number }) {
+export function AuditHistory({ entity, id }: { entity: AuditEntity; id: number }) {
   const [open, setOpen] = useState(false);
   statusRows = useRideStatuses().data;
   const history = useQuery({
@@ -99,14 +119,14 @@ export function AuditHistory({ entity, id }: { entity: "drivers" | "vehicles" | 
                   <span className={`audit-op ${e.operation}`}>
                     {e.operation === "insert" ? t("created") : e.operation === "delete" ? t("deleted") : t("changed")}
                   </span>
-                  {(entity !== "rides" || e.kind !== "ride") && <span className="muted">{KIND_LABEL[e.kind] ?? e.kind}</span>}
+                  {(entity === "drivers" || entity === "vehicles") && <span className="muted">{KIND_LABEL[e.kind] ?? e.kind}</span>}
                   {e.summary && <span className="muted">{summaryText(e.summary)}</span>}
                 </div>
                 {e.changes.length > 0 && (
                   <ul className="audit-changes">
                     {e.changes.map(c => (
                       <li key={c.field}>
-                        <span className="audit-field">{FIELD_LABEL[c.field] ?? c.field}</span>
+                        <span className="audit-field">{KIND_FIELD_LABEL[e.kind]?.[c.field] ?? FIELD_LABEL[c.field] ?? c.field}</span>
                         {c.hidden ? <span className="muted">{t("changed")}</span>
                           : <><span className="audit-old">{show(c.field, c.old)}</span> → <span className="audit-new">{show(c.field, c.new)}</span></>}
                       </li>

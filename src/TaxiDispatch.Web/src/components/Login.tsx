@@ -25,7 +25,8 @@ export function Login() {
       // admins and supervisors start on the dashboard (only when logging in on the call center page)
       if (can("supervisor") && !isMapWindow() && !isAdminWindow() && !isDashboardWindow()) location.assign(DASHBOARD_PATH);
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 401 ? t("Wrong username or password") : (err as Error).message);
+      // the API sends the reason in the user's language (wrong password, account locked for n minutes)
+      setError(err instanceof ApiError && err.status === 0 ? t("API not reachable") : (err as Error).message);
     } finally {
       setBusy(false);
     }

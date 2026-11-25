@@ -46,6 +46,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:TaxiHistoryDb", history);
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Jwt:Key", JwtKey);
+        // the shared admin token must outlive the whole run (real default: 15 min, renewed by the refresh cookie)
+        builder.UseSetting("Jwt:AccessMinutes", "600");
         builder.UseSetting("Pbx:ApiKey", PbxKey);
         builder.UseSetting("Units:FeedUrl", "");
         builder.UseSetting("Osrm:BaseUrl", "");

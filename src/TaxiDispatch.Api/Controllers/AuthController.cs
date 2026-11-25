@@ -10,26 +10,94 @@ using TaxiDispatch.Api.Services;
 
 namespace TaxiDispatch.Api.Controllers;
 
-/// <summary>Login: exchange username + password for a JWT, sent afterwards as "Authorization: Bearer &lt;token&gt;".</summary>
-public class AuthController(TaxiDbContext db, IPasswordHasher<User> hasher, TokenService tokens) : ApiControllerBase(db)
+/// <summary>
+/// Login: exchange username + password for a short JWT (15 min), sent afterwards as "Authorization: Bearer &lt;token&gt;",
+/// plus the HttpOnly refresh cookie that renews it (POST refresh) until 12 h without use or logout.
+/// </summary>
+public class AuthController(TaxiDbContext db, IPasswordHasher<User> hasher, TokenService tokens, RefreshTokens refresh,
+    ILogger<AuthController> log) : ApiControllerBase(db)
 {
-    /// <summary>Disabled users and wrong passwords get 401 (same answer, so usernames can't be probed).</summary>
+    /// <summary>
+    /// Disabled users and wrong passwords get 401 (same answer, so usernames can't be probed). 5 wrong passwords in a
+    /// row lock the account for 15 minutes (401 with the minutes left, also for the right password).
+    /// </summary>
     [HttpPost("login")]
     [AllowAnonymous]
     public async Task<ActionResult<LoginResponse>> Login(LoginRequest req)
     {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
         var user = await Db.Users.Include(u => u.Role)
             .FirstOrDefaultAsync(u => u.Username == req.Username && u.DisabledAt == null);
-        if (user is null) return InvalidLogin();
-
-        var result = hasher.VerifyHashedPassword(user, user.PasswordHash, req.Password);
-        if (result == PasswordVerificationResult.Failed) return InvalidLogin();
-        if (result == PasswordVerificationResult.SuccessRehashNeeded)
+        if (user is null)
         {
-            user.PasswordHash = hasher.HashPassword(user, req.Password);
-            await Db.SaveChangesAsync();
+            log.LogWarning("Failed login for unknown or disabled user {Username} from {Ip}", req.Username, ip);
+            return InvalidLogin();
         }
 
+        var now = DateTime.UtcNow;
+        if (user.LockedUntil > now)
+        {
+            log.LogWarning("Login attempt on locked user {Username} from {Ip}", user.Username, ip);
+            return Locked(user.LockedUntil.Value - now);
+        }
+
+        var result = hasher.VerifyHashedPassword(user, user.PasswordHash, req.Password);
+        if (result == PasswordVerificationResult.Failed)
+        {
+            var failures = user.FailedLogins + 1;
+            var locked = failures >= LoginLockout.MaxFailures;
+            user.FailedLogins = locked ? 0 : failures;
+            user.LockedUntil = locked ? now + LoginLockout.Duration : null;
+            await Db.SaveChangesAsync();
+            log.LogWarning("Wrong password for {Username} from {Ip} ({Failures} in a row){Locked}", user.Username, ip,
+                failures, locked ? ", account locked" : "");
+            return locked ? Locked(LoginLockout.Duration) : InvalidLogin();
+        }
+
+        user.FailedLogins = 0;
+        user.LockedUntil = null;
+        if (result == PasswordVerificationResult.SuccessRehashNeeded)
+            user.PasswordHash = hasher.HashPassword(user, req.Password);
+        await Db.SaveChangesAsync();
+
+        await refresh.DeleteExpiredAsync();
+        var (refreshToken, refreshExpires) = await refresh.IssueAsync(user.Id);
+        RefreshTokens.SetCookie(HttpContext, refreshToken, refreshExpires);
+        return await ResponseFor(user);
+    }
+
+    /// <summary>
+    /// New access token (and a new refresh cookie) from the refresh cookie; 401 when the login has ended (12 h unused,
+    /// logout, user disabled, password reset by an admin).
+    /// </summary>
+    [HttpPost("refresh")]
+    [AllowAnonymous]
+    public async Task<ActionResult<LoginResponse>> Refresh()
+    {
+        if (RefreshTokens.FromCookie(HttpContext) is not { } raw) return SessionEnded();
+        if (await refresh.RotateAsync(raw) is not { } rotated) return SessionEnded();
+        var user = await Db.Users.Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == rotated.UserId && u.DisabledAt == null);
+        if (user is null)
+        {
+            await refresh.RevokeFamilyAsync(rotated.FamilyId);
+            return SessionEnded();
+        }
+        RefreshTokens.SetCookie(HttpContext, rotated.Token, rotated.ExpiresAt);
+        return await ResponseFor(user);
+    }
+
+    /// <summary>Ends the login of the refresh cookie (the access token still works until it expires, at most 15 min).</summary>
+    [HttpPost("logout")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Logout()
+    {
+        if (RefreshTokens.FromCookie(HttpContext) is { } raw) await refresh.RevokeAsync(raw);
+        RefreshTokens.ClearCookie(HttpContext);
+        return NoContent();
+    }
+
+    private async Task<LoginResponse> ResponseFor(User user)
+    {
         var (token, expiresAt) = tokens.CreateToken(user, user.Role.Name);
         var dto = await Db.Users.Where(u => u.Id == user.Id).Select(UserDto.Projection).SingleAsync();
         return new LoginResponse(token, expiresAt, dto);
@@ -69,6 +137,16 @@ public class AuthController(TaxiDbContext db, IPasswordHasher<User> hasher, Toke
 
     private ObjectResult InvalidLogin() =>
         Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Wrong username or password");
+
+    private ObjectResult Locked(TimeSpan left) =>
+        Problem(statusCode: StatusCodes.Status401Unauthorized,
+            title: $"Too many wrong passwords. The account is locked for {Math.Max(1, (int)Math.Ceiling(left.TotalMinutes))} min.");
+
+    private ObjectResult SessionEnded()
+    {
+        RefreshTokens.ClearCookie(HttpContext);
+        return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "The login has ended. Please log in again.");
+    }
 }
 
 public record LoginRequest([Required] string Username, [Required] string Password);

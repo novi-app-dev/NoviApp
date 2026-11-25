@@ -9,7 +9,7 @@ namespace TaxiDispatch.Api.Services;
 /// <param name="Hidden">A hidden column (driver photo / PIN): only that it changed is known.</param>
 public record AuditChange(string Field, JsonElement? Old, JsonElement? New, bool Hidden = false);
 
-/// <param name="Kind">"driver", "vehicle", "ride", "driver_document" or "vehicle_document".</param>
+/// <param name="Kind">"driver", "vehicle", "ride", "driver_document", "vehicle_document", "company", "tariff" or "user".</param>
 /// <param name="Operation">"insert", "update" or "delete".</param>
 /// <param name="Summary">For documents: type, number and valid until of the document the line is about.</param>
 public record AuditEntryDto(long Id, string Kind, long RecordId, string Operation, DateTime ChangedAt,
@@ -34,6 +34,9 @@ public class AuditLog(TaxiDbContext db)
         ["drivers"] = [("drivers_audit", "driver", "record_id"), ("driver_documents_audit", "driver_document", "owner_id")],
         ["vehicles"] = [("vehicles_audit", "vehicle", "record_id"), ("vehicle_documents_audit", "vehicle_document", "owner_id")],
         ["rides"] = [("rides_audit", "ride", "record_id")],
+        ["companies"] = [("companies_audit", "company", "record_id")],
+        ["tariffs"] = [("tariffs_audit", "tariff", "record_id")],
+        ["users"] = [("users_audit", "user", "record_id")],
     };
 
     public static bool Knows(string entity) => Sources.ContainsKey(entity);

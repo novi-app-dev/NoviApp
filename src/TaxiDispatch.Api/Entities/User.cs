@@ -31,7 +31,20 @@ public class User
     public int? CreatedById { get; set; }
     public DateTime CreatedAt { get; set; }
 
+    /// <summary>Wrong passwords in a row since the last good login / lock (<see cref="LoginLockout"/>).</summary>
+    public int FailedLogins { get; set; }
+
+    /// <summary>Set after <see cref="LoginLockout.MaxFailures"/> wrong passwords: no login until then (an admin can unlock).</summary>
+    public DateTime? LockedUntil { get; set; }
+
     /// <summary>Both NULL = active user.</summary>
     public int? DisabledById { get; set; }
     public DateTime? DisabledAt { get; set; }
+}
+
+/// <summary>Login lockout (user's choice): 5 wrong passwords in a row lock the account for 15 minutes.</summary>
+public static class LoginLockout
+{
+    public const int MaxFailures = 5;
+    public static readonly TimeSpan Duration = TimeSpan.FromMinutes(15);
 }

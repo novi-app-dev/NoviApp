@@ -13,7 +13,7 @@ public class TokenService(IOptions<JwtOptions> options)
 
     public (string Token, DateTime ExpiresAt) CreateToken(User user, string roleName)
     {
-        var expiresAt = DateTime.UtcNow.AddHours(_jwt.LifetimeHours);
+        var expiresAt = DateTime.UtcNow.AddMinutes(_jwt.AccessMinutes);
         var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = _jwt.Issuer,

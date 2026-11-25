@@ -8,6 +8,7 @@ import { can, orNull, useForm, useList, useOne, useWrite } from "../useCrud";
 import type { AdminClient, AdminCompany, AdminPaymentType, AdminTariff, CompanyRequest, CompanyType } from "../types";
 import { q } from "../../api/client";
 
+import { AuditHistory } from "../../components/AuditHistory";
 import { t } from "../../i18n";
 export function Companies({ sel, go }: SectionProps) {
   const one = useOne<AdminCompany>(typeof sel === "number" ? `/api/companies/${sel}` : null);
@@ -30,6 +31,7 @@ export function Companies({ sel, go }: SectionProps) {
           <CategoryChecks url={`/api/companies/${sel}/categories`} title={t("Special requests")} canWrite={canWrite} />
           <OwnedNumbers owner={{ companyId: sel }} />
           <CompanyClients companyId={sel} />
+          {can("supervisor") && <AuditHistory entity="companies" id={sel} />}
         </>
       )}
     </Split>

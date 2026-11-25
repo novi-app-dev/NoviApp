@@ -7,6 +7,7 @@ import { PARTNER_ROLES } from "../../partnerRoles";
 import { can, useForm, useList, useOne, useWrite } from "../useCrud";
 import type { AdminUser, Role } from "../types";
 import { auth } from "../../api/client";
+import { AuditHistory } from "../../components/AuditHistory";
 
 import { t, locale, LANGUAGES } from "../../i18n";
 /** Staff logins. Supervisors see the list; only admins change it. Users are disabled, never deleted. */
@@ -20,13 +21,19 @@ export function Users({ sel, go }: SectionProps) {
         row={u => ({
           title: <>{u.fullName} <span className="muted">({u.username})</span></>,
           sub: [u.role, u.company, u.extension ? t("ext. {ext}", { ext: u.extension }) : null].filter(Boolean).join(" · "),
-          badge: u.isActive ? null : <Badge kind="muted">{t("disabled")}</Badge>,
+          badge: !u.isActive ? <Badge kind="muted">{t("disabled")}</Badge>
+            : u.lockedUntil ? <Badge kind="warn">{t("locked")}</Badge> : null,
           dim: !u.isActive,
         })}
         getId={u => u.id} selectedId={typeof sel === "number" ? sel : null} onSelect={go}
         onNew={canWrite ? () => go("new") : undefined} newLabel={t(t("New user"))} />}>
       {sel === "new" && <UserForm key="new" user={null} canWrite={canWrite} onSaved={go} />}
-      {typeof sel === "number" && one.data && <UserForm key={one.data.id} user={one.data} canWrite={canWrite} onSaved={go} />}
+      {typeof sel === "number" && one.data && (
+        <>
+          <UserForm key={one.data.id} user={one.data} canWrite={canWrite} onSaved={go} />
+          {can("admin") && <AuditHistory entity="users" id={sel} />}
+        </>
+      )}
     </Split>
   );
 }
@@ -70,6 +77,8 @@ function UserForm({ user: u, canWrite, onSaved }: { user: AdminUser | null; canW
       <div className="record-head">
         <h2>{u ? u.fullName : t("New user")}</h2>
         {u && !u.isActive && <Badge kind="muted">{t("disabled since {date}", { date: new Date(u.disabledAt!).toLocaleDateString(locale()) })}</Badge>}
+        {u?.lockedUntil && <Badge kind="warn">{t("locked until {time} (too many wrong passwords)",
+          { time: new Date(u.lockedUntil).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })}</Badge>}
       </div>
       <div className="form-grid">
         <TextField label={t("Username")} value={v.username} onChange={set("username")} required maxLength={50} disabled={ro} />
@@ -89,6 +98,8 @@ function UserForm({ user: u, canWrite, onSaved }: { user: AdminUser | null; canW
           autoComplete="new-password" required={!u} hint={u ? t("At least 8 characters · leave empty to keep") : t("At least 8 characters")} />}
       </div>
       <FormActions canWrite={canWrite} busy={write.busy} isNew={!u}>
+        {u?.lockedUntil && <button type="button" disabled={write.busy}
+          onClick={() => write.run(`/api/users/${u.id}/unlock`, "POST", undefined, t("User unlocked")).catch(() => {})}>{t("Unlock")}</button>}
         {u && !self && (u.isActive
           ? <button type="button" className="danger" disabled={write.busy}
               onClick={() => window.confirm(t("Disable {user}? They are logged out at once.", { user: u.username }))
