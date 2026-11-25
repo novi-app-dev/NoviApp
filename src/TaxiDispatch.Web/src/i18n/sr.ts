@@ -887,5 +887,10 @@ const sr: Dictionary = {
   "End a silent shift after (minutes)": "Završi smenu bez veze posle (minuta)",
   "If the driver app sends nothing for this long, the driver's shift ends by itself at the time the app was last seen. Another driver logging in to the same car ends the running shift at once.": "Ako aplikacija za vozače toliko vremena ništa ne pošalje, smena se sama završava u trenutku kada je aplikacija poslednji put viđena. Kada se drugi vozač prijavi u isto vozilo, tekuća smena se odmah završava.",
   "Street pickup": "Ulično preuzimanje",
+  "End the shift of {driver} in car {car}?": "Završiti smenu vozača {driver} u vozilu {car}?",
+  "Shift ended": "Smena završena",
+  "On shift: {driver} since {time}": "U smeni: {driver} od {time}",
+  "on pause since {time}": "na pauzi od {time}",
+  "End shift": "Završi smenu",
 };
 export default sr;

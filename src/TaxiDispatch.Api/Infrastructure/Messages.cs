@@ -220,6 +220,7 @@ public static partial class Messages
             "Keine laufende Schicht. Melden Sie sich zuerst in einem Fahrzeug an.", "Nema tekuće smene. Prvo se prijavite u vozilo."),
         ["Send both Lat and Lng or neither"] = new("Pošljite obe koordinati ali nobene", "Beide Koordinaten oder keine senden",
             "Pošaljite obe koordinate ili nijednu"),
+        ["The shift has already ended"] = new("Izmena se je že končala", "Die Schicht ist bereits beendet", "Smena je već završena"),
         ["Write a message"] = new("Napišite sporočilo", "Schreiben Sie eine Nachricht", "Napišite poruku"),
         ["A message can have at most {0} characters"] = new("Sporočilo ima lahko največ {0} znakov",
             "Eine Nachricht darf höchstens {0} Zeichen haben", "Poruka može imati najviše {0} znakova"),

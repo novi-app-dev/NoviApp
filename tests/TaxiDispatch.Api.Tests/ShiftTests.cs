@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TaxiDispatch.Api.Data;
 using TaxiDispatch.Api.Entities;
 using TaxiDispatch.Api.Services;
+using TaxiDispatch.Api.Services.Units;
 using System.Net.Http.Json;
 
 namespace TaxiDispatch.Api.Tests;
@@ -290,5 +291,44 @@ public class ShiftTests(ApiFactory api)
         Assert.Null((await db2.UnitStates.SingleAsync(u => u.VehicleId == car.Id)).DriverId);
         Assert.Equal(ShiftEndReason.Takeover,
             (await db2.DriverShifts.Where(x => x.DriverId == aId).OrderBy(x => x.Id).LastAsync()).EndReason);
+    }
+
+    [Fact]
+    public async Task A_dispatcher_ends_a_shift_from_the_car_popup()
+    {
+        var admin = api.Client(api.AdminToken);
+        var car = await Data.VehicleAsync(admin);
+        var number = (await admin.GetJsonAsync<System.Text.Json.JsonElement>($"/api/vehicles/{car.Id}")).GetProperty("vehicleNumber").GetString()!;
+        var driver = (await Data.DriverAsync(admin)).Id;
+        var (shifts, _) = Service();
+        var shift = await shifts.StartAsync(driver, car.Id, "phone");
+
+        var tracker = api.Services.GetRequiredService<UnitTracker>();
+        try
+        {
+            // the car list shows who is logged in
+            tracker.Update([new UnitMarker(77, number, 46.05, 14.5, 0, 0, 0, null)]);
+            var (_, dispatcherToken) = await api.NewUserAsync();
+            var staff = api.Client(dispatcherToken);
+            var units = await staff.GetJsonAsync<System.Text.Json.JsonElement>("/api/units");
+            var unit = units.GetProperty("units").EnumerateArray().Single(u => u.GetProperty("title").GetString() == number);
+            Assert.Equal(shift.Id, unit.GetProperty("shift").GetProperty("id").GetInt64());
+
+            await staff.PostAsync($"/api/shifts/{shift.Id}/end", null).Ok();
+            var (_, db) = Service();
+            var ended = await db.DriverShifts.SingleAsync(x => x.Id == shift.Id);
+            Assert.Equal(ShiftEndReason.Admin, ended.EndReason);
+            Assert.NotNull(ended.RidesCompleted);
+            Assert.Equal(System.Net.HttpStatusCode.Conflict, (await staff.PostAsync($"/api/shifts/{shift.Id}/end", null)).StatusCode);
+            Assert.Equal(System.Net.HttpStatusCode.NotFound, (await staff.PostAsync("/api/shifts/999999999/end", null)).StatusCode);
+
+            units = await staff.GetJsonAsync<System.Text.Json.JsonElement>("/api/units");
+            unit = units.GetProperty("units").EnumerateArray().Single(u => u.GetProperty("title").GetString() == number);
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, unit.GetProperty("shift").ValueKind);
+        }
+        finally
+        {
+            tracker.Update([]);
+        }
     }
 }

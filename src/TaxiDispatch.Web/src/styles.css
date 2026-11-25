@@ -648,3 +648,6 @@ td .chip.zone { margin-left: 6px; }
 .msg-audience { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .msg-audience label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .msg-audience input[type="radio"] { width: auto; margin: 0; }
+/* car popup: driver logged in with the driver app (DispatchMap ShiftLine) */
+.shift-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.shift-line .chip.warn { background: #fdecc8; color: var(--warn); }

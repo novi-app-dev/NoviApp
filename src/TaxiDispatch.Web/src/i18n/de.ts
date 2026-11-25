@@ -887,5 +887,10 @@ const de: Dictionary = {
   "End a silent shift after (minutes)": "Schicht ohne Verbindung beenden nach (Minuten)",
   "If the driver app sends nothing for this long, the driver's shift ends by itself at the time the app was last seen. Another driver logging in to the same car ends the running shift at once.": "Wenn die Fahrer-App so lange nichts sendet, endet die Schicht von selbst zum Zeitpunkt, an dem die App zuletzt gesehen wurde. Meldet sich ein anderer Fahrer im selben Fahrzeug an, endet die laufende Schicht sofort.",
   "Street pickup": "Straßenaufnahme",
+  "End the shift of {driver} in car {car}?": "Schicht von {driver} im Fahrzeug {car} beenden?",
+  "Shift ended": "Schicht beendet",
+  "On shift: {driver} since {time}": "Im Dienst: {driver} seit {time}",
+  "on pause since {time}": "in Pause seit {time}",
+  "End shift": "Schicht beenden",
 };
 export default de;

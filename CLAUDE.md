@@ -269,7 +269,10 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   Car login: `POST /api/driver/shift/start {vehicle (car number or registration), deviceId}` (active, unblocked car;
   takeover rules of StartAsync), `POST shift/end` (reason logout; answer = DriverShiftDto with the totals), `POST
   heartbeat {lat, lng, heading, taximeter}` (every few s: fills unit_states, position = sent a point, keeps the shift
-  alive; 409 without a shift). Start / end push `unitsChanged`. No staff "End shift" button yet (reason admin).
+  alive; 409 without a shift). Start / end push `unitsChanged`. Dispatcher's "End shift": `GET /api/units` has `shift` per car (running
+  shift: id, driver, startedAt, pauseStartedAt); car popup `ShiftLine` in DispatchMap ("On shift: … since …", pause
+  chip, End shift with a confirm) → `POST /api/shifts/{id}/end` (`ShiftsController`, any staff; reason admin, 409 if
+  ended) → driver hub `shiftEnded(shiftId)` + `unitsChanged`.
 - Partner roles (user's choices: per-user "may see rides", separate portal, company defaults on orders, edit only while
   Ordered): roles 4 "Internal partner" (driver firm) / 5 "External partner" (hotel…), `users.company_id` +
   `users.partner_can_see_rides` (`AddPartnerRoles`, also moves the roles identity past the seeded ids). `UsersController`

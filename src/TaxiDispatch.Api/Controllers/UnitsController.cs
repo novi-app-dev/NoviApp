@@ -32,12 +32,17 @@ public class UnitsController(TaxiDbContext db, UnitTracker tracker, IConfigurati
             .Select(vc => new { vc.VehicleId, vc.CategoryId }).ToListAsync(ct)).ToLookup(x => x.VehicleId, x => x.CategoryId);
         var driverCats = (await Db.DriverCategories.AsNoTracking().Where(dc => driverIds.Contains(dc.DriverId))
             .Select(dc => new { dc.DriverId, dc.CategoryId }).ToListAsync(ct)).ToLookup(x => x.DriverId, x => x.CategoryId);
+        // who is logged in to each car (driver app car login), for the popup and the dispatcher's "End shift"
+        var shifts = await Db.DriverShifts.AsNoTracking().Where(s => s.EndedAt == null && vehicleIds.Contains(s.VehicleId))
+            .Select(s => new { s.VehicleId, Dto = new UnitShift(s.Id, s.DriverId, s.Driver.Name + " " + s.Driver.Surname, s.StartedAt, s.PauseStartedAt) })
+            .ToDictionaryAsync(s => s.VehicleId, s => s.Dto, ct);
 
         var units = matched
             .Select(m => new UnitDto(m.Unit.FeedId, m.Unit.Title, m.Unit.Lat, m.Unit.Lng, m.Unit.Heading, m.Unit.Status,
                 UnitStatuses.Name(m.Unit.Status), m.Vehicle, m.Drivers.Select(d => d.Driver).ToList(), m.Ride,
                 (m.Vehicle is null ? Enumerable.Empty<int>() : vehicleCats[m.Vehicle.Id])
-                    .Concat(m.Drivers.SelectMany(d => driverCats[d.Driver.Id])).Distinct().Order().ToList()))
+                    .Concat(m.Drivers.SelectMany(d => driverCats[d.Driver.Id])).Distinct().Order().ToList(),
+                m.Vehicle is null ? null : shifts.GetValueOrDefault(m.Vehicle.Id)))
             .OrderBy(u => u.Title.Length).ThenBy(u => u.Title).ToList();
 
         return new UnitsResponse(snap.FeedOk, snap.FetchedAt, snap.FailingSince, units);
@@ -124,7 +129,9 @@ public class UnitsController(TaxiDbContext db, UnitTracker tracker, IConfigurati
 
 public record UnitsResponse(bool FeedOk, DateTime? FetchedAt, DateTime? FailingSince, List<UnitDto> Units);
 public record UnitDto(int FeedId, string Title, double Lat, double Lng, short Heading, int Status, string StatusName,
-    UnitVehicle? Vehicle, List<UnitDriver> Drivers, UnitRide? Ride, List<int> CategoryIds);
+    UnitVehicle? Vehicle, List<UnitDriver> Drivers, UnitRide? Ride, List<int> CategoryIds, UnitShift? Shift = null);
+/// <summary>Running shift of the car (driver app car login); PauseStartedAt set = the driver is on pause.</summary>
+public record UnitShift(long Id, int DriverId, string Driver, DateTime StartedAt, DateTime? PauseStartedAt);
 public record UnitVehicle(int Id, string VehicleNumber, string Registration, string Make, string Model, string? Color);
 public record UnitDriver(int Id, string Name, string? DriverNumber, string? Phone);
 public record UnitRide(long Id, RideStatus Status, string PickupAddress, string? DestinationAddress, string? PassengerName);

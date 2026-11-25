@@ -7,7 +7,9 @@ import { api } from "../api/client";
 import { useCategories, useRideStatuses, useRoute } from "../api/hooks";
 import type { NearestUnit, Ride, RideStatusRow, Unit, UnitStatusName } from "../api/types";
 import { rideStatusId, statusColors, statusName } from "./StatusBadge";
-import { isUpcomingPrebooking, rideWho, UNIT_STATUSES } from "../format";
+import { isUpcomingPrebooking, rideWho, time, UNIT_STATUSES } from "../format";
+import { useQueryClient } from "@tanstack/react-query";
+import { useToast } from "./Toast";
 
 import { t } from "../i18n";
 import { openMessages } from "./Messages";
@@ -176,10 +178,38 @@ function UnitPopup({ u, onShowRoute }: { u: Unit; onShowRoute: () => void }) {
           <button type="button" className="small" onClick={() => openMessages({ driverId: d.id, rideId: u.ride?.id })}
             title={t("Send a message to {driver}", { driver: d.name })}>✉</button></p>
       ))}
+      {u.shift && <ShiftLine shift={u.shift} car={u.title} />}
       {u.ride && <p>{t("Ride #{id}", { id: u.ride.id })} ({statusName(statuses.data, u.ride.status, true)}){u.ride.passengerName ? `, ${u.ride.passengerName}` : ""}<br />
         {u.ride.pickupAddress}{u.ride.destinationAddress ? ` → ${u.ride.destinationAddress}` : ""}</p>}
       <button type="button" className="small" onClick={onShowRoute}>{t("Show route")}</button>
     </div>
+  );
+}
+
+/** Driver logged in to the car (driver app) + the dispatcher's "End shift" (asks first). */
+function ShiftLine({ shift, car }: { shift: NonNullable<Unit["shift"]>; car: string }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  async function end() {
+    if (!window.confirm(t("End the shift of {driver} in car {car}?", { driver: shift.driver, car }))) return;
+    setBusy(true);
+    try {
+      await api(`/api/shifts/${shift.id}/end`, { method: "POST" });
+      toast(t("Shift ended"), "success");
+      qc.invalidateQueries({ queryKey: ["units"] });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <p className="shift-line">
+      {t("On shift: {driver} since {time}", { driver: shift.driver, time: time(shift.startedAt) })}
+      {shift.pauseStartedAt && <span className="chip warn">{t("on pause since {time}", { time: time(shift.pauseStartedAt) })}</span>}
+      {" "}<button type="button" className="small danger" disabled={busy} onClick={() => void end()}>{t("End shift")}</button>
+    </p>
   );
 }
 

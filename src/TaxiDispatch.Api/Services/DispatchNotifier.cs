@@ -16,6 +16,10 @@ public class DispatchNotifier(IHubContext<DispatchHub> hub, IHubContext<DriverHu
     public Task MessageToDriver(int driverId, object message) =>
         Send(drivers.Clients.Group(DriverHub.DriverGroup(driverId)), "message", message);
 
+    /// <summary>A dispatcher ended the driver's shift: the driver app goes back to the car login.</summary>
+    public Task ShiftEnded(int driverId, long shiftId) =>
+        Send(drivers.Clients.Group(DriverHub.DriverGroup(driverId)), "shiftEnded", shiftId);
+
     public Task RideChanged(long rideId) => Send(hub.Clients.All, "rideChanged", rideId);
 
     public Task UnitsChanged() => Send(hub.Clients.All, "unitsChanged");

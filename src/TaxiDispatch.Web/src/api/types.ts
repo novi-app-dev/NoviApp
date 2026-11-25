@@ -140,6 +140,8 @@ export interface Unit {
   ride: { id: number; status: RideStatus; pickupAddress: string; destinationAddress: string | null; passengerName: string | null } | null;
   /** Categories of the vehicle and its driver(s). */
   categoryIds: number[];
+  /** Driver logged in to the car with the driver app (running shift); pauseStartedAt set = on pause. */
+  shift?: { id: number; driverId: number; driver: string; startedAt: string; pauseStartedAt: string | null } | null;
 }
 
 export interface UnitsResponse {

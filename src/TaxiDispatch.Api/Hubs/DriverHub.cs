@@ -6,7 +6,8 @@ namespace TaxiDispatch.Api.Hubs;
 
 /// <summary>
 /// Live push to the driver app (/api/hubs/driver, driver token as ?access_token=). Clients only listen; replies go
-/// through POST /api/driver/messages. Events: message(DriverMessageDto) = a new message from the call center.
+/// through POST /api/driver/messages. Events: message(DriverMessageDto) = a new message from the call center,
+/// shiftEnded(shiftId) = a dispatcher ended the driver's shift.
 /// Each connection joins "driver:{id}".
 /// </summary>
 [Authorize(Policy = Policies.Driver)]
