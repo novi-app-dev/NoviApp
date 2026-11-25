@@ -331,4 +331,41 @@ public class ShiftTests(ApiFactory api)
             tracker.Update([]);
         }
     }
+
+    [Fact]
+    public async Task The_map_shows_the_logged_in_driver_instead_of_the_default_one()
+    {
+        var admin = api.Client(api.AdminToken);
+        var car = await Data.VehicleAsync(admin);
+        var number = (await admin.GetJsonAsync<System.Text.Json.JsonElement>($"/api/vehicles/{car.Id}")).GetProperty("vehicleNumber").GetString()!;
+        var usual = (await Data.DriverAsync(admin, car.Id)).Id;   // the car is his default vehicle
+        var other = (await Data.DriverAsync(admin)).Id;
+
+        var tracker = api.Services.GetRequiredService<UnitTracker>();
+        try
+        {
+            tracker.Update([new UnitMarker(78, number, 46.05, 14.5, 0, 0, 0, null)]);
+            async Task<List<int>> Drivers()
+            {
+                var units = await admin.GetJsonAsync<System.Text.Json.JsonElement>("/api/units");
+                return units.GetProperty("units").EnumerateArray().Single(u => u.GetProperty("title").GetString() == number)
+                    .GetProperty("drivers").EnumerateArray().Select(d => d.GetProperty("id").GetInt32()).ToList();
+            }
+            Assert.Equal([usual], await Drivers()); // nobody logged in: the default driver (a guess)
+
+            var (shifts, _) = Service();
+            var shift = await shifts.StartAsync(other, car.Id, "phone");
+            Assert.Equal([other], await Drivers()); // logged in: the real driver
+
+            var recipients = await admin.GetJsonAsync<System.Text.Json.JsonElement>("/api/messages/broadcasts/recipients");
+            Assert.True(recipients.GetProperty("working").GetInt32() >= 1);
+
+            await shifts.EndAsync(shift.Id, ShiftEndReason.Logout);
+            Assert.Equal([usual], await Drivers());
+        }
+        finally
+        {
+            tracker.Update([]);
+        }
+    }
 }

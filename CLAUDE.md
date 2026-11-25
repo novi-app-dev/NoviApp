@@ -245,7 +245,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   car's ride, else its default drivers); feed down → 409. UI: "📢 Message to many drivers" at the top of the
   conversation list → `BroadcastView` (Working / All radio with counts, "Send to n drivers").
 - Driver shifts + current unit state (user's choice: tables only for now, columns as Claude proposed; the driver app's
-  car login will fill them, then `UnitMatcher` can use the real driver instead of ride / default-vehicle guessing):
+  car login fills them; `UnitMatcher` prefers the logged-in driver):
   `Entities/DriverShift.cs`, migration `DriverShiftsAndUnitStates`. `driver_shifts` (id, driver_id, vehicle_id
   (both RESTRICT), device_id, started_at, ended_at (NULL = running), end_reason logout / timeout / admin, set iff
   ended_at; partial unique `uq_driver_shifts_running_driver` / `_vehicle` = one running shift per driver and per
@@ -273,6 +273,8 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   shift: id, driver, startedAt, pauseStartedAt); car popup `ShiftLine` in DispatchMap ("On shift: … since …", pause
   chip, End shift with a confirm) → `POST /api/shifts/{id}/end` (`ShiftsController`, any staff; reason admin, 409 if
   ended) → driver hub `shiftEnded(shiftId)` + `unitsChanged`.
+  `UnitMatcher` drivers of a car = the logged-in driver (running shift) first, then the ride's driver, then the
+  default drivers (guess) → map, nearest cars, car suggestion, partner map and "working drivers" use the real driver.
 - Partner roles (user's choices: per-user "may see rides", separate portal, company defaults on orders, edit only while
   Ordered): roles 4 "Internal partner" (driver firm) / 5 "External partner" (hotel…), `users.company_id` +
   `users.partner_can_see_rides` (`AddPartnerRoles`, also moves the roles identity past the seeded ids). `UsersController`

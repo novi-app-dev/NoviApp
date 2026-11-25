@@ -6,7 +6,8 @@ using TaxiDispatch.Api.Entities;
 namespace TaxiDispatch.Api.Services.Units;
 
 /// <summary>A feed unit with its active vehicle (feed title = vehicle_number), current ride and driver(s).</summary>
-/// <param name="Drivers">The ride's driver while on a ride, else the active drivers whose default vehicle it is.</param>
+/// <param name="Drivers">The driver logged in to the car (running shift), else the ride's driver while on a ride, else the active
+/// drivers whose default vehicle it is (a guess).</param>
 public record MatchedUnit(UnitMarker Unit, UnitVehicle? Vehicle, bool VehicleBlocked, List<MatchedDriver> Drivers, UnitRide? Ride);
 
 public record MatchedDriver(UnitDriver Driver, bool Blocked);
@@ -52,12 +53,26 @@ public static class UnitMatcher
                 .ToListAsync(ct))
             .ToLookup(d => d.VehicleId, d => d.Driver);
 
+        // driver logged in to the car with the driver app (running shift) = the real driver, no guessing
+        var shiftDrivers = await db.DriverShifts.AsNoTracking()
+            .Where(s => s.EndedAt == null && vehicleIds.Contains(s.VehicleId))
+            .Select(s => new
+            {
+                s.VehicleId,
+                Driver = new MatchedDriver(
+                    new UnitDriver(s.Driver.Id, s.Driver.Name + " " + s.Driver.Surname, s.Driver.DriverNumber, s.Driver.Phone),
+                    s.Driver.Blocked)
+            })
+            .ToDictionaryAsync(s => s.VehicleId, s => s.Driver, ct);
+
         var vehicleByNumber = vehicles.ToDictionary(v => v.Dto.VehicleNumber);
         return units.Select(u =>
         {
             var vehicle = vehicleByNumber.GetValueOrDefault(u.Title);
             var ride = vehicle is null ? null : rideByVehicle.GetValueOrDefault(vehicle.Dto.Id);
-            List<MatchedDriver> drivers = ride?.Driver is { } d ? [d]
+            // logged-in driver first, then the driver of the car's ride, then the car's default drivers (a guess)
+            List<MatchedDriver> drivers = vehicle is not null && shiftDrivers.TryGetValue(vehicle.Dto.Id, out var logged) ? [logged]
+                : ride?.Driver is { } d ? [d]
                 : vehicle is null ? [] : defaultDrivers[vehicle.Dto.Id].ToList();
             return new MatchedUnit(u, vehicle?.Dto, vehicle?.Blocked ?? false, drivers, ride?.Ride);
         }).ToList();
