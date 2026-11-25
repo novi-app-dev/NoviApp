@@ -66,6 +66,41 @@ public class ShiftService(TaxiDbContext db, ILogger<ShiftService> log)
         return shift;
     }
 
+    /// <summary>The driver's running shift, or null when he is not logged in to a car.</summary>
+    public Task<DriverShift?> RunningAsync(int driverId) =>
+        db.DriverShifts.FirstOrDefaultAsync(s => s.DriverId == driverId && s.EndedAt == null);
+
+    /// <summary>Pause button: the running shift goes on pause (already on pause = unchanged). Null = no running shift.</summary>
+    public async Task<DriverShift?> PauseAsync(int driverId, DateTime? at = null)
+    {
+        if (await RunningAsync(driverId) is not { } shift) return null;
+        if (shift.PauseStartedAt is null)
+        {
+            shift.PauseStartedAt = at ?? DateTime.UtcNow;
+            await db.SaveChangesAsync();
+        }
+        return shift;
+    }
+
+    /// <summary>Back from pause: the pause's time is added to pause_seconds (not on pause = unchanged). Null = no running shift.</summary>
+    public async Task<DriverShift?> ResumeAsync(int driverId, DateTime? at = null)
+    {
+        if (await RunningAsync(driverId) is not { } shift) return null;
+        if (shift.PauseStartedAt is not null)
+        {
+            ClosePause(shift, at ?? DateTime.UtcNow);
+            await db.SaveChangesAsync();
+        }
+        return shift;
+    }
+
+    private static void ClosePause(DriverShift shift, DateTime at)
+    {
+        if (shift.PauseStartedAt is not { } since) return;
+        shift.PauseSeconds += Math.Max(0, (int)Math.Round((at - since).TotalSeconds));
+        shift.PauseStartedAt = null;
+    }
+
     /// <summary>
     /// Ends the running shifts whose app has been silent for longer than the timeout, at the time it was last seen
     /// (the car's unit_states.updated_at while it belongs to the shift, else the shift start). Returns how many ended.
@@ -101,6 +136,7 @@ public class ShiftService(TaxiDbContext db, ILogger<ShiftService> log)
     {
         shift.EndedAt = at < shift.StartedAt ? shift.StartedAt : at;
         shift.EndReason = reason;
+        ClosePause(shift, shift.EndedAt.Value); // a pause still running counts until the end
         await FillTotalsAsync(shift);
         // the car has nobody logged in any more
         foreach (var state in await db.UnitStates.Where(u => u.ShiftId == shift.Id).ToListAsync())

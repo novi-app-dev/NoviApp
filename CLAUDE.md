@@ -262,7 +262,14 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   unit_states row upserted), `EndAsync` (fills totals, clears the car's driver), `EndSilentAsync` + `ShiftTimeoutService`
   (every minute; app silent > app_settings `ShiftTimeoutMinutes` (default 30, `GET/PUT /api/settings/shifts`, admin
   System settings "Driver shifts") → reason timeout at the last seen time = unit_states.updated_at; tests set
-  `Shifts:TimeoutCheck` false). No driver app endpoints call it yet.
+  `Shifts:TimeoutCheck` false).
+  Pause (user's choice: `driver_shifts.pause_started_at`, migration `ShiftPause`; check: none on an ended shift):
+  driver API `GET /api/driver/shift` (204 = no car login), `POST pause` (again while paused = unchanged), `POST resume`
+  (adds the pause to pause_seconds); 409 "No running shift" without a shift; ending a shift closes a running pause.
+  Car login: `POST /api/driver/shift/start {vehicle (car number or registration), deviceId}` (active, unblocked car;
+  takeover rules of StartAsync), `POST shift/end` (reason logout; answer = DriverShiftDto with the totals), `POST
+  heartbeat {lat, lng, heading, taximeter}` (every few s: fills unit_states, position = sent a point, keeps the shift
+  alive; 409 without a shift). Start / end push `unitsChanged`. No staff "End shift" button yet (reason admin).
 - Partner roles (user's choices: per-user "may see rides", separate portal, company defaults on orders, edit only while
   Ordered): roles 4 "Internal partner" (driver firm) / 5 "External partner" (hotel…), `users.company_id` +
   `users.partner_can_see_rides` (`AddPartnerRoles`, also moves the roles identity past the seeded ids). `UsersController`

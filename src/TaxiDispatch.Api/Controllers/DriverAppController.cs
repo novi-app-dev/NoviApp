@@ -18,7 +18,7 @@ namespace TaxiDispatch.Api.Controllers;
 [Route("api/driver")]
 [Authorize(Policy = Policies.Driver)]
 public class DriverAppController(TaxiDbContext db, IPasswordHasher<Driver> hasher, TokenService tokens,
-    PhoneNormalizer phones, DispatchNotifier notifier, ILogger<DriverAppController> log) : ApiControllerBase(db)
+    PhoneNormalizer phones, DispatchNotifier notifier, ShiftService shifts, ILogger<DriverAppController> log) : ApiControllerBase(db)
 {
     private int DriverId => int.Parse(User.FindFirst(Claims.UserId)!.Value);
 
@@ -126,6 +126,87 @@ public class DriverAppController(TaxiDbContext db, IPasswordHasher<Driver> hashe
         return NoContent();
     }
 
+    /// <summary>The driver's running shift (car, start, pause); 204 when he is not logged in to a car.</summary>
+    [HttpGet("shift")]
+    public async Task<ActionResult<DriverShiftDto>> Shift() =>
+        await shifts.RunningAsync(DriverId) is { } s ? await ShiftDtoAsync(s) : NoContent();
+
+    /// <summary>
+    /// Car login: the driver starts a shift in the car with this number (= car title on the map) or registration.
+    /// The car's running shift (another driver) and the driver's running shift in another car end at once with reason
+    /// takeover (user's choice); the same car again just goes on with the running shift.
+    /// </summary>
+    [HttpPost("shift/start")]
+    public async Task<ActionResult<DriverShiftDto>> StartShift(StartShiftRequest req)
+    {
+        var car = req.Vehicle?.Trim() ?? "";
+        var registration = Registration.Normalize(car);
+        var vehicleId = await Db.Vehicles
+            .Where(v => v.Active && !v.Blocked && (v.VehicleNumber == car || v.Registration == registration))
+            .Select(v => (int?)v.Id).FirstOrDefaultAsync();
+        if (vehicleId is null) return Problem(statusCode: 400, title: "Vehicle does not exist, is inactive or blocked");
+        var shift = await shifts.StartAsync(DriverId, vehicleId.Value, req.DeviceId?.Trim());
+        await notifier.UnitsChanged();
+        return await ShiftDtoAsync(shift);
+    }
+
+    /// <summary>Logout from the car: the shift ends and the answer carries its totals. 409 when there is no running shift.</summary>
+    [HttpPost("shift/end")]
+    public async Task<ActionResult<DriverShiftDto>> EndShift()
+    {
+        if (await shifts.RunningAsync(DriverId) is not { } running) return NoShift();
+        var ended = await shifts.EndAsync(running.Id, ShiftEndReason.Logout);
+        await notifier.UnitsChanged();
+        return await ShiftDtoAsync(ended!);
+    }
+
+    /// <summary>
+    /// The app reports every few seconds while a shift runs: position (when it has one) and taximeter go to the car's
+    /// unit_states row, and the report keeps the shift alive (a silent shift ends after ShiftTimeoutMinutes).
+    /// </summary>
+    [HttpPost("heartbeat")]
+    public async Task<IActionResult> Heartbeat(HeartbeatRequest req)
+    {
+        if ((req.Lat is null) != (req.Lng is null)) return Problem(statusCode: 400, title: "Send both Lat and Lng or neither");
+        if (await shifts.RunningAsync(DriverId) is not { } shift) return NoShift();
+        var state = await Db.UnitStates.FindAsync(shift.VehicleId);
+        if (state is null) Db.UnitStates.Add(state = new UnitState { VehicleId = shift.VehicleId, ShiftId = shift.Id, DriverId = shift.DriverId });
+        var now = DateTime.UtcNow;
+        state.UpdatedAt = now;
+        state.Position = req.Lat is not null;
+        if (req.Lat is not null)
+        {
+            state.Lat = req.Lat;
+            state.Lng = req.Lng;
+            state.Heading = req.Heading;
+            state.PositionAt = now;
+        }
+        if (req.Taximeter is not null) state.Taximeter = req.Taximeter;
+        await Db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Pause button: the driver takes a break (user's choice: pause time = Pause button). Pressing it again while on
+    /// pause changes nothing. 409 when the driver has no running shift.
+    /// </summary>
+    [HttpPost("pause")]
+    public async Task<ActionResult<DriverShiftDto>> Pause() =>
+        await shifts.PauseAsync(DriverId) is { } s ? await ShiftDtoAsync(s) : NoShift();
+
+    /// <summary>Back from the break: its time is added to the shift's pause total. 409 when there is no running shift.</summary>
+    [HttpPost("resume")]
+    public async Task<ActionResult<DriverShiftDto>> Resume() =>
+        await shifts.ResumeAsync(DriverId) is { } s ? await ShiftDtoAsync(s) : NoShift();
+
+    private async Task<DriverShiftDto> ShiftDtoAsync(DriverShift s) =>
+        new(s.Id, s.VehicleId, await Db.Vehicles.Where(v => v.Id == s.VehicleId).Select(v => v.VehicleNumber).SingleAsync(),
+            s.StartedAt, s.PauseStartedAt, s.PauseSeconds, s.EndedAt, s.EndReason, s.RidesOffered, s.RidesAccepted,
+            s.RidesCompleted, s.StreetPickups, s.Earned, s.Cash, s.Card, s.Invoice);
+
+    private ObjectResult NoShift() =>
+        Problem(statusCode: StatusCodes.Status409Conflict, title: "No running shift. Log in to a car first.");
+
     private ObjectResult InvalidLogin() =>
         Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Wrong phone number or password");
 
@@ -137,3 +218,19 @@ public class DriverAppController(TaxiDbContext db, IPasswordHasher<Driver> hashe
 public record DriverLoginRequest([Required] string? Phone, [Required] string? Password);
 public record DriverLoginResponse(string Token, DateTime ExpiresAt, MessageDriverDto Driver);
 public record DriverReadRequest(long UpToId);
+
+/// <param name="Vehicle">Car number (= car title on the map).</param>
+/// <param name="PauseStartedAt">Start of the running pause; null = working.</param>
+/// <param name="PauseSeconds">Pause time so far, without the running pause.</param>
+/// <param name="EndedAt">Set once the shift ended; the totals after it are filled then (null while it runs).</param>
+public record DriverShiftDto(long Id, int VehicleId, string? Vehicle, DateTime StartedAt, DateTime? PauseStartedAt, int PauseSeconds,
+    DateTime? EndedAt, ShiftEndReason? EndReason, int? RidesOffered, int? RidesAccepted, int? RidesCompleted, int? StreetPickups,
+    decimal? Earned, decimal? Cash, decimal? Card, decimal? Invoice);
+
+/// <param name="Vehicle">Car number (as on the map) or registration.</param>
+/// <param name="DeviceId">Phone / app install id.</param>
+public record StartShiftRequest([Required] string? Vehicle, [MaxLength(100)] string? DeviceId);
+
+/// <param name="Taximeter">Taximeter state, when the car reports one.</param>
+public record HeartbeatRequest([Range(-90, 90)] decimal? Lat, [Range(-180, 180)] decimal? Lng, [Range(0, 359)] short? Heading,
+    short? Taximeter);

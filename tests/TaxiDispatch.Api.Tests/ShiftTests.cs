@@ -190,4 +190,105 @@ public class ShiftTests(ApiFactory api)
         var (_, check2) = Service();
         Assert.Null((await check2.DriverShifts.SingleAsync(x => x.Id == fresh.Id)).EndedAt);
     }
+
+    [Fact]
+    public async Task Pause_and_resume_add_up_the_pause_time()
+    {
+        var phone = Data.Phone();
+        var admin = api.Client(api.AdminToken);
+        var car = (await Data.VehicleAsync(admin)).Id;
+        var driver = (await admin.PostJsonAsync<IdDto>("/api/drivers", new
+        {
+            name = "Pause", surname = $"Driver{Data.Next()}", phone, password = "driver-pin-1", defaultVehicleId = car,
+        })).Id;
+        var login = await api.Client().PostAsJsonAsync("/api/driver/login", new { phone, password = "driver-pin-1" });
+        var token = (await login.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("token").GetString();
+        var app = api.Client(token);
+
+        // no car login yet
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, (await app.GetAsync("/api/driver/shift")).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, (await app.PostAsync("/api/driver/pause", null)).StatusCode);
+
+        var (shifts, _) = Service();
+        var shift = await shifts.StartAsync(driver, car, "phone", DateTime.UtcNow.AddHours(-1));
+
+        var paused = await app.PostJsonAsync<System.Text.Json.JsonElement>("/api/driver/pause", null);
+        Assert.NotEqual(System.Text.Json.JsonValueKind.Null, paused.GetProperty("pauseStartedAt").ValueKind);
+        var again = await app.PostJsonAsync<System.Text.Json.JsonElement>("/api/driver/pause", null); // second press: same pause
+        Assert.Equal(paused.GetProperty("pauseStartedAt").GetDateTime(), again.GetProperty("pauseStartedAt").GetDateTime(),
+            TimeSpan.FromMilliseconds(1)); // the database keeps microseconds
+
+        // a 10-minute pause, done through the service so the time is known
+        var (s2, _) = Service();
+        var start = DateTime.UtcNow.AddMinutes(-30);
+        await s2.ResumeAsync(driver);
+        await s2.PauseAsync(driver, start);
+        await s2.ResumeAsync(driver, start.AddMinutes(10));
+        var (_, check) = Service();
+        var row = await check.DriverShifts.SingleAsync(x => x.Id == shift.Id);
+        Assert.InRange(row.PauseSeconds, 600, 605); // + the few ms of the first pause
+        Assert.Null(row.PauseStartedAt);
+
+        // a pause still running when the shift ends counts until the end
+        var (s3, _) = Service();
+        await s3.PauseAsync(driver, DateTime.UtcNow.AddMinutes(-5));
+        var ended = await s3.EndAsync(shift.Id, ShiftEndReason.Logout);
+        Assert.Null(ended!.PauseStartedAt);
+        Assert.InRange(ended.PauseSeconds, 895, 910);
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, (await app.PostAsync("/api/driver/resume", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_driver_app_logs_in_to_a_car_reports_and_logs_out()
+    {
+        var admin = api.Client(api.AdminToken);
+        var car = await Data.VehicleAsync(admin);
+        var carInfo = await admin.GetJsonAsync<System.Text.Json.JsonElement>($"/api/vehicles/{car.Id}");
+        var number = carInfo.GetProperty("vehicleNumber").GetString()!;
+        var registration = carInfo.GetProperty("registration").GetString()!;
+
+        async Task<(int Id, HttpClient App)> DriverAppAsync()
+        {
+            var phone = Data.Phone();
+            var id = (await admin.PostJsonAsync<IdDto>("/api/drivers", new
+            {
+                name = "App", surname = $"Driver{Data.Next()}", phone, password = "driver-pin-1",
+            })).Id;
+            var login = await api.Client().PostAsJsonAsync("/api/driver/login", new { phone, password = "driver-pin-1" });
+            var token = (await login.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("token").GetString();
+            return (id, api.Client(token));
+        }
+        var (aId, a) = await DriverAppAsync();
+        var (_, b) = await DriverAppAsync();
+
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest,
+            (await a.PostAsJsonAsync("/api/driver/shift/start", new { vehicle = "NO-SUCH-CAR" })).StatusCode);
+        var started = await a.PostJsonAsync<System.Text.Json.JsonElement>("/api/driver/shift/start", new { vehicle = number, deviceId = "phone-a" });
+        Assert.Equal(car.Id, started.GetProperty("vehicleId").GetInt32());
+
+        // reports keep the shift alive and fill the car's state
+        await a.PostAsJsonAsync("/api/driver/heartbeat", new { lat = 46.0514m, lng = 14.506m, heading = 90, taximeter = 1 }).Ok();
+        var (_, db) = Service();
+        var state = await db.UnitStates.SingleAsync(u => u.VehicleId == car.Id);
+        Assert.Equal(aId, state.DriverId);
+        Assert.True(state.Position);
+        Assert.Equal(46.0514m, state.Lat);
+        Assert.Equal((short)1, state.Taximeter);
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest,
+            (await a.PostAsJsonAsync("/api/driver/heartbeat", new { lat = 46.0m })).StatusCode);
+
+        // driver b logs in to the same car by its registration: a's shift ends (takeover), a can't report any more
+        await b.PostJsonAsync<System.Text.Json.JsonElement>("/api/driver/shift/start", new { vehicle = registration.ToLowerInvariant(), deviceId = "phone-b" });
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, (await a.GetAsync("/api/driver/shift")).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, (await a.PostAsJsonAsync("/api/driver/heartbeat", new { })).StatusCode);
+
+        var ended = await b.PostJsonAsync<System.Text.Json.JsonElement>("/api/driver/shift/end", null);
+        Assert.Equal("Logout", ended.GetProperty("endReason").GetString());
+        Assert.Equal(0, ended.GetProperty("ridesCompleted").GetInt32());
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, (await b.PostAsync("/api/driver/shift/end", null)).StatusCode);
+        var (_, db2) = Service();
+        Assert.Null((await db2.UnitStates.SingleAsync(u => u.VehicleId == car.Id)).DriverId);
+        Assert.Equal(ShiftEndReason.Takeover,
+            (await db2.DriverShifts.Where(x => x.DriverId == aId).OrderBy(x => x.Id).LastAsync()).EndReason);
+    }
 }

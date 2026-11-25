@@ -1023,6 +1023,10 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasDefaultValue(0)
                         .HasColumnName("pause_seconds");
 
+                    b.Property<DateTime?>("PauseStartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pause_started_at");
+
                     b.Property<int?>("RidesAccepted")
                         .HasColumnType("integer")
                         .HasColumnName("rides_accepted");
@@ -1071,6 +1075,8 @@ namespace TaxiDispatch.Api.Data.Migrations
                             t.HasCheckConstraint("chk_driver_shifts_end_reason", "end_reason IN ('logout', 'timeout', 'admin', 'takeover')");
 
                             t.HasCheckConstraint("chk_driver_shifts_ended", "(ended_at IS NULL) = (end_reason IS NULL) AND (ended_at IS NULL OR ended_at >= started_at)");
+
+                            t.HasCheckConstraint("chk_driver_shifts_pause", "ended_at IS NULL OR pause_started_at IS NULL");
                         });
                 });
 

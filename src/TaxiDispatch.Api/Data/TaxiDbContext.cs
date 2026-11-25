@@ -656,6 +656,8 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
                 t.HasCheckConstraint("chk_driver_shifts_end_reason", $"end_reason IN ({SnakeCaseEnumConverter<ShiftEndReason>.SqlList})");
                 t.HasCheckConstraint("chk_driver_shifts_ended",
                     "(ended_at IS NULL) = (end_reason IS NULL) AND (ended_at IS NULL OR ended_at >= started_at)");
+                // an ended shift has no running pause (ending adds it to pause_seconds)
+                t.HasCheckConstraint("chk_driver_shifts_pause", "ended_at IS NULL OR pause_started_at IS NULL");
             });
         });
 

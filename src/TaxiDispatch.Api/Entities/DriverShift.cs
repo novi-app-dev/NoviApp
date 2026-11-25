@@ -53,6 +53,9 @@ public class DriverShift
     /// <summary>Time on pause (Pause button in the driver app, user's choice); running total, kept at the end.</summary>
     public int PauseSeconds { get; set; }
 
+    /// <summary>When the running pause started (Pause button); NULL = not on pause. Resume adds the time to PauseSeconds.</summary>
+    public DateTime? PauseStartedAt { get; set; }
+
     /// <summary>Sum of the completed rides' prices (= cash + card + invoice + other payment types).</summary>
     public decimal? Earned { get; set; }
     public decimal? Cash { get; set; }
