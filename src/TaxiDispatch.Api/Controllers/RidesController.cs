@@ -18,7 +18,7 @@ namespace TaxiDispatch.Api.Controllers;
 /// </summary>
 public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalizer phones,
     NearestUnitFinder nearest, UnitTracker tracker, DispatchNotifier notify, DocumentExpiry documents,
-    CarSuggester suggester)
+    CarSuggester suggester, RideOfferService offers)
     : ApiControllerBase(db)
 {
     /// <param name="phone">A caller's rides, any format: rides from that number's calls or with it as passenger phone.</param>
@@ -80,14 +80,36 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
     /// <summary>Dispatcher board: ordered, assigned and picked-up rides, by pickup time (as-soon-as-possible rides by order time).</summary>
     [HttpGet("open")]
     public async Task<List<RideDto>> GetOpen() =>
-        await Db.Rides.Where(r => Ride.OpenStatuses.Contains(r.Status))
+        await WithDeclinedOfferAsync(await Db.Rides.Where(r => Ride.OpenStatuses.Contains(r.Status))
             .OrderBy(r => r.PickupAt ?? r.CreatedAt)
-            .Select(RideDto.Projection).ToListAsync();
+            .Select(RideDto.Projection).ToListAsync());
 
     [HttpGet("{id:long}")]
     public async Task<ActionResult<RideDto>> Get(long id) =>
         await Db.Rides.Where(r => r.Id == id).Select(RideDto.Projection).FirstOrDefaultAsync()
-            is { } dto ? dto : NotFound();
+            is { } dto ? (await WithDeclinedOfferAsync([dto]))[0] : NotFound();
+
+    /// <summary>Every offer of the ride to a driver and how it ended, newest first.</summary>
+    [HttpGet("{id:long}/offers")]
+    public async Task<List<RideOfferDto>> Offers(long id) =>
+        await Db.RideOffers.Where(o => o.RideId == id).OrderByDescending(o => o.Id)
+            .Select(o => new RideOfferDto(o.Id, o.DriverId, o.Driver.Name + " " + o.Driver.Surname, o.VehicleId,
+                o.Vehicle == null ? null : o.Vehicle.VehicleNumber, o.OfferedAt, o.AnsweredAt, o.Answer))
+            .ToListAsync();
+
+    /// <summary>Ordered rides whose last offer the driver declined or let time out get <see cref="RideDto.DeclinedOffer"/>.</summary>
+    private async Task<List<RideDto>> WithDeclinedOfferAsync(List<RideDto> rides)
+    {
+        var ids = rides.Where(r => r.Status == RideStatus.Ordered).Select(r => r.Id).ToList();
+        if (ids.Count == 0) return rides;
+        var last = (await Db.RideOffers.Where(o => ids.Contains(o.RideId))
+                .Select(o => new { o.Id, o.RideId, o.DriverId, Driver = o.Driver.Name + " " + o.Driver.Surname, o.Answer, o.AnsweredAt })
+                .ToListAsync())
+            .GroupBy(o => o.RideId).Select(g => g.MaxBy(o => o.Id)!)
+            .Where(o => o.Answer is OfferAnswer.Declined or OfferAnswer.Timeout)
+            .ToDictionary(o => o.RideId, o => new DeclinedOfferDto(o.DriverId, o.Driver, o.Answer!.Value, o.AnsweredAt!.Value));
+        return rides.Select(r => last.TryGetValue(r.Id, out var d) ? r with { DeclinedOffer = d } : r).ToList();
+    }
 
     /// <summary>
     /// New order. With callId the caller's number, client/company and phone are filled in.
@@ -141,8 +163,9 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
     // ---- status flow ----
 
     /// <summary>
-    /// Offers the ride to a driver (and vehicle, default = the driver's default vehicle): status assigning until the dispatcher
-    /// confirms (POST {id}/confirm) that the driver accepted. Also from assigning / assigned = another car.
+    /// Offers the ride to a driver (and vehicle, default = the driver's default vehicle): status assigning until the driver
+    /// accepts in the app (ride_offers, pushed to the driver hub) or the dispatcher confirms (POST {id}/confirm).
+    /// Also from assigning / assigned = another car (the old offer is withdrawn).
     /// driverId null while assigning / assigned = unassign.
     /// Special requests the driver/vehicle don't meet are returned as a warning; the assignment still happens.
     /// So are expired driver / vehicle documents.
@@ -158,12 +181,11 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
         if (req.DriverId is null)
         {
             if (!Ride.CarStatuses.Contains(r.Status)) return WrongState(r, "unassigned");
-            r.Status = RideStatus.Ordered;
-            r.DriverId = r.VehicleId = null;
-            r.AssignedAt = null;
-            r.AssignDistanceM = null;
+            RideOfferService.BackToOrdered(r);
+            var withdrawn = await offers.CloseAsync(r.Id, OfferAnswer.Withdrawn);
             await Db.SaveChangesAsync();
             await notify.RideChanged(r.Id);
+            await offers.NotifyAsync(withdrawn);
             return new AssignResult([], []);
         }
 
@@ -181,8 +203,17 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
         r.VehicleId = vehicleId;
         r.AssignedAt = DateTime.UtcNow;
         r.AssignDistanceM = await AssignDistanceAsync(r, vehicleId);
-        await Db.SaveChangesAsync();
-        await notify.RideChanged(r.Id);
+        // the old offer (another car, or the same one again) ends first: one waiting offer per ride
+        await using (var tx = await Db.Database.BeginTransactionAsync())
+        {
+            var closed = await offers.CloseAsync(r.Id, OfferAnswer.Withdrawn);
+            await Db.SaveChangesAsync();
+            var opened = offers.Open(r);
+            await Db.SaveChangesAsync();
+            await tx.CommitAsync();
+            await notify.RideChanged(r.Id);
+            await offers.NotifyAsync(closed, opened);
+        }
 
         var missing = await MissingSpecialRequestsAsync(id, [(req.DriverId, vehicleId)]);
         // expired documents of this driver / car: a warning like the special requests, the assignment still happens
@@ -243,8 +274,10 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
         if (!Ride.CarStatuses.Contains(r.Status)) return WrongState(r, "picked up"); // unconfirmed: the pickup confirms it
         r.Status = RideStatus.PickedUp;
         r.PickedUpAt = DateTime.UtcNow;
+        var closed = await offers.CloseAsync(r.Id, OfferAnswer.Accepted);
         await Db.SaveChangesAsync();
         await notify.RideChanged(r.Id);
+        await offers.NotifyAsync(closed);
         return NoContent();
     }
 
@@ -283,8 +316,10 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
         r.CancelledAt = DateTime.UtcNow;
         r.CancelledById = userId;
         r.CancelReason = req.Reason;
+        var closed = await offers.CloseAsync(r.Id, OfferAnswer.Withdrawn);
         await Db.SaveChangesAsync();
         await notify.RideChanged(r.Id);
+        await offers.NotifyAsync(closed);
         return NoContent();
     }
 
@@ -300,12 +335,17 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
         r.CancelledAt = DateTime.UtcNow;
         r.CancelledById = userId;
         r.CancelReason = "No show";
+        var closed = await offers.CloseAsync(r.Id, OfferAnswer.Accepted); // the car went there
         await Db.SaveChangesAsync();
         await notify.RideChanged(r.Id);
+        await offers.NotifyAsync(closed);
         return NoContent();
     }
 
-    /// <summary>The offered driver accepted (by radio / phone): assigning → assigned ("Drive to target").</summary>
+    /// <summary>
+    /// The offered driver accepted by radio / phone (drivers with the app accept there): assigning → assigned
+    /// ("Drive to target"); the waiting offer counts as accepted.
+    /// </summary>
     [HttpPost("{id:long}/confirm")]
     public async Task<IActionResult> Confirm(long id)
     {
@@ -314,8 +354,10 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
         if (r is null) return NotFound();
         if (r.Status != RideStatus.Assigning) return WrongState(r, "confirmed");
         r.Status = RideStatus.Assigned;
+        var closed = await offers.CloseAsync(r.Id, OfferAnswer.Accepted);
         await Db.SaveChangesAsync();
         await notify.RideChanged(r.Id);
+        await offers.NotifyAsync(closed);
         return NoContent();
     }
 
@@ -451,7 +493,16 @@ public record RideDto(
                 rc.Category.Name, rc.Category.Description)).ToList(),
             r.CreatedById, r.CreatedAt, r.UpdatedById, r.UpdatedAt,
             r.Stops.OrderBy(s => s.Position).Select(s => new RideStopDto(s.Address, s.Lat, s.Lng)).ToList());
+
+    /// <summary>Ordered ride whose last offer the driver declined or let time out (board / ride details); else null.</summary>
+    public DeclinedOfferDto? DeclinedOffer { get; init; }
 }
+
+public record DeclinedOfferDto(int DriverId, string? Driver, OfferAnswer Answer, DateTime AnsweredAt);
+
+/// <param name="Answer">Null = still waiting for the driver.</param>
+public record RideOfferDto(long Id, int DriverId, string Driver, int? VehicleId, string? Vehicle, DateTime OfferedAt,
+    DateTime? AnsweredAt, OfferAnswer? Answer);
 
 /// <summary>An extra stop on the way (also the request shape: lat/lng optional, looked up from the address when missing).</summary>
 public record RideStopDto(

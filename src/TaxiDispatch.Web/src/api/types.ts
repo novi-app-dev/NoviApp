@@ -69,7 +69,16 @@ export interface Ride {
   createdAt: string;
   /** Extra stops between pickup and destination, in order. */
   stops: RideStop[];
+  /** Ordered ride whose last offer the driver declined or let time out (driver app). */
+  declinedOffer?: DeclinedOffer | null;
 }
+
+export type OfferAnswer = "Accepted" | "Declined" | "Timeout" | "Withdrawn";
+
+export interface DeclinedOffer { driverId: number; driver: string | null; answer: OfferAnswer; answeredAt: string }
+
+/** Pushed when a driver answered an offer in the driver app (or let it time out). */
+export interface RideOfferEvent { rideId: number; driverId: number; driver: string | null; answer: OfferAnswer }
 
 /** An extra stop on the way; lat/lng null = the API looks the address up. */
 export interface RideStop { address: string; lat: number | null; lng: number | null }

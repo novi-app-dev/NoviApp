@@ -174,6 +174,7 @@ label.check, .row > label.check { display: inline-flex; flex-direction: row; ali
 .stop-num.located { margin-left: 0; font-size: 11px; color: #fff; box-shadow: 0 0 0 2px #bbf7d0; }
 .flag.stop { background: var(--stop, #7c3aed); width: 22px; height: 22px; font-size: 11px; }
 .chip.stops { background: #ede9fe; color: #5b21b6; }
+.chip.declined { background: #fee2e2; color: #991b1b; font-weight: 600; }
 .stop-list { margin: 0; padding-left: 18px; }
 .suggestions { position: absolute; z-index: 10; top: 100%; left: 0; right: 0; margin: 2px 0 0; padding: 4px 0; list-style: none; background: #fff; border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.15); max-height: 260px; overflow-y: auto; }
 .suggestions li { padding: 6px 10px; cursor: pointer; font-size: 13px; }

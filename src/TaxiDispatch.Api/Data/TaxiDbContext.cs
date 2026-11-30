@@ -46,6 +46,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
     public DbSet<MessageBroadcast> MessageBroadcasts => Set<MessageBroadcast>();
     public DbSet<DriverShift> DriverShifts => Set<DriverShift>();
     public DbSet<UnitState> UnitStates => Set<UnitState>();
+    public DbSet<RideOffer> RideOffers => Set<RideOffer>();
     public DbSet<Poi> Pois => Set<Poi>();
     public DbSet<Zone> Zones => Set<Zone>();
     public DbSet<Stand> Stands => Set<Stand>();
@@ -676,6 +677,23 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.HasIndex(x => x.DriverId).IsUnique().HasFilter("driver_id IS NOT NULL"); // a driver is in one car at a time
             e.ToTable(t => t.HasCheckConstraint("chk_unit_states_point",
                 "(lat IS NULL) = (lng IS NULL) AND (lat IS NULL OR (lat BETWEEN -90 AND 90 AND lng BETWEEN -180 AND 180))"));
+        });
+
+        b.Entity<RideOffer>(e =>
+        {
+            e.Property(x => x.Answer).HasMaxLength(10).HasConversion<SnakeCaseEnumConverter<OfferAnswer>>();
+            e.HasOne(x => x.Driver).WithMany().HasForeignKey(x => x.DriverId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Vehicle).WithMany().HasForeignKey(x => x.VehicleId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(x => x.RideId);
+            e.HasIndex(x => new { x.DriverId, x.OfferedAt });
+            // one waiting offer per ride
+            e.HasIndex(x => x.RideId, "uq_ride_offers_waiting").IsUnique().HasFilter("answer IS NULL").HasDatabaseName("uq_ride_offers_waiting");
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("chk_ride_offers_answer", $"answer IN ({SnakeCaseEnumConverter<OfferAnswer>.SqlList})");
+                t.HasCheckConstraint("chk_ride_offers_answered",
+                    "(answer IS NULL) = (answered_at IS NULL) AND (answered_at IS NULL OR answered_at >= offered_at)");
+            });
         });
 
         b.Entity<UnitPosition>(e =>

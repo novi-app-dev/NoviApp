@@ -275,6 +275,22 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   ended) → driver hub `shiftEnded(shiftId)` + `unitsChanged`.
   `UnitMatcher` drivers of a car = the logged-in driver (running shift) first, then the ride's driver, then the
   default drivers (guess) → map, nearest cars, car suggestion, partner map and "working drivers" use the real driver.
+- Ride offers / driver accept + decline (user's choices: timeout setting, decline = back to Ordered + alert, offer log
+  table, accept / decline only — pickup / complete stay with the dispatcher): `ride_offers` (`Entities/RideOffer.cs`,
+  migration `RideOffers`: ride_id (no FK, kept after archiving), driver_id RESTRICT, vehicle_id SET NULL, offered_at,
+  answered_at, answer accepted / declined / timeout / withdrawn (NULL = waiting; both set together), partial unique
+  `uq_ride_offers_waiting` = one waiting offer per ride). `Services/RideOfferService.cs`: Assign closes the old offer
+  (withdrawn) and opens a new one in a transaction; unassign / cancel (staff + partner) = withdrawn; Confirm / pickup /
+  no-show from assigning = accepted; `BackToOrdered(r)` shared. Driver API `GET /api/driver/offers` (waiting, with
+  `expiresAt`), `POST offers/{id}/accept` (→ assigned) / `decline` (→ Ordered); 404 not his, 409 "This offer is no
+  longer open". Timeout (Claude's rule, told to the user): only for drivers with a running shift (radio
+  drivers keep waiting for "Driver confirmed"); app_settings `RideOfferTimeoutSeconds` (default 30, 0 = off, 10–600,
+  `GET/PUT /api/settings/offers`, admin System settings "Ride offers"); `RideOfferTimeoutService` every 5 s
+  (`RideOffers:TimeoutCheck` false in tests → `ExpireAsync(at)`). Push: driver hub `offer(DriverOfferDto)` /
+  `offerClosed(offerId, rideId, answer)`; dispatch hub `rideOfferAnswered {rideId, driverId, driver, answer}` (not for
+  withdrawn). `RideDto.DeclinedOffer` (Ordered rides whose last offer was declined / timed out) → red board chip +
+  "Last offer" in ride details; `components/OfferAlerts.tsx` = warning toast in the call center; `GET /api/rides/{id}/offers`.
+  Shift totals still count offered / accepted from rides_audit (unchanged).
 - Partner roles (user's choices: per-user "may see rides", separate portal, company defaults on orders, edit only while
   Ordered): roles 4 "Internal partner" (driver firm) / 5 "External partner" (hotel…), `users.company_id` +
   `users.partner_can_see_rides` (`AddPartnerRoles`, also moves the roles identity past the seeded ids). `UsersController`

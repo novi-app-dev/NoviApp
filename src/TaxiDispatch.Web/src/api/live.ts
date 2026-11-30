@@ -5,7 +5,7 @@ import { HubConnectionBuilder, HubConnectionState, LogLevel, type HubConnection 
 import type { QueryClient } from "@tanstack/react-query";
 import { auth } from "./client";
 import { isPartner } from "../partnerRoles";
-import type { CallerInfo, DriverMessage } from "./types";
+import type { CallerInfo, DriverMessage, RideOfferEvent } from "./types";
 
 /** An incoming / answered call as pushed by the API (CallsController). */
 export type LiveCall = { callId: number; caller: CallerInfo };
@@ -22,6 +22,7 @@ let queryClient: QueryClient | null = null;
 const statusListeners = new Set<() => void>();
 const callListeners = new Set<(e: CallEvent) => void>();
 const messageListeners = new Set<(m: DriverMessage) => void>();
+const offerListeners = new Set<(e: RideOfferEvent) => void>();
 
 function setConnected(value: boolean) {
   if (value === connected) return;
@@ -51,7 +52,9 @@ async function start() {
     queryClient?.invalidateQueries({ queryKey: ["messages"] });
     if (message) messageListeners.forEach(l => l(message));
   });
-  c.on("incomingCall", (call: LiveCall) => callListeners.forEach(l => l({ type: "incoming", call })));
+  // a driver accepted / declined an offered ride in the app, or let it time out (the ride itself comes via rideChanged)
+  c.on("rideOfferAnswered", (e: RideOfferEvent) => offerListeners.forEach(l => l(e)));
+  c.on("incomingCall",(call: LiveCall) => callListeners.forEach(l => l({ type: "incoming", call })));
   c.on("callAnswered", (call: LiveCall) => callListeners.forEach(l => l({ type: "answered", call })));
   c.on("callTaken", (callId: number, userId: number) => callListeners.forEach(l => l({ type: "taken", callId, userId })));
   c.on("callEnded", (callId: number) => callListeners.forEach(l => l({ type: "ended", callId })));
@@ -110,6 +113,14 @@ export function useCallEvents(handler: (e: CallEvent) => void) {
   useEffect(() => {
     callListeners.add(handler);
     return () => { callListeners.delete(handler); };
+  }, [handler]);
+}
+
+/** Drivers' answers to offered rides (call center: toast for declines / no answer). */
+export function useOfferEvents(handler: (e: RideOfferEvent) => void) {
+  useEffect(() => {
+    offerListeners.add(handler);
+    return () => { offerListeners.delete(handler); };
   }, [handler]);
 }
 

@@ -51,6 +51,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Pbx:ApiKey", PbxKey);
         builder.UseSetting("Units:FeedUrl", "");
         builder.UseSetting("Shifts:TimeoutCheck", "false"); // ShiftTests call EndSilentAsync themselves
+        builder.UseSetting("RideOffers:TimeoutCheck", "false"); // RideOfferTests call ExpireAsync themselves
         builder.UseSetting("Osrm:BaseUrl", "");
         builder.UseSetting("Nominatim:BaseUrl", "");
         builder.ConfigureTestServices(services =>
@@ -116,10 +117,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     }
 
     /// <summary>Live-update connection as this user (long polling over the test server).</summary>
-    public async Task<HubConnection> HubAsync(string token)
+    public async Task<HubConnection> HubAsync(string token, string path = "/api/hubs/dispatch")
     {
         var hub = new HubConnectionBuilder()
-            .WithUrl(new Uri(Server.BaseAddress, "/api/hubs/dispatch"), o =>
+            .WithUrl(new Uri(Server.BaseAddress, path), o =>
             {
                 o.Transports = HttpTransportType.LongPolling;
                 o.HttpMessageHandlerFactory = _ => Server.CreateHandler();

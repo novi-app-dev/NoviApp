@@ -18,7 +18,8 @@ namespace TaxiDispatch.Api.Controllers;
 [Route("api/driver")]
 [Authorize(Policy = Policies.Driver)]
 public class DriverAppController(TaxiDbContext db, IPasswordHasher<Driver> hasher, TokenService tokens,
-    PhoneNormalizer phones, DispatchNotifier notifier, ShiftService shifts, ILogger<DriverAppController> log) : ApiControllerBase(db)
+    PhoneNormalizer phones, DispatchNotifier notifier, ShiftService shifts, RideOfferService offers,
+    ILogger<DriverAppController> log) : ApiControllerBase(db)
 {
     private int DriverId => int.Parse(User.FindFirst(Claims.UserId)!.Value);
 
@@ -198,6 +199,28 @@ public class DriverAppController(TaxiDbContext db, IPasswordHasher<Driver> hashe
     [HttpPost("resume")]
     public async Task<ActionResult<DriverShiftDto>> Resume() =>
         await shifts.ResumeAsync(DriverId) is { } s ? await ShiftDtoAsync(s) : NoShift();
+
+    /// <summary>
+    /// Rides offered to the driver and still waiting for an answer (also pushed live: event "offer"). ExpiresAt = when it
+    /// times out (only while logged in to a car; then the ride goes back to the call center).
+    /// </summary>
+    [HttpGet("offers")]
+    public Task<List<DriverOfferDto>> Offers() => offers.DriverOffersAsync(DriverId);
+
+    /// <summary>The driver takes the offered ride (assigning → assigned). 409 when it was taken back, timed out or answered.</summary>
+    [HttpPost("offers/{id:long}/accept")]
+    public Task<ActionResult<DriverOfferDto>> Accept(long id) => AnswerAsync(id, true);
+
+    /// <summary>The driver turns the ride down: it goes back to Ordered and the call center is told. 409 like accept.</summary>
+    [HttpPost("offers/{id:long}/decline")]
+    public Task<ActionResult<DriverOfferDto>> Decline(long id) => AnswerAsync(id, false);
+
+    private async Task<ActionResult<DriverOfferDto>> AnswerAsync(long id, bool accept)
+    {
+        var (status, error) = await offers.AnswerAsync(DriverId, id, accept);
+        if (error is not null) return Problem(statusCode: status, title: error);
+        return (await offers.DriverOffersAsync(DriverId, id)).Single();
+    }
 
     private async Task<DriverShiftDto> ShiftDtoAsync(DriverShift s) =>
         new(s.Id, s.VehicleId, await Db.Vehicles.Where(v => v.Id == s.VehicleId).Select(v => v.VehicleNumber).SingleAsync(),

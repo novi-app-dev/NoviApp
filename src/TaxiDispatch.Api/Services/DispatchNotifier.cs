@@ -20,6 +20,17 @@ public class DispatchNotifier(IHubContext<DispatchHub> hub, IHubContext<DriverHu
     public Task ShiftEnded(int driverId, long shiftId) =>
         Send(drivers.Clients.Group(DriverHub.DriverGroup(driverId)), "shiftEnded", shiftId);
 
+    /// <summary>A ride was offered to the driver (DriverOfferDto): the app shows Accept / Decline.</summary>
+    public Task OfferToDriver(int driverId, object offer) =>
+        Send(drivers.Clients.Group(DriverHub.DriverGroup(driverId)), "offer", offer);
+
+    /// <summary>The driver's offer ended (accepted / declined / timeout / withdrawn): the app drops it.</summary>
+    public Task OfferClosed(int driverId, long offerId, long rideId, string answer) =>
+        Send(drivers.Clients.Group(DriverHub.DriverGroup(driverId)), "offerClosed", offerId, rideId, answer);
+
+    /// <summary>A driver answered an offer (or let it time out): the call centers show declines / timeouts.</summary>
+    public Task RideOfferAnswered(object e) => Send(hub.Clients.All, "rideOfferAnswered", e);
+
     public Task RideChanged(long rideId) => Send(hub.Clients.All, "rideChanged", rideId);
 
     public Task UnitsChanged() => Send(hub.Clients.All, "unitsChanged");

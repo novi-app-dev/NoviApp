@@ -20,7 +20,7 @@ namespace TaxiDispatch.Api.Controllers;
 [Route("api/partner")]
 public class PartnerController(TaxiDbContext db, HistoryDbContext history, RideEditor editor, UnitTracker tracker,
     CompanyStatements statements, Services.Invoicing.InvoiceService invoices,
-    DispatchNotifier notify) : ApiControllerBase(db)
+    DispatchNotifier notify, RideOfferService offers) : ApiControllerBase(db)
 {
     private record PartnerUser(int UserId, string Role, int CompanyId, CompanyType CompanyType, bool CanSeeRides);
 
@@ -242,8 +242,10 @@ public class PartnerController(TaxiDbContext db, HistoryDbContext history, RideE
         r.CancelledAt = DateTime.UtcNow;
         r.CancelledById = p.UserId;
         r.CancelReason = req.Reason;
+        var withdrawn = await offers.CloseAsync(r.Id, OfferAnswer.Withdrawn);
         await Db.SaveChangesAsync();
         await notify.RideChanged(r.Id);
+        await offers.NotifyAsync(withdrawn);
         return NoContent();
     }
 

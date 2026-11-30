@@ -9,6 +9,9 @@ public class AppSetting
     public const string CommissionPercent = "CommissionPercent";
     public const string DocumentWarnDays = "DocumentWarnDays";
 
+    /// <summary>Seconds a driver logged in to a car has to accept / decline an offered ride, then it goes back to Ordered. Default 30, 0 = off.</summary>
+    public const string RideOfferTimeoutSeconds = "RideOfferTimeoutSeconds";
+
     /// <summary>Minutes without a word from the driver app after which a running shift ends (reason timeout). Default 30.</summary>
     public const string ShiftTimeoutMinutes = "ShiftTimeoutMinutes";
 

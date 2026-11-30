@@ -12,6 +12,7 @@ import { useToast } from "./Toast";
 import { AuditHistory } from "./AuditHistory";
 import { openMessages } from "./Messages";
 import { StatusBadge } from "./StatusBadge";
+import { declinedText } from "./OfferAlerts";
 import { can } from "../admin/useCrud";
 
 import { t } from "../i18n";
@@ -64,6 +65,7 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
         {r.driver && <Fact label={t("Car")}>{r.vehicle ?? t("no car")} · {r.driver}{r.driverNumber ? ` (${r.driverNumber})` : ""}
           {r.driverId != null && <>{" "}<button type="button" className="small" onClick={() => openMessages({ driverId: r.driverId!, rideId: r.id })}
             title={t("Send a message to the driver about this ride")}>✉ {t("Message")}</button></>}</Fact>}
+        {r.status === "Ordered" && r.declinedOffer && <Fact label={t("Last offer")}><span className="chip declined">{declinedText(r.declinedOffer)}</span> <span className="muted">· {time(r.declinedOffer.answeredAt)}</span></Fact>}
         {r.specialRequests.length > 0 && <Fact label={t("Requests")}>{r.specialRequests.map(c => <span key={c.id} className="chip">{c.name}</span>)}</Fact>}
         {r.note && <Fact label={t("Note")}>{r.note}</Fact>}
       </dl>

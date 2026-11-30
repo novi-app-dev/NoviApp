@@ -70,6 +70,22 @@ public class SettingsController(TaxiDbContext db) : ApiControllerBase(db)
         return NoContent();
     }
 
+    /// <summary>Seconds a driver logged in to a car has to answer an offered ride before it goes back to Ordered (default 30, 0 = off).</summary>
+    [Authorize(Policy = Policies.Staff)]
+    [HttpGet("offers")]
+    public async Task<OfferSetting> GetOffers() => new(await RideOfferService.TimeoutSecondsAsync(Db));
+
+    [Authorize(Policy = Policies.Admin)]
+    [HttpPut("offers")]
+    public async Task<IActionResult> SetOffers(OfferSetting req)
+    {
+        if (await ActingUserIdAsync() is not int userId) return NoActingUser();
+        if (req.TimeoutSeconds is > 0 and < 10) return ValidationProblem("Give 0 (no timeout) or 10 to 600 seconds.");
+        await SetAsync(AppSetting.RideOfferTimeoutSeconds, req.TimeoutSeconds.ToString(CultureInfo.InvariantCulture), userId);
+        await Db.SaveChangesAsync();
+        return NoContent();
+    }
+
     /// <summary>
     /// Order form fields that Tab / Enter move through, in order; null = the built-in order (every field as laid out).
     /// Read by every dispatcher's order form.
@@ -161,6 +177,9 @@ public record CommissionSetting([Range(0, 100)] decimal Percent);
 public record DocumentSetting([Range(0, 365)] int WarnDays);
 
 public record ShiftSetting([Range(5, 1440)] int TimeoutMinutes);
+
+/// <param name="TimeoutSeconds">0 = no timeout, else 10–600.</param>
+public record OfferSetting([Range(0, 600)] int TimeoutSeconds);
 
 /// <param name="TabOrder">Order form field keys (front end names: pickup, destination, note, company, submit…); null = built-in order.</param>
 public record OrderFormSetting(string[]? TabOrder);

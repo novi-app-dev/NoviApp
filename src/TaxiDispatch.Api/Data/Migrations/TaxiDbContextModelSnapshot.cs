@@ -2114,6 +2114,65 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.ToTable("ride_categories", (string)null);
                 });
 
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.RideOffer", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Answer")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("answer");
+
+                    b.Property<DateTime?>("AnsweredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("answered_at");
+
+                    b.Property<int>("DriverId")
+                        .HasColumnType("integer")
+                        .HasColumnName("driver_id");
+
+                    b.Property<DateTime>("OfferedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("offered_at");
+
+                    b.Property<long>("RideId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ride_id");
+
+                    b.Property<int?>("VehicleId")
+                        .HasColumnType("integer")
+                        .HasColumnName("vehicle_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ride_offers");
+
+                    b.HasIndex("RideId")
+                        .HasDatabaseName("ix_ride_offers_ride_id");
+
+                    b.HasIndex("VehicleId")
+                        .HasDatabaseName("ix_ride_offers_vehicle_id");
+
+                    b.HasIndex("DriverId", "OfferedAt")
+                        .HasDatabaseName("ix_ride_offers_driver_id_offered_at");
+
+                    b.HasIndex(new[] { "RideId" }, "uq_ride_offers_waiting")
+                        .IsUnique()
+                        .HasDatabaseName("uq_ride_offers_waiting")
+                        .HasFilter("answer IS NULL");
+
+                    b.ToTable("ride_offers", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_ride_offers_answer", "answer IN ('accepted', 'declined', 'timeout', 'withdrawn')");
+
+                            t.HasCheckConstraint("chk_ride_offers_answered", "(answer IS NULL) = (answered_at IS NULL) AND (answered_at IS NULL OR answered_at >= offered_at)");
+                        });
+                });
+
             modelBuilder.Entity("TaxiDispatch.Api.Entities.RideStatusInfo", b =>
                 {
                     b.Property<short>("Id")
@@ -3602,6 +3661,26 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.Navigation("Category");
 
                     b.Navigation("Ride");
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.RideOffer", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.Driver", "Driver")
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_ride_offers_drivers_driver_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.Vehicle", "Vehicle")
+                        .WithMany()
+                        .HasForeignKey("VehicleId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_ride_offers_vehicles_vehicle_id");
+
+                    b.Navigation("Driver");
+
+                    b.Navigation("Vehicle");
                 });
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.RideStop", b =>

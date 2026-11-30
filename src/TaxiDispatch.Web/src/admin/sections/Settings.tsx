@@ -40,6 +40,7 @@ export function Settings(_: SectionProps) {
       <DocumentWarnForm />
       <PrebookForm />
       <ShiftForm />
+      <OfferForm />
       <TabOrderForm />
       <QuickMessagesForm />
     </div>
@@ -194,6 +195,32 @@ function CannedList({ audience, title, help }: { audience: "dispatcher" | "drive
       <div className="field">
         <label htmlFor={`canned-${audience}`}>{t("Messages, one per line")}</label>
         <textarea id={`canned-${audience}`} rows={6} value={text} onChange={e => setText(e.target.value)} disabled={!canWrite} />
+      </div>
+      <FormActions canWrite={canWrite} busy={write.busy} isNew={false} />
+    </form>
+  );
+}
+
+/** Ride offers: seconds a driver logged in to a car has to accept / decline in the app (user's choice; 0 = no limit). */
+function OfferForm() {
+  const current = useOne<{ timeoutSeconds: number }>("/api/settings/offers");
+  const write = useWrite();
+  const canWrite = can("admin");
+  const [seconds, setSeconds] = useState<number | null>(null);
+  useEffect(() => { if (current.data) setSeconds(current.data.timeoutSeconds); }, [current.data]);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    write.run("/api/settings/offers", "PUT", { timeoutSeconds: seconds ?? 30 }, t("Offer setting saved")).catch(() => {});
+  }
+
+  return (
+    <form className="record" onSubmit={submit}>
+      <div className="record-head"><h2>{t("Ride offers")}</h2></div>
+      <p className="muted">{t("A driver logged in to a car in the driver app accepts or declines an assigned ride. Without an answer in this time the ride goes back to Waiting for a car. Drivers without the app still need Driver confirmed. 0 = no time limit.")}</p>
+      <div className="form-grid">
+        <NumberField label={t("Time to answer (seconds)")} value={seconds} onChange={setSeconds} min={0} max={600} step={5}
+          required disabled={!canWrite} />
       </div>
       <FormActions canWrite={canWrite} busy={write.busy} isNew={false} />
     </form>

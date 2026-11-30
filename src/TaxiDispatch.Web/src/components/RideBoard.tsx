@@ -3,6 +3,7 @@ import type { Ride, RideStatus } from "../api/types";
 import { dayLabel, inPrebookList, isPrebookDue, isPrebooked, minutesSince, rideWho, time } from "../format";
 
 import { t } from "../i18n";
+import { declinedText } from "./OfferAlerts";
 // a car being offered (Assigning) waits in "Car on the way" with the confirmed ones
 const GROUPS: [RideStatus, RideStatus[], string][] = [["Ordered", ["Ordered"], t("Waiting for a car")],
   ["Assigned", ["Assigning", "Assigned"], t("Car on the way")], ["PickedUp", ["PickedUp"], t("With passenger")]];
@@ -130,6 +131,9 @@ function RideCard({ ride: r, now, selected, onSelect }: { ride: Ride; now: numbe
       <div className="card-bottom">
         {r.driver && <span className="car">{r.vehicle ?? t("no car")} · {r.driver}</span>}
         {upcoming && !r.driver && <span className="car">{t("no car yet")}</span>}
+        {r.status === "Ordered" && r.declinedOffer && (
+          <span className="chip declined" title={time(r.declinedOffer.answeredAt)}>{declinedText(r.declinedOffer)}</span>
+        )}
         {r.stops?.length > 0 && (
           <span className="chip stops" title={r.stops.map((s, i) => `${i + 1}. ${s.address}`).join("\n")}>
             {t("{n} extra stops", { n: r.stops.length })}

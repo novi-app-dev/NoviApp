@@ -41,6 +41,8 @@ builder.Services.AddScoped<RideArchiver>();
 builder.Services.AddHostedService<RideArchiveService>();
 builder.Services.AddScoped<ShiftService>();
 builder.Services.AddHostedService<ShiftTimeoutService>();
+builder.Services.AddScoped<RideOfferService>();
+builder.Services.AddHostedService<RideOfferTimeoutService>();
 
 // --- Live push to the dispatcher screens (Hubs/DispatchHub.cs); the screens still poll slowly as a fallback ---
 builder.Services.AddSignalR()
