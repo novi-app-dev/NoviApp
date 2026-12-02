@@ -44,6 +44,12 @@ public class Driver
     /// <summary>Company's share of this driver's ride prices, 0–100. NULL = the global default (app_settings CommissionPercent).</summary>
     public decimal? CommissionPercent { get; set; }
 
+    /// <summary>The driver pays a fixed amount per month instead of a commission per ride (rides then save 0 %).</summary>
+    public bool MonthlyPayment { get; set; }
+
+    /// <summary>Monthly amount in € (only with <see cref="MonthlyPayment"/>).</summary>
+    public decimal? MonthlyFee { get; set; }
+
     /// <summary>Photo (JPEG / PNG / WebP, at most 1 MB). Served by GET /api/drivers/{id}/photo, never in the DTO.</summary>
     public byte[]? Photo { get; set; }
 

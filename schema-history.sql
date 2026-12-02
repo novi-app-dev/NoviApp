@@ -117,3 +117,23 @@ VALUES ('20261123160621_HistoryCallAnsweredAt', '10.0.14');
 
 COMMIT;
 
+START TRANSACTION;
+ALTER TABLE ride_history ADD commission_amount numeric(10,2);
+
+ALTER TABLE ride_history ADD discount_amount numeric(10,2);
+
+ALTER TABLE ride_history ADD driver_monthly_payment boolean;
+
+ALTER TABLE ride_history ADD full_price numeric(10,2);
+
+ALTER TABLE ride_history ADD net_price numeric(10,2);
+
+ALTER TABLE ride_history ADD vat_amount numeric(10,2);
+
+ALTER TABLE ride_history ADD vat_percent numeric(5,2);
+
+INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
+VALUES ('20261202074018_HistoryRidePayment', '10.0.14');
+
+COMMIT;
+

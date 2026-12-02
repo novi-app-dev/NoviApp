@@ -53,6 +53,7 @@ function DriverForm({ driver: d, canWrite, onSaved }: { driver: AdminDriver | nu
     name: d?.name ?? "", surname: d?.surname ?? "", driverNumber: d?.driverNumber ?? "", phone: d?.phone ?? "",
     email: d?.email ?? "", password: "", blocked: d?.blocked ?? false, address: d?.address ?? "", birthdate: d?.birthdate ?? null,
     note: d?.note ?? "", commissionPercent: d?.commissionPercent ?? null as number | null,
+    monthlyPayment: d?.monthlyPayment ?? false, monthlyFee: d?.monthlyFee ?? null as number | null,
   });
   const [company, setCompany] = useState<Picked | null>(d?.companyId ? { id: d.companyId, name: d.company ?? `#${d.companyId}` } : null);
   const [vehicle, setVehicle] = useState<Picked | null>(d?.defaultVehicleId ? { id: d.defaultVehicleId, name: d.defaultVehicle ?? `#${d.defaultVehicleId}` } : null);
@@ -64,6 +65,7 @@ function DriverForm({ driver: d, canWrite, onSaved }: { driver: AdminDriver | nu
       email: orNull(v.email), password: orNull(v.password), blocked: v.blocked, companyId: company?.id ?? null,
       defaultVehicleId: vehicle?.id ?? null, note: orNull(v.note), address: orNull(v.address), birthdate: v.birthdate,
       commissionPercent: v.commissionPercent,
+      monthlyPayment: v.monthlyPayment, monthlyFee: v.monthlyPayment ? v.monthlyFee : null,
     };
     try {
       if (d) { await write.run(`/api/drivers/${d.id}`, "PUT", body, t("Driver saved")); set("password")(""); }
@@ -91,8 +93,12 @@ function DriverForm({ driver: d, canWrite, onSaved }: { driver: AdminDriver | nu
         <EntityPicker label={t("Default vehicle")} value={vehicle} onChange={setVehicle} disabled={ro} {...vehiclePicker} />
         <TextField label={t("Address")} value={v.address} onChange={set("address")} maxLength={300} disabled={ro} />
         <DateField label={t("Birthdate")} value={v.birthdate} onChange={set("birthdate")} disabled={ro} />
-        <NumberField label={t("Commission %")} value={v.commissionPercent} onChange={set("commissionPercent")} min={0} max={100} step={0.5}
-          disabled={ro} hint={t("Company share of this driver's rides · empty = default (Admin → Commission)")} />
+        <CheckField label={t("Fixed monthly payment")} checked={v.monthlyPayment} onChange={set("monthlyPayment")} disabled={ro} />
+        {v.monthlyPayment
+          ? <NumberField label={t("Monthly amount €")} value={v.monthlyFee} onChange={set("monthlyFee")} min={0} step={1}
+              disabled={ro} hint={t("No commission per ride for this driver")} />
+          : <NumberField label={t("Commission %")} value={v.commissionPercent} onChange={set("commissionPercent")} min={0} max={100} step={0.5}
+              disabled={ro} hint={t("Company share of this driver's rides · empty = default (Admin → Commission)")} />}
         <TextAreaField label={t("Note")} value={v.note} onChange={set("note")} disabled={ro} />
         <CheckField label={t("Blocked (can't get rides)")} checked={v.blocked} onChange={set("blocked")} disabled={ro} />
       </div>

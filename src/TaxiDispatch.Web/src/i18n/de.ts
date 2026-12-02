@@ -901,5 +901,18 @@ const de: Dictionary = {
   "On shift: {driver} since {time}": "Im Dienst: {driver} seit {time}",
   "on pause since {time}": "in Pause seit {time}",
   "End shift": "Schicht beenden",
+  // payment breakdown + rides list export
+  "Fixed monthly payment": "Feste Monatszahlung",
+  "Monthly amount €": "Monatsbetrag €",
+  "No commission per ride for this driver": "Dieser Fahrer zahlt keine Provision pro Fahrt",
+  "Monthly payment": "Monatszahlung",
+  "Full price": "Voller Preis",
+  "Paid": "Bezahlt",
+  "VAT {pct}": "MwSt. {pct}",
+  "net": "netto",
+  "Commission": "Provision",
+  "VAT": "MwSt.",
+  "Net": "Netto",
+  "Exporting…": "Exportiere …",
 };
 export default de;

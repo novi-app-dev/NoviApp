@@ -54,6 +54,15 @@ public class RideHistory
     /// <summary>Company's share of the final price, 0–100, as frozen on completion.</summary>
     public decimal? CommissionPercent { get; set; }
 
+    /// <summary>Payment breakdown as saved on completion (see Ride).</summary>
+    public decimal? FullPrice { get; set; }
+    public decimal? DiscountAmount { get; set; }
+    public decimal? VatPercent { get; set; }
+    public decimal? VatAmount { get; set; }
+    public decimal? NetPrice { get; set; }
+    public decimal? CommissionAmount { get; set; }
+    public bool? DriverMonthlyPayment { get; set; }
+
     /// <summary>Straight-line metres from the car to the pickup at assignment.</summary>
     public int? AssignDistanceM { get; set; }
 

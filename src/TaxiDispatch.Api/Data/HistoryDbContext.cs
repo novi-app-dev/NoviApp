@@ -32,9 +32,11 @@ public class HistoryDbContext(DbContextOptions<HistoryDbContext> options) : DbCo
             foreach (var p in new[] { nameof(RideHistory.RouteDistanceKm), nameof(RideHistory.FinalDistanceKm) })
                 e.Property(p).HasPrecision(8, 2);
             foreach (var p in new[] { nameof(RideHistory.EstimatedPriceMin), nameof(RideHistory.EstimatedPriceMax),
-                         nameof(RideHistory.FinalPrice) })
+                         nameof(RideHistory.FinalPrice), nameof(RideHistory.FullPrice), nameof(RideHistory.DiscountAmount),
+                         nameof(RideHistory.VatAmount), nameof(RideHistory.NetPrice), nameof(RideHistory.CommissionAmount) })
                 e.Property(p).HasPrecision(10, 2);
             e.Property(x => x.DiscountPercent).HasPrecision(5, 2);
+            e.Property(x => x.VatPercent).HasPrecision(5, 2);
             e.Property(x => x.CommissionPercent).HasPrecision(5, 2);
             e.HasIndex(x => x.CompanyId);
             e.HasIndex(x => x.DriverId);

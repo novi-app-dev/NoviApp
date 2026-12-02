@@ -12,6 +12,7 @@ import { PageShell } from "./PageShell";
 import { allCompanies, useCategories, useRideStatuses } from "../api/hooks";
 import { RideMap } from "./RideMap";
 import { AuditHistory } from "./AuditHistory";
+import { commissionText, paymentFacts, ReportBar, type PaymentBreakdown } from "./RidePayment";
 import type { LatLng } from "./DispatchMap";
 
 import { t, locale } from "../i18n";
@@ -29,6 +30,8 @@ interface ArchivedRide {
   cancelledAt: string | null; cancelledByName: string | null; cancelReason: string | null; note: string | null;
   specialRequests: string[]; stops?: string[]; createdByName: string | null; createdAt: string; archivedAt: string;
   callAnsweredAt?: string | null;
+  fullPrice?: number | null; discountAmount?: number | null; vatPercent?: number | null; vatAmount?: number | null;
+  netPrice?: number | null; commissionPercent?: number | null; commissionAmount?: number | null; driverMonthlyPayment?: boolean | null;
 }
 
 /** One table row, from either source. */
@@ -36,6 +39,8 @@ interface Row {
   id: number; at: string; status: RideStatus; hadDriver: boolean; who: string; phone: string | null; pickup: string; destination: string | null;
   zone: string | null;
   driver: string | null; payment: string | null; price: ReactNode; details: [string, ReactNode][];
+  /** Payment breakdown; finalPrice null unless the ride has a ride price. */
+  money: PaymentBreakdown;
   /** For the map in the ride window. */
   pickupPoint: LatLng | null; destinationPoint: LatLng | null; stopPoints: LatLng[];
   /** Special requests; type null = archived name no longer among the categories. */
@@ -127,6 +132,10 @@ export function RideSearch() {
     companyId: filters.companyId || null, driverId: filters.driverId || null, paymentTypeId: filters.paymentTypeId || null,
     page, pageSize: PAGE_SIZE,
   };
+  // totals + export: the same filters without paging
+  const { page: _p, pageSize: _ps, ...reportFilters } = params;
+  const reportQuery = q(source === "current" ? { ...reportFilters, byPickup: true } : reportFilters);
+  const reportBase = source === "current" ? "/api/rides/report" : "/api/rides/history/report";
   const rides = useQuery({
     queryKey: ["ride-search", source, params],
     queryFn: async (): Promise<Paged<Row>> => {
@@ -211,11 +220,12 @@ export function RideSearch() {
               </div>
             )}
           </div>
+          {(source === "current" || (params.from && params.to)) && <ReportBar base={reportBase} query={reportQuery} />}
           {rides.data.items.length === 0 ? <p className="muted">{t("No rides match.")}</p> : (
             <div className="table-scroll">
               <table className="grid search-results">
                 <thead>
-                  <tr><th>#</th><th>{t("When")}</th><th>{t("Status")}</th><th>{t("Customer")}</th><th>{t("Pickup → destination")}</th><th>{t("Driver")}</th><th>{t("Payment")}</th><th className="num">{t("Price")}</th></tr>
+                  <tr><th>#</th><th>{t("When")}</th><th>{t("Status")}</th><th>{t("Customer")}</th><th>{t("Pickup → destination")}</th><th>{t("Driver")}</th><th>{t("Payment")}</th><th className="num">{t("Price")}</th><th className="num">{t("Discount")}</th><th className="num">{t("VAT")}</th>{supervisor && <th className="num">{t("Commission")}</th>}</tr>
                 </thead>
                 <tbody>
                   {rides.data.items.map(r => (
@@ -229,6 +239,9 @@ export function RideSearch() {
                       <td>{r.driver ?? <span className="muted">–</span>}</td>
                       <td>{r.payment ?? <span className="muted">–</span>}</td>
                       <td className="num">{r.price}</td>
+                      <td className="num">{r.money.finalPrice != null && r.money.discountAmount ? money(r.money.discountAmount) : ""}</td>
+                      <td className="num">{r.money.finalPrice != null && r.money.vatAmount != null ? money(r.money.vatAmount) : ""}</td>
+                      {supervisor && <td className="num nowrap">{r.money.finalPrice != null ? commissionText(r.money) : ""}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -248,6 +261,7 @@ export function RideSearch() {
             <div className="ride-view">
               <dl className="details">
                 {open.details.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+                {paymentFacts(open.money, supervisor).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
               </dl>
               <aside className="ride-view-side">
                 <RideMap pickup={open.pickupPoint} destination={open.destinationPoint} stops={open.stopPoints} />
@@ -293,12 +307,13 @@ function fromRide(r: Ride): Row {
       [t("Tariff"), r.tariff], [t("Payment"), r.paymentType ?? ""],
       [t("Discount"), r.discountPercent ? `${r.discountPercent} %` : ""], [t("Signature"), yes(r.signatureRequired)],
       [t("Info price"), priceRange(r.estimatedPriceMin, r.estimatedPriceMax) ?? ""],
-      [t("Ride price"), hasRidePrice(r.status) && r.finalPrice != null ? money(r.finalPrice) : ""], [t("Final km"), km(r.finalDistanceKm)],
+      [t("Final km"), km(r.finalDistanceKm)],
       [t("Waiting"), r.waitMinutes ? t("{n} min", { n: r.waitMinutes }) : ""],
       [t("Driver"), r.driver ? `${r.driver}${r.driverNumber ? ` #${r.driverNumber}` : ""}` : ""], [t("Vehicle"), r.vehicle ?? ""],
       [t("Cancel reason"), r.cancelReason ?? ""],
       [t("Note"), r.note ?? ""],
     ],
+    money: breakdown(r),
     pickupPoint: point(r.pickupLat, r.pickupLng), destinationPoint: point(r.destinationLat, r.destinationLng),
     stopPoints: (r.stops ?? []).flatMap(s => { const p = point(s.lat, s.lng); return p ? [p] : []; }),
     requests: r.specialRequests.map(c => ({ type: c.type, name: c.name })),
@@ -332,6 +347,10 @@ function RequestBoxes({ requests }: { requests: Row["requests"] }) {
   );
 }
 
+/** The ride price + its breakdown, only for rides that have a ride price (completed / deleted). */
+const breakdown = (r: PaymentBreakdown & { status: RideStatus }): PaymentBreakdown =>
+  hasRidePrice(r.status) ? r : { finalPrice: null };
+
 const point = (lat: number | null | undefined, lng: number | null | undefined): LatLng | null =>
   lat != null && lng != null ? [lat, lng] : null;
 
@@ -354,7 +373,7 @@ function fromArchive(r: ArchivedRide): Row {
       [t("Tariff"), r.tariffName], [t("Payment"), r.paymentTypeName ?? ""],
       [t("Discount"), r.discountPercent ? `${r.discountPercent} %` : ""], [t("Signature"), yes(r.signatureRequired)],
       [t("Info price"), priceRange(r.estimatedPriceMin, r.estimatedPriceMax) ?? ""],
-      [t("Ride price"), hasRidePrice(r.status) && r.finalPrice != null ? money(r.finalPrice) : ""], [t("Final km"), km(r.finalDistanceKm)],
+      [t("Final km"), km(r.finalDistanceKm)],
       [t("Waiting"), r.waitMinutes ? t("{n} min", { n: r.waitMinutes }) : ""],
       [t("Driver"), r.driverName ? `${r.driverName}${r.driverNumber ? ` #${r.driverNumber}` : ""}` : ""],
       [t("Vehicle"), r.vehicleRegistration ?? ""],
@@ -363,6 +382,7 @@ function fromArchive(r: ArchivedRide): Row {
       [t("Ordered by"), r.createdByName ?? ""], [t("Archived"), when(r.archivedAt)],
     ],
     // archived stops are addresses only (no markers); request types are found by name when the window opens
+    money: breakdown(r),
     pickupPoint: point(r.pickupLat, r.pickupLng), destinationPoint: point(r.destinationLat, r.destinationLng), stopPoints: [],
     requests: r.specialRequests.map(name => ({ type: null, name })),
   };

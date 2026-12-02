@@ -76,6 +76,11 @@ namespace TaxiDispatch.Api.Data.HistoryMigrations
                         .HasColumnType("text")
                         .HasColumnName("client_name");
 
+                    b.Property<decimal?>("CommissionAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("commission_amount");
+
                     b.Property<decimal?>("CommissionPercent")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)")
@@ -119,6 +124,11 @@ namespace TaxiDispatch.Api.Data.HistoryMigrations
                         .HasColumnType("numeric(9,6)")
                         .HasColumnName("destination_lng");
 
+                    b.Property<decimal?>("DiscountAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("discount_amount");
+
                     b.Property<decimal?>("DiscountPercent")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)")
@@ -127,6 +137,10 @@ namespace TaxiDispatch.Api.Data.HistoryMigrations
                     b.Property<int?>("DriverId")
                         .HasColumnType("integer")
                         .HasColumnName("driver_id");
+
+                    b.Property<bool?>("DriverMonthlyPayment")
+                        .HasColumnType("boolean")
+                        .HasColumnName("driver_monthly_payment");
 
                     b.Property<string>("DriverName")
                         .HasColumnType("text")
@@ -155,6 +169,16 @@ namespace TaxiDispatch.Api.Data.HistoryMigrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)")
                         .HasColumnName("final_price");
+
+                    b.Property<decimal?>("FullPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("full_price");
+
+                    b.Property<decimal?>("NetPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("net_price");
 
                     b.Property<string>("Note")
                         .HasColumnType("text")
@@ -275,6 +299,16 @@ namespace TaxiDispatch.Api.Data.HistoryMigrations
                     b.Property<string>("UpdatedByName")
                         .HasColumnType("text")
                         .HasColumnName("updated_by_name");
+
+                    b.Property<decimal?>("VatAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("vat_amount");
+
+                    b.Property<decimal?>("VatPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("vat_percent");
 
                     b.Property<int?>("VehicleId")
                         .HasColumnType("integer")

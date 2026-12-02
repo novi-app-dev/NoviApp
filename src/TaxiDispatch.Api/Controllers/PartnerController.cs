@@ -119,11 +119,70 @@ public class PartnerController(TaxiDbContext db, HistoryDbContext history, RideE
             return new PagedResult<PartnerRideDto>(Hide(openRides, internalPartner), openRides.Count, 1, openRides.Count);
         }
 
+        if (await RangeAsync(p, from, to, status, search, ct) is not { } range) return BadRange();
+        var (m, arch) = range;
+        main = m;
+
+        // merge both databases: enough rows from each for the page, newest first
+        var take = page * pageSize;
+        var fromMain = await main.OrderByDescending(r => r.PickupAt ?? r.CreatedAt).ThenByDescending(r => r.Id).Take(take)
+            .Select(PartnerRideDto.Projection).ToListAsync(ct);
+        var fromArchive = (await arch.OrderByDescending(r => r.RideAt).ThenByDescending(r => r.Id).Take(take).ToListAsync(ct))
+            .Select(PartnerRideDto.FromHistory);
+        var total = await main.CountAsync(ct) + await arch.CountAsync(ct);
+        var items = fromMain.Concat(fromArchive)
+            .OrderByDescending(r => r.PickupAt ?? r.CreatedAt).ThenByDescending(r => r.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        return new PagedResult<PartnerRideDto>(Hide(items, internalPartner), total, page, pageSize);
+    }
+
+    /// <summary>Sums of the completed rides in the list (same filters as rides); commission for driver firms only.</summary>
+    [Authorize(Policy = Policies.Partner)]
+    [HttpGet("rides/report/totals")]
+    public async Task<ActionResult<Services.Reports.RideReportTotals>> RideTotals(DateTime? from, DateTime? to,
+        RideStatus? status, string? search, CancellationToken ct = default)
+    {
+        if (await PartnerAsync() is not { } p) return NoCompany();
+        if (p.Role == Roles.InternalPartner && !p.CanSeeRides)
+            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "You may not see rides");
+        if (await RangeAsync(p, from, to, status, search, ct) is not { } range) return BadRange();
+        var (main, arch) = range;
+        return await Services.Reports.RideReport.TotalsAsync(main, arch, p.Role == Roles.InternalPartner, ct);
+    }
+
+    /// <summary>The list as Excel or PDF (format = xlsx | pdf), at most RideReport.MaxRows rides.</summary>
+    [Authorize(Policy = Policies.Partner)]
+    [HttpGet("rides/report/{format:regex(^(xlsx|pdf)$)}")]
+    public async Task<IActionResult> RideFile(string format, [FromServices] IConfiguration config, DateTime? from,
+        DateTime? to, RideStatus? status, string? search, CancellationToken ct = default)
+    {
+        if (await PartnerAsync() is not { } p) return NoCompany();
+        if (p.Role == Roles.InternalPartner && !p.CanSeeRides)
+            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "You may not see rides");
+        if (await RangeAsync(p, from, to, status, search, ct) is not { } range) return BadRange();
+        var (main, arch) = range;
+        var company = await Db.Companies.Where(c => c.Id == p.CompanyId).Select(c => c.Name).FirstOrDefaultAsync(ct);
+        return await RidesController.ReportFileAsync(this, format, main, arch, p.Role == Roles.InternalPartner,
+            from ?? DateTime.UtcNow.AddDays(-30), to ?? DateTime.UtcNow.AddDays(60), config, ct, company);
+    }
+
+    private ObjectResult BadRange() =>
+        Problem(statusCode: 400, title: "from and to are required, to after from, at most one year apart");
+
+    /// <summary>
+    /// The partner's rides in both databases by ride time (default the last 30 days up to 60 days ahead), filtered;
+    /// null = bad range.
+    /// </summary>
+    private async Task<(IQueryable<Ride> Main, IQueryable<Entities.History.RideHistory> Arch)?> RangeAsync(
+        PartnerUser p, DateTime? from, DateTime? to, RideStatus? status, string? search, CancellationToken ct)
+    {
+        var internalPartner = p.Role == Roles.InternalPartner;
         var end = (to ?? DateTime.UtcNow.AddDays(60)).ToUniversalTime();
         var start = (from ?? DateTime.UtcNow.AddDays(-30)).ToUniversalTime();
-        if (end <= start || end > start.AddYears(1) + TimeSpan.FromDays(61))
-            return Problem(statusCode: 400, title: "from and to are required, to after from, at most one year apart");
+        if (end <= start || end > start.AddYears(1) + TimeSpan.FromDays(61)) return null;
 
+        var main = Db.Rides.AsNoTracking();
+        main = internalPartner ? main.Where(r => r.Driver!.CompanyId == p.CompanyId) : main.Where(r => r.CompanyId == p.CompanyId);
         main = main.Where(r => (r.PickupAt ?? r.CreatedAt) >= start && (r.PickupAt ?? r.CreatedAt) < end);
         if (status is not null) main = main.Where(r => r.Status == status);
         var arch = history.Rides.AsNoTracking().Where(r => r.RideAt >= start && r.RideAt < end);
@@ -157,23 +216,16 @@ public class PartnerController(TaxiDbContext db, HistoryDbContext history, RideE
                     || EF.Functions.ILike(r.DriverName ?? "", like, "\\"));
             }
         }
-
-        // merge both databases: enough rows from each for the page, newest first
-        var take = page * pageSize;
-        var fromMain = await main.OrderByDescending(r => r.PickupAt ?? r.CreatedAt).ThenByDescending(r => r.Id).Take(take)
-            .Select(PartnerRideDto.Projection).ToListAsync(ct);
-        var fromArchive = (await arch.OrderByDescending(r => r.RideAt).ThenByDescending(r => r.Id).Take(take).ToListAsync(ct))
-            .Select(PartnerRideDto.FromHistory);
-        var total = await main.CountAsync(ct) + await arch.CountAsync(ct);
-        var items = fromMain.Concat(fromArchive)
-            .OrderByDescending(r => r.PickupAt ?? r.CreatedAt).ThenByDescending(r => r.Id)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToList();
-        return new PagedResult<PartnerRideDto>(Hide(items, internalPartner), total, page, pageSize);
+        return (main, arch);
     }
 
-    /// <summary>A driver firm sees who drove, not the passenger's phone number.</summary>
+    /// <summary>A driver firm sees who drove, not the passenger's phone number; a customer company never sees the commission.</summary>
     private static List<PartnerRideDto> Hide(List<PartnerRideDto> rides, bool internalPartner) =>
-        internalPartner ? rides.Select(r => r with { PassengerPhone = null }).ToList() : rides;
+        rides.Select(r => Hide(r, internalPartner)).ToList();
+
+    private static PartnerRideDto Hide(PartnerRideDto r, bool internalPartner) => internalPartner
+        ? r with { PassengerPhone = null }
+        : r with { CommissionPercent = null, CommissionAmount = null, DriverMonthlyPayment = null };
 
     // ---- external partner: order, edit, cancel ----
 
@@ -189,7 +241,7 @@ public class PartnerController(TaxiDbContext db, HistoryDbContext history, RideE
     {
         if (await PartnerAsync() is not { } p) return NoCompany();
         return await Db.Rides.AsNoTracking().Where(r => r.Id == id && r.CompanyId == p.CompanyId)
-            .Select(PartnerRideDto.Projection).FirstOrDefaultAsync() is { } dto ? dto : NotFound();
+            .Select(PartnerRideDto.Projection).FirstOrDefaultAsync() is { } dto ? Hide(dto, false) : NotFound();
     }
 
     /// <summary>New order for the company: tariff, payment type, discount and signature always from the company; source = web.</summary>
@@ -351,7 +403,22 @@ public record PartnerRideDto(
             r.AssignedAt, r.PickedUpAt, r.CompletedAt, r.CancelledAt, r.CancelReason,
             r.RouteDistanceKm, r.EstimatedPriceMin, r.EstimatedPriceMax, r.FinalPrice,
             r.Categories.Select(c => c.CategoryId).ToList(),
-            r.Categories.Select(c => c.Category.Name).ToList());
+            r.Categories.Select(c => c.Category.Name).ToList())
+        {
+            FullPrice = r.FullPrice, DiscountAmount = r.DiscountAmount, VatPercent = r.VatPercent, VatAmount = r.VatAmount,
+            NetPrice = r.NetPrice, CommissionPercent = r.CommissionPercent, CommissionAmount = r.CommissionAmount,
+            DriverMonthlyPayment = r.DriverMonthlyPayment,
+        };
+
+    /// <summary>Price breakdown of a completed ride. Commission only for driver firms (cleared for customers by Hide).</summary>
+    public decimal? FullPrice { get; init; }
+    public decimal? DiscountAmount { get; init; }
+    public decimal? VatPercent { get; init; }
+    public decimal? VatAmount { get; init; }
+    public decimal? NetPrice { get; init; }
+    public decimal? CommissionPercent { get; init; }
+    public decimal? CommissionAmount { get; init; }
+    public bool? DriverMonthlyPayment { get; init; }
 
     public static PartnerRideDto FromHistory(Entities.History.RideHistory r) =>
         new(r.Id, r.Status, r.Source, true, r.CreatedAt, r.CreatedByName,
@@ -363,7 +430,12 @@ public record PartnerRideDto(
             r.DriverName, r.DriverNumber, r.VehicleRegistration,
             r.AssignedAt, r.PickedUpAt, r.CompletedAt, r.CancelledAt, r.CancelReason,
             r.RouteDistanceKm, r.EstimatedPriceMin, r.EstimatedPriceMax, r.FinalPrice,
-            [], [.. r.SpecialRequests]);
+            [], [.. r.SpecialRequests])
+        {
+            FullPrice = r.FullPrice, DiscountAmount = r.DiscountAmount, VatPercent = r.VatPercent, VatAmount = r.VatAmount,
+            NetPrice = r.NetPrice, CommissionPercent = r.CommissionPercent, CommissionAmount = r.CommissionAmount,
+            DriverMonthlyPayment = r.DriverMonthlyPayment,
+        };
 }
 
 /// <summary>What a partner may set on an order; the rest (company, tariff, payment, discount) comes from the company.</summary>

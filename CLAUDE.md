@@ -344,6 +344,21 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   "Hide 5 days" per row / "Hide all for 5 days" in the badge list (user's request): `POST /api/documents/snooze {items[]}`
   (any staff) → `document_snoozes` (per user, per owner + document type, keeps the document number: a renewed
   document with a new number warns again; `DocumentExpiry.SnoozeDays` = 5); `expiring` leaves out the caller's snoozed ones.
+- Payment breakdown + monthly drivers (user's choices: flag + amount on the driver, commission = paid price (with VAT) × %,
+  VAT rate = the invoice rule): `drivers.monthly_payment` / `monthly_fee` (fee only with the flag, 400 otherwise; admin
+  Drivers form hides Commission % while ticked). `Services/RidePayment.cs` (`RidePayment.ApplyAsync`, `VatRate.ForAsync` /
+  `Split`, also used by InvoiceService) fills on `Complete` (freeze) and `PUT final` (keeps the frozen %, flag, VAT rate):
+  `rides.full_price` (tariff price before the discount; typed price → final / (1 − d%)), `discount_amount`, `vat_percent`,
+  `vat_amount`, `net_price`, `commission_percent` (monthly = 0, else driver's, else app_settings), `commission_amount`,
+  `driver_monthly_payment`; check `chk_rides_payment` (only completed / deleted). Migration `RidePaymentBreakdown` backfilled
+  older completed rides (triggers off); `ride_history` got the columns (`HistoryRidePayment`, not backfilled).
+  `RideDto` / `PartnerRideDto` init props (partner commission cleared for external partners in `Hide`).
+- Rides list totals + export (user's choices: extend Ride search + partner Rides tab, filtered list + totals, PDF landscape;
+  commission for Admin, Supervisor, driver firms only): `Services/Reports/RideReport.cs` (totals over completed rides,
+  Excel ClosedXML, PDF MigraDoc with `InvoiceFonts`, max 20 000 rows → 400). `GET /api/rides/report/{totals|xlsx|pdf}`
+  (same filters as GET /api/rides, `Filter()`), `/api/rides/history/report/...` (Supervisor), `/api/partner/rides/report/...`.
+  Front end `components/RidePayment.tsx` (`ReportBar`, `paymentFacts`, `commissionText`) in RideSearch, RideDetails,
+  PartnerRides (Internal only). Note: `GET /api/rides` still returns commission fields to dispatchers (UI hides them).
 - Ride search page `/dispatch/rides` (`components/RideSearch.tsx`, lazy, all staff; Archive tab = supervisors):
   `GET /api/rides` got `search` (ILIKE via `Infrastructure/SearchText.Like`, "#id" = ride id), `paymentTypeId`, `byPickup`;
   `GET /api/rides/history` got `status`, `paymentTypeId`, `search`. `components/PageShell.tsx` = header + TopNav for pages.

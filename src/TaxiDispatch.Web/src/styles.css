@@ -417,6 +417,14 @@ table.grid tr.selected td { background: #e6efff; }
 table.grid .num { text-align: right; white-space: nowrap; }
 table.grid .nowrap { white-space: nowrap; }
 .pager { display: flex; gap: 8px; align-items: center; }
+/* rides list: totals of the whole filtered list + Excel / PDF export (components/RidePayment.tsx) */
+.report-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap;
+  padding: 8px 10px; margin-bottom: 8px; background: var(--hover); border: 1px solid var(--border); border-radius: var(--radius); }
+.report-totals { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; }
+.report-totals > div { display: flex; flex-direction: column; }
+.report-totals dt { color: var(--muted); font-size: 12px; }
+.report-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
+.report-export { display: flex; gap: 6px; }
 .status-badge { display: inline-block; padding: 0 7px; border-radius: 10px; font-size: 12px; background: #e8ecf2; white-space: nowrap; }
 .status-badge.Ordered { background: #fde2e2; } .status-badge.Assigned { background: #ffe8d1; } .status-badge.PickedUp { background: #dde8ff; }
 .status-badge.Completed { background: #dcf3e6; } .status-badge.Cancelled, .status-badge.NoShow { background: #eceef1; color: var(--muted); }
@@ -469,7 +477,8 @@ fieldset.requests.read-only { margin: 0; }
 .poly-tools .seg button.on { background: #e8f0fe; font-weight: 600; }
 .poly-tools .seg i, .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; }
 .legend { margin: 0 0 6px; }
-.poi-map { height: 360px; border: 1px solid var(--border); border-radius: var(--radius); margin: 4px 0 8px; max-width: 920px; }
+/* fills the window height (Save / Delete stay visible below it) and the full form width */
+.poi-map { height: max(420px, calc(100vh - 340px)); border: 1px solid var(--border); border-radius: var(--radius); margin: 4px 0 8px; }
 .poi-pin { width: 26px; height: 26px; border-radius: 50%; background: #c88a00; color: #fff; display: flex; align-items: center; justify-content: center;
   font-size: 15px; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .poly-map { height: 480px; border: 1px solid var(--border); border-radius: var(--radius); }

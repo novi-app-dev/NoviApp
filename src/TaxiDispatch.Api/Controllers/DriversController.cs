@@ -208,14 +208,14 @@ public class DriversController(TaxiDbContext db, PhoneNormalizer phones, IPasswo
 public record DriverDto(
     int Id, string Name, string Surname, string? DriverNumber, string Phone, string? Email, bool HasPassword, bool Blocked,
     int? CompanyId, string? Company, int? DefaultVehicleId, string? DefaultVehicle,
-    string? Note, string? Address, DateOnly? Birthdate, decimal? CommissionPercent,
+    string? Note, string? Address, DateOnly? Birthdate, decimal? CommissionPercent, bool MonthlyPayment, decimal? MonthlyFee,
     bool Active, int? DeactivatedById, DateTime? DeactivatedAt,
     int CreatedById, DateTime CreatedAt, int? UpdatedById, DateTime? UpdatedAt, bool HasPhoto)
 {
     public static readonly System.Linq.Expressions.Expression<Func<Driver, DriverDto>> Projection =
         d => new DriverDto(d.Id, d.Name, d.Surname, d.DriverNumber, d.Phone, d.Email, d.PasswordHash != null, d.Blocked,
             d.CompanyId, d.Company!.Name, d.DefaultVehicleId, d.DefaultVehicle!.Registration, d.Note, d.Address, d.Birthdate,
-            d.CommissionPercent,
+            d.CommissionPercent, d.MonthlyPayment, d.MonthlyFee,
             d.Active, d.DeactivatedById, d.DeactivatedAt,
             d.CreatedById, d.CreatedAt, d.UpdatedById, d.UpdatedAt, d.Photo != null);
 }
@@ -235,13 +235,17 @@ public record DriverRequest(
     string? Note,
     [MaxLength(300)] string? Address,
     DateOnly? Birthdate,
-    [Range(0, 100)] decimal? CommissionPercent = null)
+    [Range(0, 100)] decimal? CommissionPercent = null,
+    bool MonthlyPayment = false,
+    [Range(0, 100000)] decimal? MonthlyFee = null)
 {
     /// <summary>Copies the fields (not the password); returns a 400 result when the phone number is not valid.</summary>
     public ActionResult? ApplyTo(Driver d, PhoneNormalizer phones)
     {
         var phone = phones.Normalize(Phone);
         if (phone is null) return new BadRequestObjectResult(new ProblemDetails { Status = 400, Title = "Phone is not a valid number" });
+        if (MonthlyFee is not null && !MonthlyPayment)
+            return new BadRequestObjectResult(new ProblemDetails { Status = 400, Title = "A monthly amount needs the monthly payment option" });
         d.Name = Name;
         d.Surname = Surname;
         d.DriverNumber = string.IsNullOrWhiteSpace(DriverNumber) ? null : DriverNumber.Trim();
@@ -254,6 +258,8 @@ public record DriverRequest(
         d.Address = Address;
         d.Birthdate = Birthdate;
         d.CommissionPercent = CommissionPercent;
+        d.MonthlyPayment = MonthlyPayment;
+        d.MonthlyFee = MonthlyPayment ? MonthlyFee : null;
         return null;
     }
 }

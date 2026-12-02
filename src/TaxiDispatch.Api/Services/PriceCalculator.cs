@@ -24,6 +24,9 @@ public static class PriceCalculator
     public static decimal Final(Tariff t, decimal km, int waitMinutes, decimal? discountPercent) =>
         Round(Discount(Base(t, km) + waitMinutes / 60m * t.WaitTimeHour, discountPercent));
 
+    /// <summary>The final price before the discount (what <see cref="Final"/> would be without one).</summary>
+    public static decimal FullFinal(Tariff t, decimal km, int waitMinutes) => Final(t, km, waitMinutes, null);
+
     private static decimal Discount(decimal price, decimal? percent) =>
         percent is > 0 ? price * (1 - percent.Value / 100m) : price;
 

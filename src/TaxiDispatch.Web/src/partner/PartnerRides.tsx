@@ -6,9 +6,10 @@ import type { RideStatus } from "../api/types";
 import { Dialog } from "../components/Dialog";
 import { StatusBadge, statusName } from "../components/StatusBadge";
 import { useToast } from "../components/Toast";
-import { dateTime, priceRange } from "../format";
+import { dateTime, money, priceRange } from "../format";
 import { locale, t } from "../i18n";
-import { canCancelRide, canEditRide, point, useOpenPartnerRides, usePartnerRides, type PartnerMe, type PartnerRide, type RideFilter } from "./api";
+import { canCancelRide, canEditRide, point, rideFilterQuery, useOpenPartnerRides, usePartnerRides, type PartnerMe, type PartnerRide, type RideFilter } from "./api";
+import { commissionText, paymentFacts, ReportBar } from "../components/RidePayment";
 import { PartnerRideForm } from "./PartnerRideForm";
 import { RideMap } from "../components/RideMap";
 import { hasRidePrice, RidePrice } from "../components/RidePrice";
@@ -32,6 +33,8 @@ export function PartnerRides({ me }: { me: PartnerMe }) {
   const [filter, setFilter] = useState<RideFilter>({ ...form, page: 1 });
   const rides = usePartnerRides(filter, true);
   const [open, setOpen] = useState<Open>(null);
+  // driver firm: totals of its drivers' rides (with commission) + Excel / PDF export of the list
+  const driverFirm = me.companyType === "Internal";
   const pages = rides.data ? Math.max(1, Math.ceil(rides.data.total / rides.data.pageSize)) : 1;
 
   function submit(e: FormEvent) {
@@ -78,8 +81,9 @@ export function PartnerRides({ me }: { me: PartnerMe }) {
               </div>
             )}
           </div>
+          {driverFirm && <ReportBar base="/api/partner/rides/report" query={rideFilterQuery(filter)} />}
           {rides.data.items.length === 0 ? <p className="muted">{t("No rides match.")}</p>
-            : <RideTable rides={rides.data.items} onOpen={r => setOpen({ kind: "ride", ride: r })} />}
+            : <RideTable rides={rides.data.items} payment={driverFirm} onOpen={r => setOpen({ kind: "ride", ride: r })} />}
         </div>
       )}
 
@@ -99,12 +103,13 @@ export function PartnerRides({ me }: { me: PartnerMe }) {
   );
 }
 
-function RideTable({ rides, onOpen }: { rides: PartnerRide[]; onOpen: (r: PartnerRide) => void }) {
+/** payment = driver firm's list: VAT and commission columns. */
+function RideTable({ rides, payment = false, onOpen }: { rides: PartnerRide[]; payment?: boolean; onOpen: (r: PartnerRide) => void }) {
   return (
     <div className="table-scroll">
       <table className="grid search-results">
         <thead>
-          <tr><th>#</th><th>{t("When")}</th><th>{t("Status")}</th><th>{t("Passenger")}</th><th>{t("Pickup → destination")}</th><th>{t("Driver")}</th><th className="num">{t("Price")}</th></tr>
+          <tr><th>#</th><th>{t("When")}</th><th>{t("Status")}</th><th>{t("Passenger")}</th><th>{t("Pickup → destination")}</th><th>{t("Driver")}</th><th className="num">{t("Price")}</th>{payment && <><th className="num">{t("VAT")}</th><th className="num">{t("Commission")}</th></>}</tr>
         </thead>
         <tbody>
           {rides.map(r => (
@@ -117,6 +122,10 @@ function RideTable({ rides, onOpen }: { rides: PartnerRide[]; onOpen: (r: Partne
               <td>{r.pickupAddress}{r.destinationAddress && <div className="muted small">→ {r.destinationAddress}</div>}</td>
               <td>{r.driver ? `${r.driver}${r.vehicle ? ` · ${r.vehicle}` : ""}` : <span className="muted">–</span>}</td>
               <td className="num"><RidePrice status={r.status} finalPrice={r.finalPrice} estimatedPriceMin={r.estimatedPriceMin} estimatedPriceMax={r.estimatedPriceMax} /></td>
+              {payment && <>
+                <td className="num">{hasRidePrice(r.status) && r.vatAmount != null ? money(r.vatAmount) : ""}</td>
+                <td className="num nowrap">{hasRidePrice(r.status) && r.finalPrice != null ? commissionText(r) : ""}</td>
+              </>}
             </tr>
           ))}
         </tbody>
@@ -160,6 +169,8 @@ function RideCard({ ride: r, me, onEdit, onClose, onCancelled }: {
     [t("Driver"), r.driver ? `${r.driver}${r.driverNumber ? ` #${r.driverNumber}` : ""}${r.vehicle ? ` · ${r.vehicle}` : ""}` : "–"],
     [hasRidePrice(r.status) ? t("Ride price") : t("Info price"), <RidePrice key="p" status={r.status} finalPrice={r.finalPrice} estimatedPriceMin={r.estimatedPriceMin} estimatedPriceMax={r.estimatedPriceMax} />],
     ...(hasRidePrice(r.status) && r.estimatedPriceMin != null ? [[t("Info price"), priceRange(r.estimatedPriceMin, r.estimatedPriceMax)] as [string, ReactNode]] : []),
+    // the API sends the commission only to driver firms
+    ...(hasRidePrice(r.status) ? paymentFacts(r, me.companyType === "Internal").filter(([k]) => k !== t("Paid")) : []),
   ];
   if (r.specialRequests.length) facts.push([t("Special requests"), r.specialRequests.join(", ")]);
   if (r.note) facts.push([t("Note"), r.note]);

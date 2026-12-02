@@ -40,8 +40,7 @@ public class InvoiceService(TaxiDbContext db, HistoryDbContext history, IConfigu
 
         // VAT is included in the ride price: a taxable company's own rate, else the settings rate
         var vatPercent = company is { TaxableEntity: true, DefaultTaxRate: { } own } ? own : settings.VatPercent;
-        var net = Math.Round(gross / (1 + vatPercent / 100m), 2, MidpointRounding.AwayFromZero);
-        var vat = gross - net;
+        var (net, vat) = VatRate.Split(gross, vatPercent);
 
         var now = DateTime.UtcNow;
         var today = DateOnly.FromDateTime(ToLocal(now));

@@ -49,6 +49,15 @@ export interface Ride {
   finalPrice: number | null;
   finalDistanceKm: number | null;
   waitMinutes: number | null;
+  /** Payment breakdown saved on completion (null otherwise): see components/RidePayment.tsx. */
+  fullPrice?: number | null;
+  discountAmount?: number | null;
+  vatPercent?: number | null;
+  vatAmount?: number | null;
+  netPrice?: number | null;
+  commissionPercent?: number | null;
+  commissionAmount?: number | null;
+  driverMonthlyPayment?: boolean | null;
   zoneId: number | null;
   zone: string | null;
   standId: number | null;

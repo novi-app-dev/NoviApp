@@ -7,6 +7,7 @@ using TaxiDispatch.Api.Entities;
 using TaxiDispatch.Api.Infrastructure;
 using TaxiDispatch.Api.Services;
 using TaxiDispatch.Api.Services.Geo;
+using TaxiDispatch.Api.Services.Reports;
 using TaxiDispatch.Api.Services.Units;
 
 namespace TaxiDispatch.Api.Controllers;
@@ -31,7 +32,59 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
     {
         pageSize = Math.Clamp(pageSize, 1, 500);
         page = Math.Max(page, 1);
-        var q = Db.Rides.AsQueryable();
+        var q = Filter(status, from, to, driverId, companyId, clientId, phoneNumberId, phone, paymentTypeId, search, byPickup);
+        var total = await q.CountAsync();
+        var ordered = byPickup ? q.OrderByDescending(r => r.PickupAt ?? r.CreatedAt) : q.OrderByDescending(r => r.CreatedAt);
+        var items = await ordered.ThenByDescending(r => r.Id).Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(RideDto.Projection).ToListAsync();
+        return new(items, total, page, pageSize);
+    }
+
+    // ---- rides list totals + export (same filters as GET; commission only for supervisors / admins) ----
+
+    private bool SeesCommission => User.IsInRole(Roles.Supervisor) || User.IsInRole(Roles.Administrator);
+
+    /// <summary>Sums of the completed rides in the filtered list (all pages): full price, discount, paid, VAT, net, commission.</summary>
+    [HttpGet("report/totals")]
+    public async Task<RideReportTotals> ReportTotals(RideStatus? status, DateTime? from, DateTime? to, int? driverId,
+        int? companyId, int? clientId, int? phoneNumberId, string? phone, int? paymentTypeId, string? search,
+        bool byPickup = true, CancellationToken ct = default) =>
+        await RideReport.TotalsAsync(
+            Filter(status, from, to, driverId, companyId, clientId, phoneNumberId, phone, paymentTypeId, search, byPickup),
+            null, SeesCommission, ct);
+
+    /// <summary>The filtered list (all pages, at most RideReport.MaxRows) as Excel or PDF (format = xlsx | pdf).</summary>
+    [HttpGet("report/{format:regex(^(xlsx|pdf)$)}")]
+    public async Task<IActionResult> ReportFile(string format, [FromServices] IConfiguration config, RideStatus? status,
+        DateTime? from, DateTime? to, int? driverId, int? companyId, int? clientId, int? phoneNumberId, string? phone,
+        int? paymentTypeId, string? search, bool byPickup = true, CancellationToken ct = default)
+    {
+        var q = Filter(status, from, to, driverId, companyId, clientId, phoneNumberId, phone, paymentTypeId, search, byPickup);
+        return await ReportFileAsync(this, format, q, null, SeesCommission, from, to, config, ct);
+    }
+
+    /// <summary>Shared by the staff list, the archive and the partner portal.</summary>
+    internal static async Task<IActionResult> ReportFileAsync(ControllerBase c, string format, IQueryable<Ride>? main,
+        IQueryable<Entities.History.RideHistory>? arch, bool withCommission, DateTime? from, DateTime? to,
+        IConfiguration config, CancellationToken ct, string? owner = null)
+    {
+        var rows = await RideReport.RowsAsync(main, arch, ct);
+        if (rows is null)
+            return c.Problem(statusCode: 400, title: $"Too many rides to export (more than {RideReport.MaxRows}): narrow the filters");        var totals = await RideReport.TotalsAsync(main, arch, withCommission, ct);
+        var lang = Languages.FromRequest(c.HttpContext);
+        var toLocal = RideReport.LocalTime(config);
+        var title = Messages.T("Rides", lang) + (owner is null ? "" : $" · {owner}");
+        var subtitle = RideReport.Period(from, to, toLocal);
+        var stamp = toLocal(DateTime.UtcNow).ToString("yyyy-MM-dd");
+        return format == "pdf"
+            ? c.File(RideReport.Pdf(rows, totals, title, subtitle, withCommission, lang, toLocal), RideReport.PdfType, $"rides-{stamp}.pdf")
+            : c.File(RideReport.Excel(rows, totals, title, subtitle, withCommission, lang, toLocal), RideReport.XlsxType, $"rides-{stamp}.xlsx");
+    }
+
+    private IQueryable<Ride> Filter(RideStatus? status, DateTime? from, DateTime? to, int? driverId, int? companyId,
+        int? clientId, int? phoneNumberId, string? phone, int? paymentTypeId, string? search, bool byPickup)
+    {
+        var q = Db.Rides.AsNoTracking();
         if (status is not null) q = q.Where(r => r.Status == status);
         if (byPickup)
         {
@@ -70,11 +123,7 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
                     || (r.Company != null && EF.Functions.ILike(r.Company.Name, like, "\\")));
             }
         }
-        var total = await q.CountAsync();
-        var ordered = byPickup ? q.OrderByDescending(r => r.PickupAt ?? r.CreatedAt) : q.OrderByDescending(r => r.CreatedAt);
-        var items = await ordered.ThenByDescending(r => r.Id).Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(RideDto.Projection).ToListAsync();
-        return new(items, total, page, pageSize);
+        return q;
     }
 
     /// <summary>Dispatcher board: ordered, assigned and picked-up rides, by pickup time (as-soon-as-possible rides by order time).</summary>
@@ -293,12 +342,15 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
         r.CompletedAt = DateTime.UtcNow;
         r.FinalDistanceKm = req.FinalDistanceKm ?? r.RouteDistanceKm;
         r.WaitMinutes = req.WaitMinutes;
-        r.FinalPrice = req.FinalPrice ?? (r.FinalDistanceKm is { } km
-            ? PriceCalculator.Final(r.Tariff, km, req.WaitMinutes ?? 0, r.DiscountPercent)
-            : null);
-        // company / driver split frozen now: the driver's own % else the global default
-        r.CommissionPercent = await Db.Drivers.Where(d => d.Id == r.DriverId).Select(d => d.CommissionPercent).FirstOrDefaultAsync()
-            ?? await SettingsController.CommissionPercentAsync(Db);
+        decimal? computedFull = null;
+        if (req.FinalPrice is null && r.FinalDistanceKm is { } km)
+        {
+            r.FinalPrice = PriceCalculator.Final(r.Tariff, km, req.WaitMinutes ?? 0, r.DiscountPercent);
+            computedFull = PriceCalculator.FullFinal(r.Tariff, km, req.WaitMinutes ?? 0);
+        }
+        else r.FinalPrice = req.FinalPrice;
+        // payment terms frozen now: monthly payment = 0 %, else the driver's own % else the global default; VAT + amounts
+        await RidePayment.ApplyAsync(Db, r, computedFull, freeze: true);
         await Db.SaveChangesAsync();
         await notify.RideChanged(r.Id);
         return (await Get(id)).Value!;
@@ -393,6 +445,7 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
         r.FinalPrice = req.FinalPrice;
         r.FinalDistanceKm = req.FinalDistanceKm;
         r.WaitMinutes = req.WaitMinutes;
+        await RidePayment.ApplyAsync(Db, r, null, freeze: false); // frozen % and VAT rate kept, amounts recomputed
         r.UpdatedById = userId;
         r.UpdatedAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();
@@ -492,7 +545,20 @@ public record RideDto(
             r.Categories.Select(rc => new CategoryDto(rc.Category.Id, rc.Category.TypeId, rc.Category.Type.Type,
                 rc.Category.Name, rc.Category.Description)).ToList(),
             r.CreatedById, r.CreatedAt, r.UpdatedById, r.UpdatedAt,
-            r.Stops.OrderBy(s => s.Position).Select(s => new RideStopDto(s.Address, s.Lat, s.Lng)).ToList());
+            r.Stops.OrderBy(s => s.Position).Select(s => new RideStopDto(s.Address, s.Lat, s.Lng)).ToList())
+        {
+            FullPrice = r.FullPrice, DiscountAmount = r.DiscountAmount, VatPercent = r.VatPercent, VatAmount = r.VatAmount,
+            NetPrice = r.NetPrice, CommissionAmount = r.CommissionAmount, DriverMonthlyPayment = r.DriverMonthlyPayment,
+        };
+
+    /// <summary>Payment breakdown saved on completion (Services/RidePayment.cs); null unless completed with a price.</summary>
+    public decimal? FullPrice { get; init; }
+    public decimal? DiscountAmount { get; init; }
+    public decimal? VatPercent { get; init; }
+    public decimal? VatAmount { get; init; }
+    public decimal? NetPrice { get; init; }
+    public decimal? CommissionAmount { get; init; }
+    public bool? DriverMonthlyPayment { get; init; }
 
     /// <summary>Ordered ride whose last offer the driver declined or let time out (board / ride details); else null.</summary>
     public DeclinedOfferDto? DeclinedOffer { get; init; }

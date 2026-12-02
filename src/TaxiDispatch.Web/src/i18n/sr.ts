@@ -901,5 +901,18 @@ const sr: Dictionary = {
   "On shift: {driver} since {time}": "U smeni: {driver} od {time}",
   "on pause since {time}": "na pauzi od {time}",
   "End shift": "Završi smenu",
+  // payment breakdown + rides list export
+  "Fixed monthly payment": "Fiksno mesečno plaćanje",
+  "Monthly amount €": "Mesečni iznos €",
+  "No commission per ride for this driver": "Ovaj vozač ne plaća proviziju po vožnji",
+  "Monthly payment": "Mesečno plaćanje",
+  "Full price": "Puna cena",
+  "Paid": "Plaćeno",
+  "VAT {pct}": "PDV {pct}",
+  "net": "neto",
+  "Commission": "Provizija",
+  "VAT": "PDV",
+  "Net": "Neto",
+  "Exporting…": "Izvozim …",
 };
 export default sr;

@@ -20,7 +20,17 @@ export interface PartnerRide {
   assignedAt: string | null; pickedUpAt: string | null; completedAt: string | null; cancelledAt: string | null; cancelReason: string | null;
   routeDistanceKm: number | null; estimatedPriceMin: number | null; estimatedPriceMax: number | null; finalPrice: number | null;
   categoryIds: number[]; specialRequests: string[];
+  /** Payment breakdown of a completed ride; commission only for driver firms. */
+  fullPrice?: number | null; discountAmount?: number | null; vatPercent?: number | null; vatAmount?: number | null;
+  netPrice?: number | null; commissionPercent?: number | null; commissionAmount?: number | null; driverMonthlyPayment?: boolean | null;
 }
+
+/** Query string of the rides list filters (shared by the list, the totals and the exports). */
+export const rideFilterQuery = (f: Omit<RideFilter, "page">) => q({
+  from: f.from ? new Date(f.from + "T00:00").toISOString() : null,
+  to: f.to ? new Date(new Date(f.to + "T00:00").getTime() + 86400000).toISOString() : null,
+  status: f.status || null, search: f.search.trim() || null,
+});
 
 export interface PartnerDriver {
   id: number; name: string; surname: string; driverNumber: string | null; phone: string; email: string | null;
@@ -52,11 +62,7 @@ export interface RideFilter { from: string; to: string; status: string; search: 
 export const usePartnerRides = (f: RideFilter, enabled: boolean) =>
   useQuery({
     queryKey: ["partner", "rides", f], enabled,
-    queryFn: () => api<Paged<PartnerRide>>(`/api/partner/rides?${q({
-      from: f.from ? new Date(f.from + "T00:00").toISOString() : null,
-      to: f.to ? new Date(new Date(f.to + "T00:00").getTime() + 86400000).toISOString() : null,
-      status: f.status || null, search: f.search.trim() || null, page: f.page, pageSize: 50,
-    })}`),
+    queryFn: () => api<Paged<PartnerRide>>(`/api/partner/rides?${rideFilterQuery(f)}&${q({ page: f.page, pageSize: 50 })}`),
   });
 
 export const usePartnerUnits = (enabled: boolean) =>

@@ -607,6 +607,15 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("locked_until");
 
+                    b.Property<decimal?>("MonthlyFee")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("monthly_fee");
+
+                    b.Property<bool>("MonthlyPayment")
+                        .HasColumnType("boolean")
+                        .HasColumnName("monthly_payment");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -684,6 +693,8 @@ namespace TaxiDispatch.Api.Data.Migrations
                             t.HasCheckConstraint("chk_drivers_commission", "commission_percent BETWEEN 0 AND 100");
 
                             t.HasCheckConstraint("chk_drivers_deactivated", "(deactivated_by_id IS NULL) = (deactivated_at IS NULL) AND active = (deactivated_at IS NULL)");
+
+                            t.HasCheckConstraint("chk_drivers_monthly_fee", "monthly_fee IS NULL OR (monthly_payment AND monthly_fee >= 0)");
                         });
                 });
 
@@ -1817,6 +1828,11 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("client_id");
 
+                    b.Property<decimal?>("CommissionAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("commission_amount");
+
                     b.Property<decimal?>("CommissionPercent")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)")
@@ -1855,6 +1871,11 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasColumnType("numeric(9,6)")
                         .HasColumnName("destination_lng");
 
+                    b.Property<decimal?>("DiscountAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("discount_amount");
+
                     b.Property<decimal?>("DiscountPercent")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)")
@@ -1863,6 +1884,10 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.Property<int?>("DriverId")
                         .HasColumnType("integer")
                         .HasColumnName("driver_id");
+
+                    b.Property<bool?>("DriverMonthlyPayment")
+                        .HasColumnType("boolean")
+                        .HasColumnName("driver_monthly_payment");
 
                     b.Property<decimal?>("EstimatedPriceMax")
                         .HasPrecision(10, 2)
@@ -1883,6 +1908,16 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)")
                         .HasColumnName("final_price");
+
+                    b.Property<decimal?>("FullPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("full_price");
+
+                    b.Property<decimal?>("NetPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("net_price");
 
                     b.Property<string>("Note")
                         .HasColumnType("text")
@@ -1979,6 +2014,16 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("updated_by_id");
 
+                    b.Property<decimal?>("VatAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("vat_amount");
+
+                    b.Property<decimal?>("VatPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("vat_percent");
+
                     b.Property<int?>("VehicleId")
                         .HasColumnType("integer")
                         .HasColumnName("vehicle_id");
@@ -2072,6 +2117,8 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                             t.HasCheckConstraint("chk_rides_passengers", "passengers BETWEEN 1 AND 20");
 
+                            t.HasCheckConstraint("chk_rides_payment", "(full_price IS NULL AND discount_amount IS NULL AND vat_percent IS NULL AND vat_amount IS NULL AND net_price IS NULL AND commission_amount IS NULL AND driver_monthly_payment IS NULL) OR status IN ('completed', 'deleted')");
+
                             t.HasCheckConstraint("chk_rides_picked_up", "status NOT IN ('picked_up', 'completed') OR picked_up_at IS NOT NULL");
 
                             t.HasCheckConstraint("chk_rides_prebook_alert", "prebook_alert_minutes IS NULL OR prebook_alert_minutes BETWEEN 0 AND 1440");
@@ -2079,6 +2126,8 @@ namespace TaxiDispatch.Api.Data.Migrations
                             t.HasCheckConstraint("chk_rides_source", "source IN ('phone', 'app', 'web', 'street')");
 
                             t.HasCheckConstraint("chk_rides_status", "status IN ('ordered', 'assigning', 'assigned', 'picked_up', 'completed', 'cancelled', 'no_show', 'deleted')");
+
+                            t.HasCheckConstraint("chk_rides_vat", "vat_percent BETWEEN 0 AND 100");
                         });
                 });
 

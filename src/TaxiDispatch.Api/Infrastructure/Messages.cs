@@ -186,6 +186,8 @@ public static partial class Messages
         ["At most 3 stops"] = new("Največ 3 postanki", "Höchstens 3 Zwischenstopps", "Najviše 3 usputne stanice"),
         ["Phone is not a valid number"] = new("Telefonska številka ni veljavna", "Die Telefonnummer ist ungültig",
             "Broj telefona nije ispravan"),
+        ["A monthly amount needs the monthly payment option"] = new("Mesečni znesek zahteva možnost mesečnega plačila",
+            "Ein Monatsbetrag erfordert die Option Monatszahlung", "Mesečni iznos zahteva opciju mesečnog plaćanja"),
         ["Client not found"] = new("Stranke ni", "Kunde nicht gefunden", "Klijent nije pronađen"),
         ["Colour must be 6 hex digits, e.g. D8BFD8"] = new("Barva mora imeti 6 šestnajstiških števk, npr. D8BFD8",
             "Die Farbe muss 6 Hex-Ziffern haben, z. B. D8BFD8", "Boja mora imati 6 heksadecimalnih cifara, npr. D8BFD8"),
@@ -264,6 +266,29 @@ public static partial class Messages
             "{0}: nacrtajte poligon na mapi.", [PolygonNames]),
         ["{0}: every corner must be [lat, lon]."] = new("{0}: vsako oglišče mora biti [lat, lon].", "{0}: Jede Ecke muss [lat, lon] sein.",
             "{0}: svako teme mora biti [lat, lon].", [PolygonNames]),
+
+        // rides list export (Services/Reports/RideReport)
+        ["Too many rides to export (more than {0}): narrow the filters"] = new(
+            "Preveč voženj za izvoz (več kot {0}): zožite iskanje", "Zu viele Fahrten für den Export (mehr als {0}): Filter eingrenzen",
+            "Previše vožnji za izvoz (više od {0}): suzite pretragu"),
+        ["Status"] = new("Status", "Status", "Status"),
+        ["Full price €"] = new("Polna cena €", "Voller Preis €", "Puna cena €"),
+        ["Discount €"] = new("Popust €", "Rabatt €", "Popust €"),
+        ["Paid €"] = new("Plačano €", "Bezahlt €", "Plaćeno €"),
+        ["VAT %"] = new("DDV %", "MwSt. %", "PDV %"),
+        ["VAT €"] = new("DDV €", "MwSt. €", "PDV €"),
+        ["Net €"] = new("Neto €", "Netto €", "Neto €"),
+        ["Commission %"] = new("Provizija %", "Provision %", "Provizija %"),
+        ["Commission €"] = new("Provizija €", "Provision €", "Provizija €"),
+        ["monthly"] = new("mesečno", "monatlich", "mesečno"),
+        ["Ordered"] = new("Naročena", "Bestellt", "Naručena"),
+        ["Assigning"] = new("Ponujena", "Angeboten", "Ponuđena"),
+        ["Assigned"] = new("Dodeljena", "Zugewiesen", "Dodeljena"),
+        ["Picked up"] = new("Potnik v vozilu", "Fahrgast an Bord", "Putnik u vozilu"),
+        ["Completed"] = new("Zaključena", "Abgeschlossen", "Završena"),
+        ["Cancelled"] = new("Preklicana", "Storniert", "Otkazana"),
+        ["No-show"] = new("Ni se pojavil", "Nicht erschienen", "Nije se pojavio"),
+        ["Deleted"] = new("Izbrisana", "Gelöscht", "Obrisana"),
 
         // Excel statements (CompanyStatements)
         ["Summary"] = new("Povzetek", "Übersicht", "Pregled"),

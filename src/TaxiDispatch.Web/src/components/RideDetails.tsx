@@ -8,6 +8,7 @@ import { useRideSuggestion } from "../api/hooks";
 import { useDebounced } from "./AddressInput";
 import { dateTime, docLabel, isUpcomingPrebooking, money, prebookAlertMinutes, time, suggestionReason } from "../format";
 import { hasRidePrice, RidePrice } from "./RidePrice";
+import { paymentFacts } from "./RidePayment";
 import { useToast } from "./Toast";
 import { AuditHistory } from "./AuditHistory";
 import { openMessages } from "./Messages";
@@ -61,6 +62,8 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
         <Fact label={t("When")}>{r.pickupAt ? dateTime(r.pickupAt) : t("As soon as possible")} <span className="muted">· {t("ordered {time}", { time: time(r.createdAt) })}</span></Fact>
         {r.routeDistanceKm != null && <Fact label={t("Route")}>{t("{km} km · {min} min", { km: r.routeDistanceKm, min: r.routeDurationMin })}</Fact>}
         <Fact label={hasRidePrice(r.status) ? t("Ride price") : t("Info price")}><RidePrice status={r.status} finalPrice={r.finalPrice} estimatedPriceMin={r.estimatedPriceMin} estimatedPriceMax={r.estimatedPriceMax} /> <span className="muted">· {r.tariff}{r.discountPercent ? `, −${r.discountPercent}%` : ""}</span></Fact>
+        {hasRidePrice(r.status) && paymentFacts(r, can("supervisor")).filter(([k]) => k !== t("Paid"))
+          .map(([k, v]) => <Fact key={k} label={k}>{v}</Fact>)}
         {r.paymentType && <Fact label={t("Payment")}>{r.paymentType}{r.signatureRequired ? ` · ${t("signature")}` : ""}</Fact>}
         {r.driver && <Fact label={t("Car")}>{r.vehicle ?? t("no car")} · {r.driver}{r.driverNumber ? ` (${r.driverNumber})` : ""}
           {r.driverId != null && <>{" "}<button type="button" className="small" onClick={() => openMessages({ driverId: r.driverId!, rideId: r.id })}

@@ -102,6 +102,27 @@ public class Ride
     /// <summary>Company's share of the final price, 0–100: the driver's or the global %, frozen when the ride is completed.</summary>
     public decimal? CommissionPercent { get; set; }
 
+    // ---- payment breakdown, saved on completion (Services/RidePayment.cs); NULL unless completed with a price ----
+
+    /// <summary>Price before the discount (= final price when there is no discount).</summary>
+    public decimal? FullPrice { get; set; }
+
+    /// <summary>Full price − final price.</summary>
+    public decimal? DiscountAmount { get; set; }
+
+    /// <summary>VAT rate included in the final price (taxable company's rate, else the invoice settings rate).</summary>
+    public decimal? VatPercent { get; set; }
+    public decimal? VatAmount { get; set; }
+
+    /// <summary>Final price without VAT.</summary>
+    public decimal? NetPrice { get; set; }
+
+    /// <summary>Company's share in €: final price × commission %.</summary>
+    public decimal? CommissionAmount { get; set; }
+
+    /// <summary>The driver was on a fixed monthly payment when the ride ended (commission 0).</summary>
+    public bool? DriverMonthlyPayment { get; set; }
+
     /// <summary>Straight-line metres from the car's live position to the pickup when the ride was assigned (NULL = no position).</summary>
     public int? AssignDistanceM { get; set; }
 

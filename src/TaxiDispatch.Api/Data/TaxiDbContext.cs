@@ -275,9 +275,11 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.DeactivatedById).OnDelete(DeleteBehavior.Restrict);
             e.Property(x => x.CommissionPercent).HasPrecision(5, 2);
+            e.Property(x => x.MonthlyFee).HasPrecision(10, 2);
             e.ToTable(t =>
             {
                 t.HasCheckConstraint("chk_drivers_commission", "commission_percent BETWEEN 0 AND 100");
+                t.HasCheckConstraint("chk_drivers_monthly_fee", "monthly_fee IS NULL OR (monthly_payment AND monthly_fee >= 0)");
                 t.HasCheckConstraint("chk_drivers_deactivated",
                     "(deactivated_by_id IS NULL) = (deactivated_at IS NULL) AND active = (deactivated_at IS NULL)");
             });
@@ -404,6 +406,10 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.Property(x => x.EstimatedPriceMin).HasPrecision(10, 2);
             e.Property(x => x.EstimatedPriceMax).HasPrecision(10, 2);
             e.Property(x => x.FinalPrice).HasPrecision(10, 2);
+            foreach (var p in new[] { nameof(Ride.FullPrice), nameof(Ride.DiscountAmount), nameof(Ride.VatAmount),
+                         nameof(Ride.NetPrice), nameof(Ride.CommissionAmount) })
+                e.Property(p).HasPrecision(10, 2);
+            e.Property(x => x.VatPercent).HasPrecision(5, 2);
             e.Property(x => x.CancelReason).HasMaxLength(300);
             e.Property(x => x.Version).IsRowVersion(); // maps to the xmin system column, no extra column
 
@@ -447,6 +453,12 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
                 t.HasCheckConstraint("chk_rides_cancelled",
                     "status NOT IN ('cancelled', 'no_show') OR cancelled_at IS NOT NULL");
                 t.HasCheckConstraint("chk_rides_commission", "commission_percent BETWEEN 0 AND 100");
+                // the payment breakdown belongs to the ride price: only on a completed (or later deleted) ride
+                t.HasCheckConstraint("chk_rides_payment",
+                    "(full_price IS NULL AND discount_amount IS NULL AND vat_percent IS NULL AND vat_amount IS NULL " +
+                    "AND net_price IS NULL AND commission_amount IS NULL AND driver_monthly_payment IS NULL) " +
+                    "OR status IN ('completed', 'deleted')");
+                t.HasCheckConstraint("chk_rides_vat", "vat_percent BETWEEN 0 AND 100");
                 t.HasCheckConstraint("chk_rides_assign_distance", "assign_distance_m >= 0");
             });
         });
