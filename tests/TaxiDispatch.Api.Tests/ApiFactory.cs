@@ -49,6 +49,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // the shared admin token must outlive the whole run (real default: 15 min, renewed by the refresh cookie)
         builder.UseSetting("Jwt:AccessMinutes", "600");
         builder.UseSetting("Pbx:ApiKey", PbxKey);
+        builder.UseSetting("Https:Required", "false"); // the test server speaks plain http (HttpsTests turn it on)
         builder.UseSetting("Units:FeedUrl", "");
         builder.UseSetting("Shifts:TimeoutCheck", "false"); // ShiftTests call EndSilentAsync themselves
         builder.UseSetting("RideOffers:TimeoutCheck", "false"); // RideOfferTests call ExpireAsync themselves

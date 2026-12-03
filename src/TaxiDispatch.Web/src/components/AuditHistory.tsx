@@ -48,20 +48,40 @@ const FIELD_LABEL: Record<string, string> = {
   username: t("Username"), full_name: t("Full name"), extension: t("Phone extension"), language: t("Language"),
   role_id: t("Role"), partner_can_see_rides: t("May see the rides of the company's drivers"),
   disabled_at: t("Disabled"), disabled_by_id: t("Disabled by"),
+  // payment types
+  code: t("Code"), call_center: t("Call center can choose it"), user: t("Customers can choose it in the app"),
+  // system settings (app_settings keys)
+  CommissionPercent: t("Default commission %"),
+  DocumentWarnDays: `${t("Document warnings")} – ${t("Warn days ahead")}`,
+  OrderFormTabOrder: t("Order form – Tab and Enter order"),
+  PrebookAlertOptions: `${t("Pre-booked rides")} – ${t("Choices (minutes)")}`,
+  PrebookAlertDefault: `${t("Pre-booked rides")} – ${t("Preselected")}`,
+  RideOfferTimeoutSeconds: `${t("Ride offers")} – ${t("Time to answer (seconds)")}`,
+  ShiftTimeoutMinutes: `${t("Driver shifts")} – ${t("End a silent shift after (minutes)")}`,
 };
 
 /** Same column, other meaning per record kind. */
 const KIND_FIELD_LABEL: Record<string, Record<string, string>> = {
   user: { password_hash: t("Password") },
+  invoice_settings: {
+    issuer_name: t("Company name"), post_city: t("Post code and town"), vat_id: t("VAT ID"),
+    registration_number: t("Registration number"), iban: "IBAN", bank: t("Bank"), swift: "SWIFT", web: t("Web"),
+    footer_text: t("Footer text"), vat_percent: t("VAT % included in ride prices"), number_prefix: t("Invoice number prefix"),
+    due_days: t("Days to pay (companies paying monthly)"), logo: t("Logo"), logo_content_type: t("Logo"),
+  },
 };
 
 const KIND_LABEL: Record<string, string> = {
   driver: t("Driver"), vehicle: t("Vehicle"), ride: t("Ride"),
   driver_document: t("Document"), vehicle_document: t("Document"),
-  company: t("Company"), tariff: t("Tariff"), user: t("User"),
+  company: t("Company"), company_category: t("Special request"), tariff: t("Tariff"), user: t("User"),
+  payment_type: t("Payment type"), setting: t("Setting"), invoice_settings: t("Invoices"),
 };
 
-export type AuditEntity = "drivers" | "vehicles" | "rides" | "companies" | "tariffs" | "users";
+/** Screens whose history mixes record kinds, so each line says which. */
+const MIXED: AuditEntity[] = ["drivers", "vehicles", "companies", "settings"];
+
+export type AuditEntity = "drivers" | "vehicles" | "rides" | "companies" | "tariffs" | "users" | "paymenttypes" | "settings";
 
 const pascal = (s: string) => s.replace(/(^|_)([a-z])/g, (_, __, c: string) => c.toUpperCase());
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
@@ -83,22 +103,30 @@ function show(field: string, v: Json | null): string {
   return typeof v === "object" ? JSON.stringify(v) : String(v);
 }
 
-function summaryText(s: Record<string, Json> | null) {
-  if (!s) return "";
+function summaryText(kind: string, s: Record<string, Json> | null) {
+  if (!s || kind === "setting") return "";
+  if (kind === "company_category") return [s.category as string | null, s.category_type ? t(s.category_type as string) : null].filter(Boolean).join(" · ");
   return [s.document_type ? show("document_type", s.document_type) : null, s.document_number as string | null,
     s.valid_until ? t("valid until {date}", { date: show("valid_until", s.valid_until) }) : null].filter(Boolean).join(" · ");
 }
 
+function opText(e: AuditEntry) {
+  if (e.kind === "company_category") return e.operation === "delete" ? t("removed") : t("added");
+  if (e.kind === "setting" && e.operation === "delete") return t("back to the default");
+  return e.operation === "insert" ? t("created") : e.operation === "delete" ? t("deleted") : t("changed");
+}
+
 /**
- * Change history of a driver, vehicle (with its documents) or ride from the shadow tables: newest first, who and when,
- * each changed field old → new. Supervisors only (the API says 403 otherwise). Collapsed until opened.
+ * Change history of a record from the shadow tables (driver / vehicle with documents, ride, company with its special
+ * requests, tariff, user, payment type), or of the system settings (no id): newest first, who and when, each changed
+ * field old → new. Supervisors only (users: admins; the API says 403 otherwise). Collapsed until opened.
  */
-export function AuditHistory({ entity, id }: { entity: AuditEntity; id: number }) {
+export function AuditHistory({ entity, id }: { entity: AuditEntity; id?: number }) {
   const [open, setOpen] = useState(false);
   statusRows = useRideStatuses().data;
   const history = useQuery({
     queryKey: ["audit", entity, id],
-    queryFn: () => api<AuditEntry[]>(`/api/audit/${entity}/${id}`),
+    queryFn: () => api<AuditEntry[]>(id == null ? `/api/audit/${entity}` : `/api/audit/${entity}/${id}`),
     enabled: open,
   });
   return (
@@ -116,11 +144,9 @@ export function AuditHistory({ entity, id }: { entity: AuditEntity; id: number }
                 <div className="audit-head">
                   <span className="audit-when">{dateTime(e.changedAt)}</span>
                   <b>{e.changedBy ?? t("System")}</b>
-                  <span className={`audit-op ${e.operation}`}>
-                    {e.operation === "insert" ? t("created") : e.operation === "delete" ? t("deleted") : t("changed")}
-                  </span>
-                  {(entity === "drivers" || entity === "vehicles") && <span className="muted">{KIND_LABEL[e.kind] ?? e.kind}</span>}
-                  {e.summary && <span className="muted">{summaryText(e.summary)}</span>}
+                  <span className={`audit-op ${e.operation}`}>{opText(e)}</span>
+                  {MIXED.includes(entity) && <span className="muted">{KIND_LABEL[e.kind] ?? e.kind}</span>}
+                  {e.summary && <span className="muted">{summaryText(e.kind, e.summary)}</span>}
                 </div>
                 {e.changes.length > 0 && (
                   <ul className="audit-changes">

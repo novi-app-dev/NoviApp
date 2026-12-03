@@ -5,6 +5,7 @@ import { FormActions, NumberField, TextAreaField, TextField } from "../fields";
 import { can, useOne, useWrite } from "../useCrud";
 import { fetchBlob, uploadFile } from "../../api/client";
 import { useToast } from "../../components/Toast";
+import { AuditHistory } from "../../components/AuditHistory";
 import { t } from "../../i18n";
 
 interface Settings {
@@ -73,6 +74,7 @@ export function InvoiceSettings(_: SectionProps) {
         <FormActions canWrite={canWrite} busy={write.busy} isNew={false} />
       </form>
       <LogoForm hasLogo={current.data?.hasLogo ?? false} canWrite={canWrite} />
+      {can("supervisor") && <AuditHistory entity="settings" />}
     </div>
   );
 }

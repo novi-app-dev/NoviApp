@@ -914,5 +914,11 @@ const sr: Dictionary = {
   "VAT": "PDV",
   "Net": "Neto",
   "Exporting…": "Izvozim …",
+  "Special request": "Poseban zahtev",
+  "Payment type": "Način plaćanja",
+  "Setting": "Podešavanje",
+  "removed": "uklonjeno",
+  "added": "dodato",
+  "back to the default": "vraćeno na podrazumevano",
 };
 export default sr;

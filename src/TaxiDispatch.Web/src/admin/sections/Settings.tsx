@@ -4,6 +4,7 @@ import { FormActions, NumberField, SelectField, TextField } from "../fields";
 import { can, useOne, useWrite } from "../useCrud";
 import { DEFAULT_TAB_ORDER, effectiveTabOrder, fieldLabel, ORDER_FORM_FIELDS } from "../../tabOrder";
 
+import { AuditHistory } from "../../components/AuditHistory";
 import { t } from "../../i18n";
 const EXAMPLE = 20;
 
@@ -43,6 +44,7 @@ export function Settings(_: SectionProps) {
       <OfferForm />
       <TabOrderForm />
       <QuickMessagesForm />
+      {can("supervisor") && <AuditHistory entity="settings" />}
     </div>
   );
 }

@@ -914,5 +914,11 @@ const de: Dictionary = {
   "VAT": "MwSt.",
   "Net": "Netto",
   "Exporting…": "Exportiere …",
+  "Special request": "Sonderwunsch",
+  "Payment type": "Zahlungsart",
+  "Setting": "Einstellung",
+  "removed": "entfernt",
+  "added": "hinzugefügt",
+  "back to the default": "zurück auf Standard",
 };
 export default de;

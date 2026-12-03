@@ -104,7 +104,9 @@ public class RefreshTokens(TaxiDbContext db, IOptions<JwtOptions> options)
     {
         HttpOnly = true,
         SameSite = SameSiteMode.Strict,
-        Secure = http.Request.IsHttps,
+        // HTTPS-only deployments always mark it Secure (Https:Required, see Infrastructure/HttpsOnly.cs)
+        Secure = http.Request.IsHttps
+            || http.RequestServices.GetService<IOptions<HttpsOptions>>()?.Value.Required == true,
         Path = CookiePath,
         Expires = expiresAt is { } e ? new DateTimeOffset(e, TimeSpan.Zero) : null,
         IsEssential = true

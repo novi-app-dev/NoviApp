@@ -335,7 +335,13 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   Migration `AuditCompaniesTariffsUsers` adds `companies_audit`, `tariffs_audit`, `users_audit` (admin Companies / Tariffs =
   supervisors, Users = Admin only, `AuditController` checks) and extends `audit_row()`: argument `'!col'` = ignored
   completely (not copied, not a change) — users ignore `failed_logins` / `locked_until`, hide `password_hash`.
-  company_categories (special requests) are not audited (composite key, no id column).
+  Migration `AuditPaymentTypesSettings`: `payment_types_audit` + `invoice_settings_audit` (audit_row, logo hidden);
+  `company_categories_audit` (own trigger `audit_company_category()`: record_id = company_id, owner_id = category_id,
+  data = category name + type, insert = added / delete = removed; shown in the company's history, kind `company_category`);
+  `app_settings_audit` (own trigger: key, old_value, new_value; no line when the value stays; delete = back to the
+  built-in value). `GET /api/audit/paymenttypes/{id}`, `GET /api/audit/settings` (app_settings + invoice settings,
+  kind `setting` / `invoice_settings`), both Supervisor. UI: admin Payment types, System settings and Invoices pages
+  (`<AuditHistory entity="settings" />`, no id). canned_messages / ride_statuses are not audited.
 - Document warnings: `Services/DocumentExpiry.cs` = current document per (owner, type) (latest valid_until, active owners),
   local days (Stats:TimeZone). `GET /api/documents/expiring?days=` (any staff), setting `DocumentWarnDays` (default 30,
   `GET/PUT /api/settings/documents`, read any staff / write Admin, admin "Commission & warnings" page). Header badge
@@ -462,8 +468,12 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   Feed status: < 0 offline, 0 free, 1 assigning, 2 on the way to the customer, 3 with the customer.
 
 ## Open items / possible next steps
-1. ~~Real login~~ done (JWT + roles + PBX API key). ~~Refresh tokens, login lockout~~ done. Possible later: HTTPS-only in
-   production (the refresh cookie gets `Secure` automatically on HTTPS requests).
+1. ~~Real login~~ done (JWT + roles + PBX API key). ~~Refresh tokens, login lockout~~ done. ~~HTTPS-only~~ done:
+   `Infrastructure/HttpsOnly.cs`, config section `Https` (`Required` unset = on outside Development: 308 redirect to
+   `Port` (443) + HSTS `HstsDays` + refresh cookie always Secure; `BehindProxy` = trust X-Forwarded-Proto/For from a
+   TLS-ending reverse proxy). Docker compose runs Development → off; tests set `Https:Required` false (`HttpsTests` turn
+   it on). In production the PBX bridge must call the API's https URL (or the API needs `Https:Required` false behind an
+   internal-only proxy).
 2. ~~Drivers and vehicles~~ done. Possible later: expiry warnings for driver/vehicle documents (`valid_until` is indexed),
    matching company special requests against driver + vehicle categories when assigning a ride.
 3. ~~Rides/orders~~ done. ~~Extra stops~~ done. Possible later: auto-suggest nearest free driver (needs driver GPS),
@@ -478,7 +488,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
    decline (real acceptance rate), auction dispatch, invoicing per company, export to Excel.
 7. ~~Admin screens~~ done (`/dispatch/admin`). ~~Document warnings, ride search / history view, company statements~~ done.
    ~~Audit log~~ done for drivers / vehicles / rides / documents / companies / tariffs / users (shadow tables).
-   Possible later: audit of company special requests, payment types, settings.
+   ~~Audit of company special requests, payment types, settings~~ done.
 
 ## Decisions (dispatcher screen)
 - First version scope: board + new order form + rides on the map + nearest free car (user picked all four).

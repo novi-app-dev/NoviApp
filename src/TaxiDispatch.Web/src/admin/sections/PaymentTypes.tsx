@@ -5,6 +5,7 @@ import { CheckField, confirmDelete, FormActions, TextField } from "../fields";
 import { can, useForm, useOne, useWrite } from "../useCrud";
 import type { AdminPaymentType, PaymentTypeRequest } from "../types";
 
+import { AuditHistory } from "../../components/AuditHistory";
 import { t } from "../../i18n";
 export function PaymentTypes({ sel, go }: SectionProps) {
   const one = useOne<AdminPaymentType>(typeof sel === "number" ? `/api/paymenttypes/${sel}` : null);
@@ -18,10 +19,13 @@ export function PaymentTypes({ sel, go }: SectionProps) {
           badge: <>{!p.callCenter && <Badge kind="muted">{t("not call center")}</Badge>}{!p.user && <Badge kind="muted">{t("not in app")}</Badge>}</>,
         })}
         getId={p => p.id} selectedId={typeof sel === "number" ? sel : null} onSelect={go}
-        onNew={canWrite ? () => go("new") : undefined} newLabel={t(t("New payment type"))} />}>
+        onNew={canWrite ? () => go("new") : undefined} newLabel={t("New payment type")} />}>
       {sel === "new" && <PaymentForm key="new" item={null} canWrite={canWrite} onSaved={go} onDeleted={() => go(null)} />}
       {typeof sel === "number" && one.data &&
-        <PaymentForm key={one.data.id} item={one.data} canWrite={canWrite} onSaved={go} onDeleted={() => go(null)} />}
+        <>
+          <PaymentForm key={one.data.id} item={one.data} canWrite={canWrite} onSaved={go} onDeleted={() => go(null)} />
+          {can("supervisor") && <AuditHistory entity="paymenttypes" id={sel} />}
+        </>}
     </Split>
   );
 }

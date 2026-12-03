@@ -16,6 +16,9 @@ using TaxiDispatch.Api.Services.Units;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// HTTPS only outside Development (redirect + HSTS + Secure cookie); Https:BehindProxy for TLS at a reverse proxy
+builder.AddHttpsOnly();
+
 // every connection carries the logged-in user for the audit triggers (drivers_audit, vehicles_audit, rides_audit…)
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<AuditUserInterceptor>();
@@ -193,6 +196,7 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     scope.ServiceProvider.GetRequiredService<HistoryDbContext>().Database.Migrate(); // creates taxi_history if missing
 }
 
+app.UseHttpsOnly();
 app.UseExceptionHandler();
 app.UseStatusCodePages(); // empty 401/403 from the auth middleware become problem+json
 
@@ -204,8 +208,6 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "TaxiDispatch API"));
     app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription().AllowAnonymous();
 }
-
-app.UseHttpsRedirection();
 
 // wwwroot (map page, dispatcher app) is served without login, before authorization; its data calls still need a token
 app.UseStaticFiles();
