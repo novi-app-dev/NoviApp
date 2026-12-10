@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -12,6 +13,7 @@ using TaxiDispatch.Api.Hubs;
 using TaxiDispatch.Api.Infrastructure;
 using TaxiDispatch.Api.Services;
 using TaxiDispatch.Api.Services.Geo;
+using TaxiDispatch.Api.Services.Mail;
 using TaxiDispatch.Api.Services.Units;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -81,6 +83,20 @@ builder.Services.AddScoped<DashboardStats>();
 builder.Services.AddScoped<DocumentExpiry>();
 builder.Services.AddScoped<CompanyStatements>();
 builder.Services.AddHostedService<UnitPollingService>();
+
+// --- Ride-end email to the company (Services/Mail): SMTP (Smtp:Host empty = off), route map on Map:TileUrl tiles ---
+// the admin's mail server (System settings) wins over Smtp:*; its password is encrypted with keys kept in the database
+builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection(SmtpOptions.Section));
+builder.Services.AddDataProtection().SetApplicationName("TaxiDispatch").PersistKeysToDbContext<TaxiDbContext>();
+builder.Services.AddSingleton<MailSettingsStore>();
+builder.Services.AddSingleton<ISmtpSender, SmtpSender>();
+builder.Services.AddHttpClient<RouteMap>(c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(5);
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("TaxiDispatch/1.0 (ride email map)"); // OSM tile policy: identify the app
+});
+builder.Services.AddScoped<RideEmailService>();
+builder.Services.AddHostedService<RideEmailWorker>();
 
 // --- Authentication: JWT for people (POST /api/auth/login), X-Api-Key for the phone system ---
 var jwt = builder.Configuration.GetSection(JwtOptions.Section).Get<JwtOptions>() ?? new JwtOptions();

@@ -48,6 +48,7 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
       <dl className="facts">
         <Fact label={t("Passenger")}>{r.passengerName ?? r.client ?? "–"}{r.passengers > 1 ? ` (${r.passengers})` : ""}</Fact>
         {r.company && <Fact label={t("Company")}>{r.company}</Fact>}
+        {r.mobileUser && <Fact label={t("App user")}>{r.mobileUser}</Fact>}
         {r.passengerPhone && <Fact label={t("Phone")}><a href={`tel:${r.passengerPhone}`}>{r.passengerPhone}</a></Fact>}
         <Fact label={t("Pickup")}>{r.pickupAddress}{r.pickupLat == null && <span className="warn">{" "}{t("(location unknown)")}</span>}</Fact>
         <Fact label={t("Zone")}>{r.zone ?? <span className="muted">{t("outside all zones")}</span>}{r.stand && <span className="muted"> · {t("stand {stand}", { stand: r.stand })}</span>}</Fact>

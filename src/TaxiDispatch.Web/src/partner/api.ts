@@ -1,11 +1,13 @@
 // Partner portal data (/api/partner/*): the API filters everything by the user's company.
 import { useQuery } from "@tanstack/react-query";
 import { api, q } from "../api/client";
-import type { Category, RideSource, RideStatus, Unit } from "../api/types";
+import type { Category, MailLanguage, RideSource, RideStatus, Unit } from "../api/types";
 
 export interface PartnerMe {
   role: string; companyId: number; company: string; companyType: "Internal" | "External";
   canSeeRides: boolean; canOrder: boolean; companyAddress: string | null; categoryIds: number[];
+  /** The company gets the ride-end email: orders choose its language. */
+  companyHasEmail: boolean;
 }
 
 export interface PartnerStop { address: string; lat: number | null; lng: number | null }
@@ -16,6 +18,8 @@ export interface PartnerRide {
   pickupAddress: string; pickupLat: number | null; pickupLng: number | null;
   destinationAddress: string | null; destinationLat: number | null; destinationLng: number | null; stops: PartnerStop[];
   passengerName: string | null; passengerPhone: string | null; passengers: number; note: string | null;
+  /** Language of the ride-end email (null = Slovenian). */
+  mailLanguage?: MailLanguage | null;
   driver: string | null; driverNumber: string | null; vehicle: string | null;
   assignedAt: string | null; pickedUpAt: string | null; completedAt: string | null; cancelledAt: string | null; cancelReason: string | null;
   routeDistanceKm: number | null; estimatedPriceMin: number | null; estimatedPriceMax: number | null; finalPrice: number | null;

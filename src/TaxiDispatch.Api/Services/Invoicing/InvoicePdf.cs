@@ -253,6 +253,9 @@ public sealed class InvoiceFonts : IFontResolver
             ? found
             : throw new InvalidOperationException("No font for invoice PDFs: install fonts-dejavu-core (DejaVu Sans)."));
 
+    /// <summary>The bold font file, null when none is installed (the ride-end email's map labels use it too).</summary>
+    public static string? BoldFile => Candidates.FirstOrDefault(c => File.Exists(c.Bold)).Bold;
+
     public FontResolverInfo? ResolveTypeface(string familyName, bool bold, bool italic) => new(bold ? "bold" : "regular");
 
     public byte[]? GetFont(string faceName) => File.ReadAllBytes(faceName == "bold" ? Files.Value.Bold : Files.Value.Regular);

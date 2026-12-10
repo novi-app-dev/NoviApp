@@ -24,6 +24,9 @@ public class AppSetting
     /// <summary>The preselected "send ahead" minutes (one of the options).</summary>
     public const string PrebookAlertDefault = "PrebookAlertDefault";
 
+    /// <summary>"true" / "false": email the company when its ride is completed (missing row = on).</summary>
+    public const string RideEmailEnabled = "RideEmailEnabled";
+
     public string Key { get; set; } = null!;
     public string Value { get; set; } = null!;
     public int? UpdatedById { get; set; }

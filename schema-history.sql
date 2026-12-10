@@ -137,3 +137,19 @@ VALUES ('20261202074018_HistoryRidePayment', '10.0.14');
 
 COMMIT;
 
+START TRANSACTION;
+ALTER TABLE ride_history ADD mail_language character varying(2);
+
+INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
+VALUES ('20261209081944_HistoryMailLanguage', '10.0.14');
+
+COMMIT;
+
+START TRANSACTION;
+ALTER TABLE ride_history ADD mobile_user_id integer;
+
+INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
+VALUES ('20261210085929_HistoryMobileUser', '10.0.14');
+
+COMMIT;
+

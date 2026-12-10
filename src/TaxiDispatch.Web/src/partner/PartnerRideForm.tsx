@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { usePrebookSetting } from "../api/hooks";
-import { MAX_STOPS, type Estimate } from "../api/types";
+import { MAIL_LANGUAGES, MAX_STOPS, type Estimate, type MailLanguage } from "../api/types";
 import { AddressInput, emptyAddr, type Addr } from "../components/AddressInput";
 import { fromLocalInput, priceRange, toLocalInput } from "../format";
 import { t } from "../i18n";
@@ -29,6 +29,7 @@ export function PartnerRideForm({ me, ride, onDone, onCancel }: {
   const [phone, setPhone] = useState(ride?.passengerPhone ?? "");
   const [passengers, setPassengers] = useState(ride?.passengers ?? 1);
   const [note, setNote] = useState(ride?.note ?? "");
+  const [mailLanguage, setMailLanguage] = useState<MailLanguage | null>(ride?.mailLanguage ?? null);
   const [cats, setCats] = useState<number[]>(ride?.categoryIds ?? me.categoryIds);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -63,7 +64,7 @@ export function PartnerRideForm({ me, ride, onDone, onCancel }: {
       stops: stops.filter(s => s.text.trim()).map(s => ({ address: s.text.trim(), lat: s.lat, lng: s.lng })),
       pickupAt: fromLocalInput(pickupAt), prebookAlertMinutes: pickupAt ? alert : null,
       passengerName: name.trim() || null, passengerPhone: phone.trim() || null, passengers, note: note.trim() || null,
-      categoryIds: cats,
+      categoryIds: cats, mailLanguage,
     };
     try {
       if (ride) await api(`/api/partner/rides/${ride.id}`, { method: "PUT", body });
@@ -113,6 +114,13 @@ export function PartnerRideForm({ me, ride, onDone, onCancel }: {
           <div className="partner-row">
             <label className="partner-field">{t("Passenger")}<input value={name} onChange={e => setName(e.target.value)} maxLength={200} /></label>
             <label className="partner-field">{t("Passenger phone")}<input value={phone} onChange={e => setPhone(e.target.value)} maxLength={30} inputMode="tel" /></label>
+            {me.companyHasEmail && (
+              <label className="partner-field narrow" title={t("Language of the ride email to the company")}>{t("Email")}
+                <select value={mailLanguage ?? "sl"} onChange={e => setMailLanguage(e.target.value as MailLanguage)}>
+                  {MAIL_LANGUAGES.map(l => <option key={l} value={l}>{l.toUpperCase()}</option>)}
+                </select>
+              </label>
+            )}
             <label className="partner-field narrow">{t("Passengers")}
               <input type="number" min={1} max={20} value={passengers} onChange={e => setPassengers(Math.max(1, Number(e.target.value) || 1))} />
             </label>

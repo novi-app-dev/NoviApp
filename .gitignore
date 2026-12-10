@@ -486,3 +486,6 @@ $RECYCLE.BIN/
 
 # dispatcher app build output (npm run build in src/TaxiDispatch.Web)
 src/TaxiDispatch.Api/wwwroot/dispatch/
+
+# TypeScript incremental build info
+*.tsbuildinfo

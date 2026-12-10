@@ -6,7 +6,9 @@ using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Data;
 using TaxiDispatch.Api.Entities;
 using TaxiDispatch.Api.Infrastructure;
+using Microsoft.Extensions.Options;
 using TaxiDispatch.Api.Services;
+using TaxiDispatch.Api.Services.Mail;
 
 namespace TaxiDispatch.Api.Controllers;
 
@@ -145,6 +147,79 @@ public class SettingsController(TaxiDbContext db) : ApiControllerBase(db)
         return NoContent();
     }
 
+    /// <summary>Email the company (companies.email) when its ride is completed: summary, route map, invoice PDF.</summary>
+    [Authorize(Policy = Policies.Staff)]
+    [HttpGet("ride-email")]
+    public async Task<RideEmailSetting> GetRideEmail() => new(await RideEmailEnabledAsync(Db));
+
+    [Authorize(Policy = Policies.Admin)]
+    [HttpPut("ride-email")]
+    public async Task<IActionResult> SetRideEmail(RideEmailSetting req)
+    {
+        if (await ActingUserIdAsync() is not int userId) return NoActingUser();
+        await SetAsync(AppSetting.RideEmailEnabled, req.Enabled ? "true" : "false", userId);
+        await Db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    /// <summary>The mail server for the ride emails (password never sent: hasPassword). Empty host = the server's own setting.</summary>
+    [Authorize(Policy = Policies.Admin)]
+    [HttpGet("mail")]
+    public async Task<MailServerSettingDto> GetMail([FromServices] MailSettingsStore store, CancellationToken ct)
+    {
+        var row = await Db.MailSetup.AsNoTracking().FirstOrDefaultAsync(ct) ?? new MailSettings();
+        var current = await store.CurrentAsync(ct);
+        var server = HttpContext.RequestServices.GetRequiredService<IOptions<SmtpOptions>>().Value;
+        return new(row.Host, row.Port, row.Security, row.UserName, !string.IsNullOrEmpty(row.Password), row.FromAddress,
+            current.Source, string.IsNullOrWhiteSpace(server.Host) ? null : server.Host);
+    }
+
+    /// <summary>Saves the mail server. Password: null = unchanged, "" = removed, else the new one (stored encrypted).</summary>
+    [Authorize(Policy = Policies.Admin)]
+    [HttpPut("mail")]
+    public async Task<IActionResult> SetMail(MailServerSettingRequest req, [FromServices] MailSettingsStore store, CancellationToken ct)
+    {
+        if (await ActingUserIdAsync() is null) return NoActingUser();
+        var row = await Db.MailSetup.FirstOrDefaultAsync(ct);
+        if (row is null) Db.MailSetup.Add(row = new MailSettings());
+        row.Host = Trim(req.Host);
+        row.Port = req.Port;
+        row.Security = req.Security;
+        row.UserName = Trim(req.UserName);
+        row.FromAddress = Trim(req.FromAddress);
+        if (req.Password is not null) row.Password = req.Password.Length == 0 ? null : store.Protect(req.Password);
+        if (row.Host is null && (row.UserName is not null || row.Password is not null))
+            return Problem(statusCode: 400, title: "Enter the mail server");
+        await Db.SaveChangesAsync(ct);
+        store.Invalidate();
+        return NoContent();
+    }
+
+    /// <summary>Sends a short test email with the mail server in use; answers whether it went out and the server's error.</summary>
+    [Authorize(Policy = Policies.Admin)]
+    [HttpPost("mail/test")]
+    public async Task<MailTestResult> TestMail(MailTestRequest req, [FromServices] ISmtpSender smtp, CancellationToken ct)
+    {
+        if (!await smtp.EnabledAsync(ct)) return new(false, Messages.T("Email sending is not set up on the server", Lang));
+        var issuer = await Db.InvoiceSetup.AsNoTracking().Select(i => new { i.IssuerName, i.Email }).FirstOrDefaultAsync(ct);
+        var text = Messages.T("This is a test email from the taxi dispatch system. The mail server works.", Lang);
+        var mail = new OutgoingMail([req.To.Trim()], Messages.T("Test email", Lang),
+            $"<p>{System.Net.WebUtility.HtmlEncode(text)}</p>", text, [], issuer?.IssuerName, issuer?.Email);
+        try
+        {
+            await smtp.SendAsync(mail, ct);
+            return new(true, null);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            return new(false, e.Message);
+        }
+    }
+
+    private string Lang => Languages.FromRequest(HttpContext);
+
+    private static string? Trim(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
     private async Task SetAsync(string key, string value, int userId)
     {
         var s = await Db.AppSettings.FindAsync(key);
@@ -166,6 +241,10 @@ public class SettingsController(TaxiDbContext db) : ApiControllerBase(db)
         await db.AppSettings.Where(s => s.Key == AppSetting.PrebookAlertDefault).Select(s => s.Value).FirstOrDefaultAsync()
             is { } v && int.TryParse(v, out var m) ? m : 15;
 
+    /// <summary>Ride-end email on (the default when not set).</summary>
+    public static async Task<bool> RideEmailEnabledAsync(TaxiDbContext db) =>
+        await db.AppSettings.Where(s => s.Key == AppSetting.RideEmailEnabled).Select(s => s.Value).FirstOrDefaultAsync() != "false";
+
     /// <summary>The global commission %, 0 when not set.</summary>
     public static async Task<decimal> CommissionPercentAsync(TaxiDbContext db) =>
         await db.AppSettings.Where(s => s.Key == AppSetting.CommissionPercent).Select(s => s.Value).FirstOrDefaultAsync()
@@ -186,3 +265,22 @@ public record OrderFormSetting(string[]? TabOrder);
 
 /// <param name="Options">Minutes offered in the order form, e.g. 15, 30, 45, 60.</param>
 public record PrebookSetting(int[] Options, int DefaultMinutes);
+
+public record RideEmailSetting(bool Enabled);
+
+/// <param name="Source">"settings" = this mail server is used; "server" = the server's own setting (host empty here).</param>
+/// <param name="ServerHost">The server's own mail server (used while Host is empty); null = none (sending off).</param>
+public record MailServerSettingDto(string? Host, int Port, MailSecurity Security, string? UserName, bool HasPassword,
+    string? FromAddress, string Source, string? ServerHost);
+
+public record MailServerSettingRequest(
+    [MaxLength(200)] string? Host,
+    [Range(1, 65535)] int Port,
+    MailSecurity Security,
+    [MaxLength(200)] string? UserName,
+    [MaxLength(200)] string? Password,
+    [MaxLength(200), EmailAddress] string? FromAddress);
+
+public record MailTestRequest([Required, MaxLength(200), EmailAddress] string To);
+
+public record MailTestResult(bool Ok, string? Error);

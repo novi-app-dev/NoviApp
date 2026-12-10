@@ -7,6 +7,7 @@ using TaxiDispatch.Api.Entities;
 using TaxiDispatch.Api.Infrastructure;
 using TaxiDispatch.Api.Services;
 using TaxiDispatch.Api.Services.Geo;
+using TaxiDispatch.Api.Services.Mail;
 using TaxiDispatch.Api.Services.Reports;
 using TaxiDispatch.Api.Services.Units;
 
@@ -351,9 +352,26 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
         else r.FinalPrice = req.FinalPrice;
         // payment terms frozen now: monthly payment = 0 %, else the driver's own % else the global default; VAT + amounts
         await RidePayment.ApplyAsync(Db, r, computedFull, freeze: true);
+        // the company gets the ride email (sent in the background, saved together with the completion)
+        await RideEmailService.QueueAsync(Db, r);
         await Db.SaveChangesAsync();
         await notify.RideChanged(r.Id);
         return (await Get(id)).Value!;
+    }
+
+    /// <summary>The ride's emails to the company and the app user (live or archived ride), newest first.</summary>
+    [HttpGet("{id:long}/emails")]
+    public async Task<List<RideEmailDto>> GetEmails(long id, [FromServices] RideEmailService mail, CancellationToken ct) =>
+        await mail.ListAsync(id, ct);
+
+    /// <summary>Sends the ride email now (again) to the current address of the company (to=company, default) or the app user (to=appUser). Completed rides only.</summary>
+    [HttpPost("{id:long}/email")]
+    public async Task<ActionResult<RideEmailDto>> SendEmail(long id, [FromServices] RideEmailService mail, CancellationToken ct,
+        [FromQuery] RideEmailRecipient to = RideEmailRecipient.Company)
+    {
+        if (await ActingUserIdAsync() is not int userId) return NoActingUser();
+        var result = await mail.SendNowAsync(id, userId, to, ct);
+        return result.Email is { } sent ? sent : Problem(statusCode: result.Status, title: result.Error);
     }
 
     /// <summary>Cancels an ordered, assigning or assigned ride. Not once the passenger is in the car (picked up): complete it instead.</summary>
@@ -549,6 +567,8 @@ public record RideDto(
         {
             FullPrice = r.FullPrice, DiscountAmount = r.DiscountAmount, VatPercent = r.VatPercent, VatAmount = r.VatAmount,
             NetPrice = r.NetPrice, CommissionAmount = r.CommissionAmount, DriverMonthlyPayment = r.DriverMonthlyPayment,
+            MailLanguage = r.MailLanguage, MobileUserId = r.MobileUserId,
+            MobileUser = r.MobileUser == null ? null : r.MobileUser.Name + " " + r.MobileUser.Surname,
         };
 
     /// <summary>Payment breakdown saved on completion (Services/RidePayment.cs); null unless completed with a price.</summary>
@@ -559,6 +579,13 @@ public record RideDto(
     public decimal? NetPrice { get; init; }
     public decimal? CommissionAmount { get; init; }
     public bool? DriverMonthlyPayment { get; init; }
+
+    /// <summary>Language of the ride-end email to the company (en, sl, de, sr; null = Slovenian).</summary>
+    public string? MailLanguage { get; init; }
+
+    /// <summary>The app customer of the ride (gets the ride-end email when they have an email address).</summary>
+    public int? MobileUserId { get; init; }
+    public string? MobileUser { get; init; }
 
     /// <summary>Ordered ride whose last offer the driver declined or let time out (board / ride details); else null.</summary>
     public DeclinedOfferDto? DeclinedOffer { get; init; }
@@ -606,10 +633,14 @@ public record RideRequest(
     int? StandId = null,
     int? ZoneId = null,
     [Range(0, 1440)] int? PrebookAlertMinutes = null,
-    List<RideStopDto>? Stops = null) : IValidatableObject
+    List<RideStopDto>? Stops = null,
+    string? MailLanguage = null,
+    int? MobileUserId = null) : IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext _)
     {
+        if (MailLanguage is not null && !Languages.IsSupported(MailLanguage))
+            yield return new("Language must be en, sl, de or sr", [nameof(MailLanguage)]);
         if (Stops is { Count: > RideStop.Max })
             yield return new("At most 3 stops", [nameof(Stops)]); // = RideStop.Max (catalog text)
         if (Stops?.Any(s => string.IsNullOrWhiteSpace(s.Address)) == true)

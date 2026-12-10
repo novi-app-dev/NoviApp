@@ -219,6 +219,44 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   Front end `components/InvoiceButton.tsx` (issue + download) in Ride search (completed), call center `Gone` panel (ride
   just completed), partner ride card + Invoices tab lines; admin Settings → "Invoices" (`admin/sections/InvoiceSettings.tsx`).
   No FURS fiscal verification (ZOI / EOR) yet.
+- Ride-end email to the company (user's choices: recipient = `companies.email` only, content = summary + map of the
+  driven route + invoice PDF, SMTP, language per ride): `rides.mail_language` (en / sl / de / sr, NULL = sl; check
+  constraint; `RideEmails` migration; copied to `ride_history.mail_language`, `HistoryMailLanguage`); outbox `ride_emails`
+  (`Entities/RideEmail.cs`: ride_id no FK, to_address, language, status pending / sent / failed, attempts,
+  next_attempt_at, last_error, invoice_id, created_by_id NULL = automatic). `Complete` calls `RideEmailService.QueueAsync`
+  (setting on + company has an email) in the same SaveChanges. `Services/Mail/`: `SmtpSender` (MailKit 4.18; config
+  `Smtp:Host/Port/User/Password/From/FromName/Security`, empty Host = off; From name / Reply-To = invoice settings issuer
+  + email), `RideEmailService` (live or archived ride; issues the invoice via `InvoiceService.IssueAsync` (user = the
+  sender, else first active admin) and attaches `Rechnung-/Račun-<number>.pdf`; retries after 1 / 5 / 15 / 60 min, failed
+  after 5; `PermanentMailException` (bad address) fails at once; map or invoice problems never stop the mail),
+  `RideEmailWorker` (every 15 s; `RideEmail:Worker` false in tests), `RouteMap` (SkiaSharp 3.119 +
+  NativeAssets.Linux.NoDependencies; OSM tiles from `Map:TileUrl`, in-memory cache, User-Agent; car track = unit_positions
+  of vehicle_number between picked_up_at and completed_at ± 30 s, else the OSRM route through the stops drawn dashed
+  ("Planned route"); labels in DejaVu Sans Bold via `InvoiceFonts.BoldFile`), `RideEmailTemplate` (inline-styled HTML +
+  text, labels via the Messages catalog, map as cid:route). API: `GET /api/rides/{id}/emails`, `POST /api/rides/{id}/email`
+  (any staff, also archived ids; 400 not a completed company ride / no company email, 409 SMTP off),
+  `GET/PUT /api/settings/ride-email` (`RideEmailEnabled`, default on). Front end: order form "Email" SL/EN/DE/SR drop-down
+  in the tariff / payment row only when the company has an email (`.mail-language`), partner form the same
+  (`PartnerMe.companyHasEmail`), `components/RideEmail.tsx` (`RideEmailLine`: status + Send again) in the call center
+  `Gone` panel and the Ride search window (`hasCompany`), admin System settings "Ride email to the company".
+  Docker: `mailpit` service (UI http://localhost:8025, SMTP 1025) catches every mail; `SMTP_*` env vars override.
+  Tests: `FakeSmtp` replaces ISmtpSender in ApiFactory (`api.Smtp.To(address)`, `FailFor`), `Map:TileUrl` empty.
+  Mail server in admin System settings (user's request; storage / priority = Claude's defaults): one-row `mail_settings`
+  (host, port, security auto / none / start_tls / ssl_on_connect, user_name, password, from_address; `MailSettings`
+  migration + `mail_settings_audit` via audit_row('', '!password')). Password encrypted with ASP.NET Data Protection,
+  keys in `data_protection_keys` (TaxiDbContext = IDataProtectionKeyContext; keys themselves unencrypted there).
+  `Services/Mail/MailSettingsStore` (singleton, cached, `Invalidate()` on save) = this row when host is set, else
+  `Smtp:*`; `ISmtpSender.EnabledAsync()`. `GET/PUT /api/settings/mail` (Admin; password null = unchanged, "" = removed,
+  never returned: hasPassword, source settings / server), `POST /api/settings/mail/test {to}` → {ok, error}. UI
+  `MailServerForm` in admin Settings (admins only). Dev DB prefilled with smtp.gmail.com / sender@example.com,
+  no password (the user types the Gmail app password in the form).
+  App users get it too (user's choices: same mail incl. invoice, company + app user = both, link found from the phone):
+  `rides.mobile_user_id` (SET NULL, `RideMobileUser`; `ride_history.mobile_user_id`, `HistoryMobileUser`) set in
+  `RideEditor` from `RideRequest.MobileUserId` (active + unblocked, else 400 "App user not found") or, on create / phone
+  change, the active unblocked app user with the ride's phone_number_id, else passenger phone. `ride_emails.mobile_user_id`
+  marks the app-user row (`RideEmailDto.Recipient` Company / AppUser); `QueueAsync` adds one row per recipient (same address
+  = one); `POST /api/rides/{id}/email?to=company|appUser`; intro "Your ride has been completed."; `CallerInfo.AppUserHasEmail`
+  shows the order form's email language; `RideEmailLine company appUser` = one line per recipient; "App user" fact.
 - Driver messages (user's choices: our own driver API (driver app later), one driver at a time, messages panel, send
   from the map car popup / ride details, predefined messages for dispatcher AND driver; no read receipts in the UI):
   `driver_messages` (`Entities/DriverMessage.cs`, migration `DriverMessages`: driver_id cascade, direction

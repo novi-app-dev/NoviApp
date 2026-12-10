@@ -10,7 +10,8 @@ public record CallerInfo(
     int PhoneNumberId, string Phone, string? Label,
     int CallCount, int SuccessCount, DateTime? FirstCallAt, DateTime? LastCallAt,
     CallerClient? Client, CallerCompany? Company, List<CategoryDto> SpecialRequests,
-    int CompletedRides)
+    int CompletedRides,
+    bool AppUserHasEmail = false)
 {
     /// <summary>False = unknown caller, show "Add name / assign to company".</summary>
     public bool IsKnown => Client is not null || Company is not null;
@@ -59,7 +60,11 @@ public class CallerInfoService(TaxiDbContext db, HistoryDbContext history)
             && (r.PhoneNumberId == p.Id || r.PassengerPhone == p.Phone));
         completed += await history.Rides.CountAsync(r => r.Status == RideStatus.Completed && r.Phone == p.Phone);
 
+        // an app customer with this number gets the ride-end email (order form: email language)
+        var appUserHasEmail = await db.MobileUsers.AnyAsync(m => m.Active && !m.Blocked && m.Email != null && m.Email != ""
+            && (m.PhoneNumberId == p.Id || m.Phone == p.Phone));
+
         return new CallerInfo(p.Id, p.Phone, p.Label, p.CallCount, p.SuccessCount, p.FirstCallAt, p.LastCallAt,
-            p.Client, company, requests, completed);
+            p.Client, company, requests, completed, appUserHasEmail);
     }
 }

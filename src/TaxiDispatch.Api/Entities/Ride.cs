@@ -59,6 +59,10 @@ public class Ride
     public int? CompanyId { get; set; }
     public Company? Company { get; set; }
 
+    /// <summary>The app customer the ride is for (set by the app, or found from the ride's phone); gets the ride-end email.</summary>
+    public int? MobileUserId { get; set; }
+    public MobileUser? MobileUser { get; set; }
+
     public string? PassengerName { get; set; }
 
     /// <summary>E.164.</summary>
@@ -149,6 +153,9 @@ public class Ride
 
     /// <summary>For the driver: "wheelchair", "call on arrival"...</summary>
     public string? Note { get; set; }
+
+    /// <summary>Language of the ride-end email to the company: en, sl, de or sr; NULL = Slovenian.</summary>
+    public string? MailLanguage { get; set; }
 
     public int CreatedById { get; set; }
     public DateTime CreatedAt { get; set; }

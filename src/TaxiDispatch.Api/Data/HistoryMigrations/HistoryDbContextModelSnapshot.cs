@@ -175,6 +175,15 @@ namespace TaxiDispatch.Api.Data.HistoryMigrations
                         .HasColumnType("numeric(10,2)")
                         .HasColumnName("full_price");
 
+                    b.Property<string>("MailLanguage")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("mail_language");
+
+                    b.Property<int?>("MobileUserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("mobile_user_id");
+
                     b.Property<decimal?>("NetPrice")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)")

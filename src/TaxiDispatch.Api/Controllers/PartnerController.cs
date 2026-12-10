@@ -39,10 +39,10 @@ public class PartnerController(TaxiDbContext db, HistoryDbContext history, RideE
     {
         if (await PartnerAsync() is not { } p) return NoCompany();
         var company = await Db.Companies.Where(c => c.Id == p.CompanyId)
-            .Select(c => new { c.Name, c.Address, Categories = c.Categories.Select(cc => cc.CategoryId).ToList() }).FirstAsync();
+            .Select(c => new { c.Name, c.Address, c.Email, Categories = c.Categories.Select(cc => cc.CategoryId).ToList() }).FirstAsync();
         var canSeeRides = p.Role == Roles.ExternalPartner || p.CanSeeRides;
         return new PartnerMe(p.Role, p.CompanyId, company.Name, p.CompanyType, canSeeRides,
-            p.Role == Roles.ExternalPartner, company.Address, company.Categories);
+            p.Role == Roles.ExternalPartner, company.Address, company.Categories, !string.IsNullOrWhiteSpace(company.Email));
     }
 
     // ---- internal partner: own cars, drivers, vehicles ----
@@ -371,8 +371,9 @@ public class PartnerController(TaxiDbContext db, HistoryDbContext history, RideE
 /// <param name="CanSeeRides">External partner always; internal partner when the admin allowed it.</param>
 /// <param name="CanOrder">External partners order, edit and cancel rides.</param>
 /// <param name="CategoryIds">The company's default special requests (preticked in the order form).</param>
+/// <param name="CompanyHasEmail">The company gets the ride-end email (its orders can choose the language).</param>
 public record PartnerMe(string Role, int CompanyId, string Company, CompanyType CompanyType, bool CanSeeRides, bool CanOrder,
-    string? CompanyAddress, List<int> CategoryIds);
+    string? CompanyAddress, List<int> CategoryIds, bool CompanyHasEmail);
 
 public record PartnerDriverDto(int Id, string Name, string Surname, string? DriverNumber, string Phone, string? Email,
     bool Blocked, bool Active, int? DefaultVehicleId, string? DefaultVehicle, string? DefaultVehicleNumber);
@@ -407,7 +408,7 @@ public record PartnerRideDto(
         {
             FullPrice = r.FullPrice, DiscountAmount = r.DiscountAmount, VatPercent = r.VatPercent, VatAmount = r.VatAmount,
             NetPrice = r.NetPrice, CommissionPercent = r.CommissionPercent, CommissionAmount = r.CommissionAmount,
-            DriverMonthlyPayment = r.DriverMonthlyPayment,
+            DriverMonthlyPayment = r.DriverMonthlyPayment, MailLanguage = r.MailLanguage,
         };
 
     /// <summary>Price breakdown of a completed ride. Commission only for driver firms (cleared for customers by Hide).</summary>
@@ -419,6 +420,9 @@ public record PartnerRideDto(
     public decimal? CommissionPercent { get; init; }
     public decimal? CommissionAmount { get; init; }
     public bool? DriverMonthlyPayment { get; init; }
+
+    /// <summary>Language of the ride-end email (en, sl, de, sr; null = Slovenian).</summary>
+    public string? MailLanguage { get; init; }
 
     public static PartnerRideDto FromHistory(Entities.History.RideHistory r) =>
         new(r.Id, r.Status, r.Source, true, r.CreatedAt, r.CreatedByName,
@@ -434,7 +438,7 @@ public record PartnerRideDto(
         {
             FullPrice = r.FullPrice, DiscountAmount = r.DiscountAmount, VatPercent = r.VatPercent, VatAmount = r.VatAmount,
             NetPrice = r.NetPrice, CommissionPercent = r.CommissionPercent, CommissionAmount = r.CommissionAmount,
-            DriverMonthlyPayment = r.DriverMonthlyPayment,
+            DriverMonthlyPayment = r.DriverMonthlyPayment, MailLanguage = r.MailLanguage,
         };
 }
 
@@ -453,13 +457,14 @@ public record PartnerRideRequest(
     string? Note,
     List<int>? CategoryIds,
     [Range(0, 1440)] int? PrebookAlertMinutes = null,
-    List<RideStopDto>? Stops = null) : IValidatableObject
+    List<RideStopDto>? Stops = null,
+    string? MailLanguage = null) : IValidatableObject
 {
     public RideRequest ToRideRequest(int companyId, int? clientId, RideSource source) =>
         new(CallId: null, source, clientId, companyId, PassengerName, PassengerPhone, Passengers,
             PickupAddress, PickupLat, PickupLng, DestinationAddress, DestinationLat, DestinationLng, PickupAt,
             TariffId: null, PaymentTypeId: null, CategoryIds, Note,
-            StandId: null, ZoneId: null, PrebookAlertMinutes, Stops ?? []);
+            StandId: null, ZoneId: null, PrebookAlertMinutes, Stops ?? [], MailLanguage);
 
     // same checks as the call center's order
     public IEnumerable<ValidationResult> Validate(ValidationContext context) =>

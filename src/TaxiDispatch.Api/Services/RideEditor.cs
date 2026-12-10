@@ -13,6 +13,19 @@ namespace TaxiDispatch.Api.Services;
 /// </summary>
 public class RideEditor(TaxiDbContext db, NominatimClient nominatim, OsrmClient osrm, PhoneNormalizer phones, MapAreas areas)
 {
+    /// <summary>The active, unblocked app user of the ride's phone: by its phone_numbers row, else by the passenger phone.</summary>
+    private async Task<int?> AppUserForPhoneAsync(Ride r)
+    {
+        if (r.PhoneNumberId is null && r.PassengerPhone is null) return null;
+        var users = db.MobileUsers.Where(m => m.Active && !m.Blocked);
+        int? id = null;
+        if (r.PhoneNumberId is { } numberId)
+            id = await users.Where(m => m.PhoneNumberId == numberId).Select(m => (int?)m.Id).FirstOrDefaultAsync();
+        if (id is null && r.PassengerPhone is { } phone)
+            id = await users.Where(m => m.Phone == phone).Select(m => (int?)m.Id).FirstOrDefaultAsync();
+        return id;
+    }
+
     /// <summary>Copies the request onto the ride: people, defaults, geocoding, route, estimate, special requests.</summary>
     public async Task<string?> ApplyAsync(Ride r, RideRequest req, bool isNew, int userId)
     {
@@ -25,11 +38,22 @@ public class RideEditor(TaxiDbContext db, NominatimClient nominatim, OsrmClient 
             r.CompanyId = await db.Clients.Where(c => c.Id == r.ClientId).Select(c => c.CompanyId).FirstOrDefaultAsync();
         var companyChanged = isNew || r.CompanyId != previousCompanyId;
 
+        var previousPhone = r.PassengerPhone;
         if (!string.IsNullOrWhiteSpace(req.PassengerPhone))
         {
             r.PassengerPhone = phones.Normalize(req.PassengerPhone);
             if (r.PassengerPhone is null) return "Passenger phone is not a valid number";
         }
+
+        // app customer (ride-end email): the id sent (the app), else the active app user with the ride's phone
+        // (new ride, or the phone changed; an edit without a new phone keeps it)
+        if (req.MobileUserId is { } mobileUserId)
+        {
+            if (!await db.MobileUsers.AnyAsync(m => m.Id == mobileUserId && m.Active && !m.Blocked)) return "App user not found";
+            r.MobileUserId = mobileUserId;
+        }
+        else if (isNew || r.PassengerPhone != previousPhone)
+            r.MobileUserId = await AppUserForPhoneAsync(r);
         r.PassengerName = req.PassengerName;
         r.Passengers = req.Passengers ?? 1;
         r.Source = req.Source;
@@ -39,6 +63,7 @@ public class RideEditor(TaxiDbContext db, NominatimClient nominatim, OsrmClient 
         else if (req.PrebookAlertMinutes is { } alert) r.PrebookAlertMinutes = alert;
         else r.PrebookAlertMinutes ??= await SettingsController.PrebookDefaultAsync(db);
         r.Note = req.Note;
+        r.MailLanguage = req.MailLanguage;
 
         // tariff, payment type, discount, signature: from the request, else the company, else the default tariff
         var company = r.CompanyId is null ? null : await db.Companies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == r.CompanyId);

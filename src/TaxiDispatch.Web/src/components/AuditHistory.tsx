@@ -69,13 +69,14 @@ const KIND_FIELD_LABEL: Record<string, Record<string, string>> = {
     footer_text: t("Footer text"), vat_percent: t("VAT % included in ride prices"), number_prefix: t("Invoice number prefix"),
     due_days: t("Days to pay (companies paying monthly)"), logo: t("Logo"), logo_content_type: t("Logo"),
   },
+  mail_settings: { host: t("Server"), port: t("Port"), security: t("Security"), user_name: t("User"), from_address: t("From address") },
 };
 
 const KIND_LABEL: Record<string, string> = {
   driver: t("Driver"), vehicle: t("Vehicle"), ride: t("Ride"),
   driver_document: t("Document"), vehicle_document: t("Document"),
   company: t("Company"), company_category: t("Special request"), tariff: t("Tariff"), user: t("User"),
-  payment_type: t("Payment type"), setting: t("Setting"), invoice_settings: t("Invoices"),
+  payment_type: t("Payment type"), setting: t("Setting"), invoice_settings: t("Invoices"), mail_settings: t("Email server (SMTP)"),
 };
 
 /** Screens whose history mixes record kinds, so each line says which. */

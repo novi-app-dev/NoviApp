@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { SectionProps } from "../Admin";
-import { FormActions, NumberField, SelectField, TextField } from "../fields";
+import { CheckField, FormActions, NumberField, SelectField, TextField } from "../fields";
 import { can, useOne, useWrite } from "../useCrud";
+import { api } from "../../api/client";
+import { useToast } from "../../components/Toast";
 import { DEFAULT_TAB_ORDER, effectiveTabOrder, fieldLabel, ORDER_FORM_FIELDS } from "../../tabOrder";
 
 import { AuditHistory } from "../../components/AuditHistory";
@@ -42,10 +44,120 @@ export function Settings(_: SectionProps) {
       <PrebookForm />
       <ShiftForm />
       <OfferForm />
+      <RideEmailForm />
+      {can("admin") && <MailServerForm />}
       <TabOrderForm />
       <QuickMessagesForm />
       {can("supervisor") && <AuditHistory entity="settings" />}
     </div>
+  );
+}
+
+/** Ride-end email: the company (its email address) gets a summary with the route map and the invoice when its ride is completed. */
+function RideEmailForm() {
+  const current = useOne<{ enabled: boolean }>("/api/settings/ride-email");
+  const write = useWrite();
+  const canWrite = can("admin");
+  const [enabled, setEnabled] = useState(true);
+  useEffect(() => { if (current.data) setEnabled(current.data.enabled); }, [current.data]);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    write.run("/api/settings/ride-email", "PUT", { enabled }, t("Ride email saved")).catch(() => {});
+  }
+
+  return (
+    <form className="record" onSubmit={submit}>
+      <div className="record-head"><h2>{t("Ride email")}</h2></div>
+      <p className="muted">
+        {t("When a ride is completed, the company and the ride's app user (when they have an email address) get the ride summary, a map of the driven route and the invoice PDF. The language is chosen on the order (Slovenian when not chosen).")}
+      </p>
+      <CheckField label={t("Send the ride email to the company and the app user")} checked={enabled} onChange={setEnabled} disabled={!canWrite} />
+      <FormActions canWrite={canWrite} busy={write.busy} isNew={false} />
+    </form>
+  );
+}
+
+type MailSecurity = "Auto" | "None" | "StartTls" | "SslOnConnect";
+interface MailServerSetting {
+  host: string | null; port: number; security: MailSecurity; userName: string | null; hasPassword: boolean;
+  fromAddress: string | null; source: "settings" | "server"; serverHost: string | null;
+}
+
+/** The mail server (SMTP) the ride emails go out through; empty server = the server's own setting. Admins only. */
+function MailServerForm() {
+  const current = useOne<MailServerSetting>("/api/settings/mail");
+  const write = useWrite();
+  const toast = useToast();
+  const [host, setHost] = useState("");
+  const [port, setPort] = useState<number | null>(587);
+  const [security, setSecurity] = useState<MailSecurity>("Auto");
+  const [userName, setUserName] = useState("");
+  const [password, setPassword] = useState("");
+  const [removePassword, setRemovePassword] = useState(false);
+  const [fromAddress, setFromAddress] = useState("");
+  const [testTo, setTestTo] = useState("");
+  const [testing, setTesting] = useState(false);
+  useEffect(() => {
+    const d = current.data;
+    if (!d) return;
+    setHost(d.host ?? ""); setPort(d.port); setSecurity(d.security); setUserName(d.userName ?? "");
+    setFromAddress(d.fromAddress ?? ""); setPassword(""); setRemovePassword(false);
+  }, [current.data]);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    write.run("/api/settings/mail", "PUT", {
+      host, port: port ?? 587, security, userName, fromAddress,
+      password: removePassword ? "" : password === "" ? null : password,
+    }, t("Email server saved")).catch(() => {});
+  }
+
+  async function test() {
+    setTesting(true);
+    try {
+      const r = await api<{ ok: boolean; error: string | null }>("/api/settings/mail/test", { method: "POST", body: { to: testTo.trim() } });
+      if (r.ok) toast(t("Test email sent to {to}", { to: testTo.trim() }), "success");
+      else toast(t("Test email failed: {error}", { error: r.error ?? "" }), "error");
+    } catch (err) {
+      toast((err as Error).message, "error");
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  const d = current.data;
+  return (
+    <form className="record" onSubmit={submit} autoComplete="off">
+      <div className="record-head"><h2>{t("Email server (SMTP)")}</h2></div>
+      <p className="muted">
+        {t("The mail server the ride emails go out through. Leave the server empty to use the server's own setting.")}{" "}
+        {d && (d.source === "settings"
+          ? t("In use: this mail server.")
+          : d.serverHost ? t("In use: the server's own setting ({host}).", { host: d.serverHost }) : t("In use: none – emails are not sent."))}
+      </p>
+      <div className="form-grid">
+        <TextField label={t("Server")} value={host} onChange={setHost} maxLength={200} placeholder="smtp.example.com" />
+        <NumberField label={t("Port")} value={port} onChange={setPort} min={1} max={65535} required />
+        <SelectField<MailSecurity> label={t("Security")} value={security} onChange={v => setSecurity(v ?? "Auto")}
+          options={[["Auto", t("Automatic")], ["StartTls", "STARTTLS"], ["SslOnConnect", "SSL / TLS"], ["None", t("None")]]} />
+        <TextField label={t("User")} value={userName} onChange={setUserName} maxLength={200} />
+        <TextField label={t("Password")} type="password" value={password} onChange={setPassword} maxLength={200}
+          autoComplete="new-password" disabled={removePassword}
+          placeholder={d?.hasPassword ? t("Saved – empty = unchanged") : ""} />
+        <TextField label={t("From address")} type="email" value={fromAddress} onChange={setFromAddress} maxLength={200}
+          placeholder="noreply@example.com" />
+      </div>
+      {d?.hasPassword && <CheckField label={t("Remove the saved password")} checked={removePassword} onChange={setRemovePassword} />}
+      <FormActions canWrite busy={write.busy} isNew={false} />
+      <div className="mail-test">
+        <TextField label={t("Send a test email to")} type="email" value={testTo} onChange={setTestTo} maxLength={200} />
+        <button type="button" disabled={testing || !testTo.includes("@")} onClick={test}
+          title={t("Sends a short email with the saved settings (save your changes first)")}>
+          {testing ? "…" : t("Send test email")}
+        </button>
+      </div>
+    </form>
   );
 }
 

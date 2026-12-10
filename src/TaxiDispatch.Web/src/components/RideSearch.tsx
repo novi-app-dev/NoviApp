@@ -6,6 +6,7 @@ import { can } from "../admin/useCrud";
 import { duration, money, priceRange } from "../format";
 import { hasRidePrice, RidePrice } from "./RidePrice";
 import { InvoiceButton } from "./InvoiceButton";
+import { RideEmailLine } from "./RideEmail";
 import { StatusBadge, statusName } from "./StatusBadge";
 import { Dialog } from "./Dialog";
 import { PageShell } from "./PageShell";
@@ -19,7 +20,7 @@ import { t, locale } from "../i18n";
 /** An archived ride as the history API returns it (names copied in, no links to the main database). */
 interface ArchivedRide {
   id: number; rideAt: string; status: RideStatus; source: string; phone: string | null;
-  clientName: string | null; companyName: string | null; passengerName: string | null; passengerPhone: string | null;
+  clientName: string | null; companyId: number | null; mobileUserId?: number | null; companyName: string | null; passengerName: string | null; passengerPhone: string | null;
   passengers: number; pickupAddress: string; destinationAddress: string | null; pickupAt: string | null;
   pickupLat: number | null; pickupLng: number | null; destinationLat: number | null; destinationLng: number | null;
   zoneName: string | null; standName: string | null;
@@ -45,6 +46,9 @@ interface Row {
   pickupPoint: LatLng | null; destinationPoint: LatLng | null; stopPoints: LatLng[];
   /** Special requests; type null = archived name no longer among the categories. */
   requests: { type: string | null; name: string }[];
+  /** The ride has a company / an app user (they get the ride-end email). */
+  hasCompany: boolean;
+  hasAppUser: boolean;
 }
 
 type Source = "current" | "archive";
@@ -269,7 +273,9 @@ export function RideSearch() {
               </aside>
             </div>
             {open.status === "Completed" && (
+              <>{(open.hasCompany || open.hasAppUser) && <RideEmailLine rideId={open.id} company={open.hasCompany} appUser={open.hasAppUser} />}
               <div className="actions"><InvoiceButton rideId={open.id} /></div>
+              </>
             )}
             {/* archived rides keep their history under the same id in rides_audit */}
             {supervisor && source === "current" && ["Completed", "Cancelled", "NoShow"].includes(open.status) && (
@@ -290,7 +296,7 @@ const km = (v: number | null) => (v == null ? "" : `${v.toLocaleString(locale())
 
 function fromRide(r: Ride): Row {
   return {
-    id: r.id, at: r.pickupAt ?? r.createdAt, status: r.status, hadDriver: r.assignedAt != null || r.driverId != null,
+    id: r.id, at: r.pickupAt ?? r.createdAt, status: r.status, hasCompany: r.companyId != null, hasAppUser: r.mobileUserId != null, hadDriver: r.assignedAt != null || r.driverId != null,
     who: r.client ?? r.company ?? r.passengerName ?? "", phone: r.passengerPhone,
     pickup: r.pickupAddress, destination: r.destinationAddress, zone: r.zone,
     driver: r.driver ? `${r.driver}${r.driverNumber ? ` #${r.driverNumber}` : ""}` : null,
@@ -299,7 +305,7 @@ function fromRide(r: Ride): Row {
       ...timeline([[t("Call accepted"), r.callAnsweredAt], [t("Ordered"), r.createdAt], [t("Assigned"), r.assignedAt],
         [t("Picked up"), r.pickedUpAt], [t("Completed"), r.completedAt], [r.status === "NoShow" ? t("No-show") : t("Cancelled"), r.cancelledAt]]),
       [t("Pickup time"), r.pickupAt ? when(r.pickupAt) : t("As soon as possible")],
-      [t("Source"), r.source], [t("Client"), r.client ?? ""], [t("Company"), r.company ?? ""],
+      [t("Source"), r.source], [t("Client"), r.client ?? ""], [t("Company"), r.company ?? ""], [t("App user"), r.mobileUser ?? ""],
       [t("Passenger"), [r.passengerName, r.passengerPhone].filter(Boolean).join(" · ")], [t("Passengers"), String(r.passengers)],
       [t("Pickup"), r.pickupAddress], [t("Zone"), r.zone ?? ""], [t("Stand"), r.stand ?? ""],
       [t("Stops on the way"), (r.stops ?? []).map((st, i) => `${i + 1}. ${st.address}`).join(", ")],
@@ -356,7 +362,7 @@ const point = (lat: number | null | undefined, lng: number | null | undefined): 
 
 function fromArchive(r: ArchivedRide): Row {
   return {
-    id: r.id, at: r.rideAt, status: r.status, hadDriver: r.assignedAt != null || r.driverName != null,
+    id: r.id, at: r.rideAt, status: r.status, hasCompany: r.companyId != null, hasAppUser: r.mobileUserId != null, hadDriver: r.assignedAt != null || r.driverName != null,
     who: r.clientName ?? r.companyName ?? r.passengerName ?? "", phone: r.passengerPhone ?? r.phone,
     pickup: r.pickupAddress, destination: r.destinationAddress, zone: r.zoneName,
     driver: r.driverName ? `${r.driverName}${r.driverNumber ? ` #${r.driverNumber}` : ""}` : null,

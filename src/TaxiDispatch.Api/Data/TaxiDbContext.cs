@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using TaxiDispatch.Api.Entities;
 using TaxiDispatch.Api.Infrastructure;
@@ -8,8 +9,11 @@ namespace TaxiDispatch.Api.Data;
 /// Table and column names are snake_case (UseSnakeCaseNamingConvention in Program.cs),
 /// so raw SQL and check constraints below use names like phone_numbers.call_count.
 /// </summary>
-public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(options)
+public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(options), IDataProtectionKeyContext
 {
+    /// <summary>ASP.NET Data Protection keys (encrypt the mail server password); kept in the database so a rebuild keeps them.</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+    public DbSet<MailSettings> MailSetup => Set<MailSettings>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<RideStatusInfo> RideStatuses => Set<RideStatusInfo>();
     public DbSet<MobileUser> MobileUsers => Set<MobileUser>();
@@ -38,6 +42,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
     public DbSet<UnitPosition> UnitPositions => Set<UnitPosition>();
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<RideEmail> RideEmails => Set<RideEmail>();
     /// <summary>The one invoice settings row (id 1).</summary>
     public DbSet<InvoiceSettings> InvoiceSetup => Set<InvoiceSettings>();
     public DbSet<DocumentSnooze> DocumentSnoozes => Set<DocumentSnooze>();
@@ -411,6 +416,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
                 e.Property(p).HasPrecision(10, 2);
             e.Property(x => x.VatPercent).HasPrecision(5, 2);
             e.Property(x => x.CancelReason).HasMaxLength(300);
+            e.Property(x => x.MailLanguage).HasMaxLength(2);
             e.Property(x => x.Version).IsRowVersion(); // maps to the xmin system column, no extra column
 
             // dispatcher board: only open rides, so this index stays small
@@ -423,6 +429,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.HasOne(x => x.PhoneNumber).WithMany().HasForeignKey(x => x.PhoneNumberId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.MobileUser).WithMany().HasForeignKey(x => x.MobileUserId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(x => x.Tariff).WithMany().HasForeignKey(x => x.TariffId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.PaymentType).WithMany().HasForeignKey(x => x.PaymentTypeId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Driver).WithMany().HasForeignKey(x => x.DriverId).OnDelete(DeleteBehavior.Restrict);
@@ -460,6 +467,29 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
                     "OR status IN ('completed', 'deleted')");
                 t.HasCheckConstraint("chk_rides_vat", "vat_percent BETWEEN 0 AND 100");
                 t.HasCheckConstraint("chk_rides_assign_distance", "assign_distance_m >= 0");
+                t.HasCheckConstraint("chk_rides_mail_language", "mail_language IN ('en', 'sl', 'de', 'sr')");
+            });
+        });
+
+        b.Entity<RideEmail>(e =>
+        {
+            e.Property(x => x.ToAddress).HasMaxLength(200);
+            e.Property(x => x.Language).HasMaxLength(2);
+            e.Property(x => x.Status).HasMaxLength(10).HasConversion<SnakeCaseEnumConverter<RideEmailStatus>>();
+            e.Property(x => x.LastError).HasMaxLength(RideEmail.MaxErrorLength);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasIndex(x => x.RideId);
+            // the sender's queue: pending rows that are due
+            e.HasIndex(x => x.NextAttemptAt).HasFilter("status = 'pending'").HasDatabaseName("ix_ride_emails_pending");
+            e.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.MobileUser).WithMany().HasForeignKey(x => x.MobileUserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Invoice>().WithMany().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("chk_ride_emails_status", $"status IN ({SnakeCaseEnumConverter<RideEmailStatus>.SqlList})");
+                t.HasCheckConstraint("chk_ride_emails_language", "language IN ('en', 'sl', 'de', 'sr')");
+                t.HasCheckConstraint("chk_ride_emails_sent", "(status = 'sent') = (sent_at IS NOT NULL)");
             });
         });
 
@@ -586,6 +616,24 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.Property(x => x.LogoContentType).HasMaxLength(30);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
             e.HasData(new InvoiceSettings { Id = TaxiDispatch.Api.Entities.InvoiceSettings.SingletonId });
+        });
+
+        b.Entity<MailSettings>(e =>
+        {
+            e.ToTable("mail_settings", t =>
+            {
+                t.HasCheckConstraint("chk_mail_settings_single", "id = 1");
+                t.HasCheckConstraint("chk_mail_settings_port", "port BETWEEN 1 AND 65535");
+                t.HasCheckConstraint("chk_mail_settings_security", $"security IN ({SnakeCaseEnumConverter<MailSecurity>.SqlList})");
+            });
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Host).HasMaxLength(200);
+
+            e.Property(x => x.Security).HasMaxLength(20).HasConversion<SnakeCaseEnumConverter<MailSecurity>>();
+            e.Property(x => x.UserName).HasMaxLength(200);
+            e.Property(x => x.Password).HasMaxLength(2000);
+            e.Property(x => x.FromAddress).HasMaxLength(200);
+            e.HasData(new MailSettings { Id = MailSettings.SingletonId });
         });
 
         b.Entity<AppSetting>(e =>

@@ -78,6 +78,11 @@ export interface Ride {
   createdAt: string;
   /** Extra stops between pickup and destination, in order. */
   stops: RideStop[];
+  /** Language of the ride-end email to the company (null = Slovenian). */
+  mailLanguage?: MailLanguage | null;
+  /** The app customer of the ride (found from the phone or sent by the app); gets the ride-end email. */
+  mobileUserId?: number | null;
+  mobileUser?: string | null;
   /** Ordered ride whose last offer the driver declined or let time out (driver app). */
   declinedOffer?: DeclinedOffer | null;
 }
@@ -125,6 +130,8 @@ export interface RideRequest {
   zoneId?: number | null;
   /** Replaces the ride's stops (in order); left out on an edit = unchanged. */
   stops?: RideStop[];
+  /** Language of the ride-end email to the company (null = Slovenian). */
+  mailLanguage?: MailLanguage | null;
 }
 
 export type UnitStatusName = "offline" | "free" | "assigning" | "to_customer" | "with_customer" | "unknown";
@@ -237,6 +244,8 @@ export interface CallerInfo {
   isKnown: boolean;
   /** Completed rides from this number (incl. the archive). */
   completedRides: number;
+  /** An app user with this number has an email: they get the ride-end email. */
+  appUserHasEmail?: boolean;
 }
 
 /** A company as listed by /api/companies, the fields the order form uses. */
@@ -244,6 +253,8 @@ export interface PartnerCompany {
   id: number; name: string; shortName: string | null; companyType: "Internal" | "External"; address: string | null;
   notes: string | null; signatureRequired: boolean; delayedPayment: boolean; discountPercent: number | null;
   defaultTariffId: number | null; defaultPaymentTypeId: number | null;
+  /** Gets the ride-end email when set. */
+  email: string | null;
 }
 
 export interface Tariff {
@@ -328,3 +339,27 @@ export interface Conversation { driver: MessageDriver; last: DriverMessage; unre
 export interface MessageThread { driver: MessageDriver; messages: DriverMessage[]; more: boolean }
 export interface UnreadMessages { count: number; driverIds: number[] }
 export interface CannedMessage { id: number; text: string }
+
+/** Languages of the ride-end email (the API's Languages.Supported); null on a ride = Slovenian. */
+export const MAIL_LANGUAGES = ["sl", "en", "de", "sr"] as const;
+export type MailLanguage = (typeof MAIL_LANGUAGES)[number];
+
+export type RideEmailStatus = "Pending" | "Sent" | "Failed";
+export type RideEmailRecipient = "Company" | "AppUser";
+
+/** A ride-end email to the company or the ride's app user (GET /api/rides/{id}/emails). */
+export interface RideEmail {
+  id: number;
+  status: RideEmailStatus;
+  toAddress: string;
+  language: MailLanguage;
+  attempts: number;
+  lastError: string | null;
+  createdAt: string;
+  sentAt: string | null;
+  nextAttemptAt: string;
+  /** true = sent when the ride was completed; false = sent again by a dispatcher. */
+  automatic: boolean;
+  createdBy: string | null;
+  recipient: RideEmailRecipient;
+}

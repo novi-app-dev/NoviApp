@@ -34,12 +34,27 @@ services:
       Osrm__BaseUrl: "http://osrm:5000"
       Nominatim__BaseUrl: "http://nominatim:8080"
       Units__DemoUnits: "7"   # dev only: 7 simulated cars (D1-D7) driving circles with status 1, 2, 3 and offline
+      # ride-end email to the company: every mail lands in Mailpit (http://localhost:8025), nothing leaves the machine
+      Smtp__Host: "${SMTP_HOST:-mailpit}"
+      Smtp__Port: "${SMTP_PORT:-1025}"
+      Smtp__Security: "${SMTP_SECURITY:-None}"
+      Smtp__User: "${SMTP_USER:-}"
+      Smtp__Password: "${SMTP_PASSWORD:-}"
+      Smtp__From: "${SMTP_FROM:-noreply@taxi.local}"
     ports:
       - "8080:8080"
     depends_on:
       db:
         condition: service_healthy
       # not on the map services: rides work without them (no distance / estimate)
+      mailpit:
+        condition: service_started
+
+  # --- test mailbox: catches the ride emails (SMTP 1025), web UI on http://localhost:8025 ---
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - "127.0.0.1:8025:8025"
 
   # --- phone system: Asterisk / FreePBX AMI → API (docs/asterisk.md). Off by default: docker compose --profile pbx up -d ---
   pbx-bridge:

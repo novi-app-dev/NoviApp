@@ -661,3 +661,12 @@ td .chip.zone { margin-left: 6px; }
 /* car popup: driver logged in with the driver app (DispatchMap ShiftLine) */
 .shift-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .shift-line .chip.warn { background: #fdecc8; color: var(--warn); }
+
+/* ride-end email to the company: status line + Send again (completed-ride panel, Ride search) */
+.ride-email { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.ride-email.warn span { color: var(--danger, #c62828); }
+.row .mail-language { flex: 0 0 72px; }
+
+/* admin System settings → Email server: test address + button on one line */
+.mail-test { display: flex; align-items: flex-end; gap: 8px; margin-top: 12px; }
+.mail-test .field { flex: 0 1 320px; }

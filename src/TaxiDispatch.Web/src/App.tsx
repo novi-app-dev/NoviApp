@@ -21,6 +21,7 @@ import {
 } from "./sync";
 import { TopNav } from "./components/TopNav";
 import { InvoiceButton } from "./components/InvoiceButton";
+import { RideEmailLine } from "./components/RideEmail";
 import { RidePrice } from "./components/RidePrice";
 import { api } from "./api/client";
 import type { Ride } from "./api/types";
@@ -190,6 +191,7 @@ function Gone({ rideId, onClose }: { rideId?: number; onClose: () => void }) {
         <>
           <p>{r.pickupAddress}{r.destinationAddress ? ` → ${r.destinationAddress}` : ""}</p>
           <p><b><RidePrice status={r.status} finalPrice={r.finalPrice} estimatedPriceMin={r.estimatedPriceMin} estimatedPriceMax={r.estimatedPriceMax} /></b></p>
+          {(r.companyId != null || r.mobileUserId != null) && <RideEmailLine rideId={r.id} company={r.companyId != null} appUser={r.mobileUserId != null} />}
           <div className="actions"><InvoiceButton rideId={r.id} /><button type="button" onClick={onClose}>{t("Close")}</button></div>
         </>
       ) : <p className="muted">{t("This ride is no longer open (finished, cancelled or archived).")}</p>}

@@ -5,7 +5,7 @@ import {
   refreshAll, rideApi, useCategories, useEstimate, useLocate, useNearestToPoint, useOrderFormSetting, usePrebookSetting, useSuggestionForPoint, usePartnerCompanies, usePaymentTypes, useTariffs,
 } from "../api/hooks";
 import { OrderMap } from "./OrderMap";
-import { MAX_STOPS, type CallerInfo, type Category, type GeoPlace, type Ride, type RideRequest } from "../api/types";
+import { MAIL_LANGUAGES, MAX_STOPS, type MailLanguage, type CallerInfo, type Category, type GeoPlace, type Ride, type RideRequest } from "../api/types";
 import type { LiveCall } from "../api/live";
 import { fromLocalInput, priceRange, suggestionReason, toLocalInput } from "../format";
 import { AddressInput, emptyAddr, shortPlace, type Addr } from "./AddressInput";
@@ -70,6 +70,8 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
   const [paymentTypeId, setPaymentTypeId] = useState<number | null>(ride?.paymentTypeId ?? null);
   const [categoryIds, setCategoryIds] = useState<number[]>(ride?.specialRequests.map(c => c.id) ?? []);
   const [note, setNote] = useState(ride?.note ?? "");
+  // language of the ride-end email (only asked when the company has an email address; null = Slovenian)
+  const [mailLanguage, setMailLanguage] = useState<MailLanguage | null>(ride?.mailLanguage ?? null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -227,6 +229,7 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
       pickupAt: asap ? null : fromLocalInput(pickupAt),
       prebookAlertMinutes: asap ? null : shownAlert,
       tariffId, paymentTypeId, categoryIds, note: note.trim() || null,
+      mailLanguage,
       zoneId: areaValue(zone), standId: areaValue(stand),
       callId: ride ? undefined : call?.callId ?? null,
     };
@@ -248,6 +251,9 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
   const defaultTariff = tariffs.data?.find(tItem => tItem.isDefault);
   const info = caller.state === "known" ? caller.info : null;
   const selectedCompany = partners.data?.find(c => c.id === companyId);
+  // the ride email goes to the company and / or the caller's app user: then the order chooses its language
+  const callerInfo = caller.state === "known" || caller.state === "unknown" ? caller.info : undefined;
+  const mailsCompany = !!selectedCompany?.email || !!callerInfo?.appUserHasEmail || ride?.mobileUserId != null;
   const est = estimate.data;
   // the car to send: stand queue → backup stand → zone → backup zones → nearest (the API decides; shown with ★)
   const suggestion = useSuggestionForPoint(showCars ? pickupPoint : null, areaValue(stand), areaValue(zone), categoryIds);
@@ -352,6 +358,16 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
             {paymentTypes.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
+        {/* the company / app user gets an email when the ride is completed: in which language */}
+        {mailsCompany && (
+          <div className="field narrow mail-language" data-field="mailLanguage">
+            <label htmlFor="mailLanguage" title={t("Language of the ride email to the company")}>{t("Email")}</label>
+            <select id="mailLanguage" value={mailLanguage ?? "sl"} title={t("Language of the ride email to the company")}
+              onChange={e => setMailLanguage(e.target.value as MailLanguage)}>
+              {MAIL_LANGUAGES.map(l => <option key={l} value={l}>{l.toUpperCase()}</option>)}
+            </select>
+          </div>
+        )}
       </div>
 
       {byType.length > 0 && (

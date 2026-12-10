@@ -49,11 +49,12 @@ public class AuditLog(TaxiDbContext db)
 
     /// <summary>
     /// System settings history, newest first, at most <see cref="Limit"/> lines: app_settings (one line per changed key,
-    /// old → new value; delete = back to the built-in value) and the invoice settings row.
+    /// old → new value; delete = back to the built-in value), the invoice settings row and the mail server row.
     /// </summary>
     public async Task<List<AuditEntryDto>> SettingsAsync(CancellationToken ct = default)
     {
         var result = await ForAsync([("invoice_settings_audit", "invoice_settings", "record_id", null)], InvoiceSettings.SingletonId, ct);
+        result.AddRange(await ForAsync([("mail_settings_audit", "mail_settings", "record_id", null)], MailSettings.SingletonId, ct));
         var conn = db.Database.GetDbConnection();
         await db.Database.OpenConnectionAsync(ct);
         try

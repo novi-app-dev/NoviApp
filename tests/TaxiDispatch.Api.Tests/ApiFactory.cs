@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Testcontainers.PostgreSql;
 using TaxiDispatch.Api.Services;
+using TaxiDispatch.Api.Services.Mail;
 
 namespace TaxiDispatch.Api.Tests;
 
@@ -29,6 +30,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     };
 
     private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:18").Build();
+
+    /// <summary>Every mail the API sent in this test run.</summary>
+    public FakeSmtp Smtp { get; } = new();
 
     public string AdminToken { get; private set; } = "";
     public int TariffId { get; private set; }
@@ -55,8 +59,15 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("RideOffers:TimeoutCheck", "false"); // RideOfferTests call ExpireAsync themselves
         builder.UseSetting("Osrm:BaseUrl", "");
         builder.UseSetting("Nominatim:BaseUrl", "");
+        builder.UseSetting("RideEmail:Worker", "false"); // RideEmailTests call SendDueAsync themselves
+        builder.UseSetting("Map:TileUrl", "");           // ride email maps are drawn without tiles (no internet in tests)
         builder.ConfigureTestServices(services =>
         {
+            // mails go to the in-memory FakeSmtp instead of a mail server
+            foreach (var d in services.Where(d => d.ServiceType == typeof(ISmtpSender)).ToList()) services.Remove(d);
+            services.AddSingleton(Smtp);
+            services.AddSingleton<ISmtpSender>(Smtp);
+
             // daily jobs would run at start and change data under the tests
             foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService)
                          && (d.ImplementationType == typeof(CallRetentionService) || d.ImplementationType == typeof(RideArchiveService)))

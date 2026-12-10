@@ -87,6 +87,12 @@ public class RideHistory
     public string? CancelReason { get; set; }
     public string? Note { get; set; }
 
+    /// <summary>Language of the ride-end email to the company (en, sl, de, sr; NULL = Slovenian).</summary>
+    public string? MailLanguage { get; set; }
+
+    /// <summary>The ride's app user (mobile_users id in the main database, no FK).</summary>
+    public int? MobileUserId { get; set; }
+
     /// <summary>Names of the special requests (categories).</summary>
     public string[] SpecialRequests { get; set; } = [];
 
