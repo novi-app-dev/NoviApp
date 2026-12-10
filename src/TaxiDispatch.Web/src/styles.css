@@ -669,4 +669,4 @@ td .chip.zone { margin-left: 6px; }
 
 /* admin System settings → Email server: test address + button on one line */
 .mail-test { display: flex; align-items: flex-end; gap: 8px; margin-top: 12px; }
-.mail-test .field { flex: 0 1 320px; }
+.mail-test .field { flex: 0 1 320px; margin-bottom: 0; } /* no field gap: the button lines up with the input */
