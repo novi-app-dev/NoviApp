@@ -2,7 +2,7 @@
 // connection is down, 30 s while it is up.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, q } from "./client";
-import type { RideStatusRow,
+import type { RideStatusRow, MailLanguage,
   AssignResult, Category, Driver, Estimate, ExpiringDocument, ExpiringDocuments, GeoRoute, NearestUnit, Paged, PartnerCompany, PaymentType, Ride,
   RideRequest, Tariff,
   UnitsResponse, AreaHit, StandQueue, StandArea, CarSuggestion,
@@ -45,6 +45,14 @@ export const usePrebookSetting = () =>
   useQuery({
     queryKey: ["settings", "prebook"],
     queryFn: () => api<{ options: number[]; defaultMinutes: number }>("/api/settings/prebook"),
+    staleTime: 5 * 60_000,
+  });
+
+/** Ride email on/off + the language preselected on orders (System settings; default sl). */
+export const useRideEmailSetting = () =>
+  useQuery({
+    queryKey: ["settings", "ride-email"],
+    queryFn: () => api<{ enabled: boolean; language: MailLanguage }>("/api/settings/ride-email"),
     staleTime: 5 * 60_000,
   });
 

@@ -1349,6 +1349,11 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("id");
 
+                    b.Property<string>("ApiKey")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("api_key");
+
                     b.Property<string>("FromAddress")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
@@ -1368,6 +1373,12 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("port");
 
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("provider");
+
                     b.Property<string>("Security")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1386,6 +1397,8 @@ namespace TaxiDispatch.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("chk_mail_settings_port", "port BETWEEN 1 AND 65535");
 
+                            t.HasCheckConstraint("chk_mail_settings_provider", "provider IN ('smtp', 'sendgrid')");
+
                             t.HasCheckConstraint("chk_mail_settings_security", "security IN ('auto', 'none', 'start_tls', 'ssl_on_connect')");
 
                             t.HasCheckConstraint("chk_mail_settings_single", "id = 1");
@@ -1396,6 +1409,7 @@ namespace TaxiDispatch.Api.Data.Migrations
                         {
                             Id = 1,
                             Port = 587,
+                            Provider = "smtp",
                             Security = "auto"
                         });
                 });
@@ -2415,6 +2429,66 @@ namespace TaxiDispatch.Api.Data.Migrations
                             t.HasCheckConstraint("chk_ride_offers_answer", "answer IN ('accepted', 'declined', 'timeout', 'withdrawn')");
 
                             t.HasCheckConstraint("chk_ride_offers_answered", "(answer IS NULL) = (answered_at IS NULL) AND (answered_at IS NULL OR answered_at >= offered_at)");
+                        });
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.RideRating", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("comment");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("DriverId")
+                        .HasColumnType("integer")
+                        .HasColumnName("driver_id");
+
+                    b.Property<long?>("RideEmailId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ride_email_id");
+
+                    b.Property<long>("RideId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ride_id");
+
+                    b.Property<short>("Stars")
+                        .HasColumnType("smallint")
+                        .HasColumnName("stars");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ride_ratings");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_ride_ratings_created_at");
+
+                    b.HasIndex("RideEmailId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ride_ratings_ride_email_id");
+
+                    b.HasIndex("RideId")
+                        .HasDatabaseName("ix_ride_ratings_ride_id");
+
+                    b.HasIndex("DriverId", "CreatedAt")
+                        .HasDatabaseName("ix_ride_ratings_driver_id_created_at");
+
+                    b.ToTable("ride_ratings", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_ride_ratings_stars", "stars BETWEEN 1 AND 5");
                         });
                 });
 
@@ -3965,6 +4039,25 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.Navigation("Driver");
 
                     b.Navigation("Vehicle");
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.RideRating", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.Driver", "Driver")
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_ride_ratings_drivers_driver_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.RideEmail", "RideEmail")
+                        .WithMany()
+                        .HasForeignKey("RideEmailId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_ride_ratings_ride_emails_ride_email_id");
+
+                    b.Navigation("Driver");
+
+                    b.Navigation("RideEmail");
                 });
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.RideStop", b =>

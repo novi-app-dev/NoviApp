@@ -41,6 +41,8 @@ services:
       Smtp__User: "${SMTP_USER:-}"
       Smtp__Password: "${SMTP_PASSWORD:-}"
       Smtp__From: "${SMTP_FROM:-noreply@taxi.local}"
+      # public address of the API: rating links in the ride email (dev: only work on this computer)
+      App__PublicUrl: "${APP_PUBLIC_URL:-http://localhost:8080}"
     ports:
       - "8080:8080"
     depends_on:

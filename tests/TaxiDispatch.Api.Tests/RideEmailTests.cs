@@ -78,13 +78,21 @@ public class RideEmailTests(ApiFactory api)
         Assert.Equal(1, sent.GetProperty("attempts").GetInt32());
 
         var mail = Assert.Single(api.Smtp.To(email));
-        Assert.StartsWith($"Fahrt #{ride.Id} – ", mail.Subject);
+        Assert.StartsWith($"Fahrt #{ride.Id} am ", mail.Subject);
+        Assert.EndsWith(" – 32,85 €", mail.Subject);
         Assert.Equal("Taxi Test d.o.o.", mail.FromName);
         Assert.Equal("info@taxi.test", mail.ReplyTo);
         Assert.Contains("Prešernov trg 1", mail.Html);
         Assert.Contains("32,85 €", mail.Html);            // German number format
         Assert.Contains("Danke, dass Sie mit uns fahren.", mail.Text);
         Assert.Contains("Geplante Route", mail.Html);       // no car track recorded → the planned route, dashed
+        // receipt layout: total on top (before the map), timeline, fare block, help buttons, rating stars
+        Assert.True(mail.Html.IndexOf("32,85 €", StringComparison.Ordinal) < mail.Html.IndexOf("cid:route", StringComparison.Ordinal));
+        Assert.Contains("Fahrtdetails", mail.Html);
+        Assert.Contains("mailto:info@taxi.test?subject=", mail.Html);
+        Assert.Contains("Etwas vergessen?", mail.Html);
+        Assert.Contains("http://rate.test/rate?t=", mail.Html);
+        Assert.Contains("&amp;stars=5&amp;lang=de", mail.Html);
 
         var map = Assert.Single(mail.Attachments, a => a.ContentId == RideEmailTemplate.MapContentId);
         Assert.Equal("image/png", map.ContentType);
@@ -133,7 +141,7 @@ public class RideEmailTests(ApiFactory api)
 
         await SendDueAsync();
         var mail = Assert.Single(api.Smtp.To(email));
-        Assert.StartsWith($"Vožnja #{ride.Id} – ", mail.Subject); // no language chosen → Slovenian
+        Assert.StartsWith($"Vožnja #{ride.Id} ", mail.Subject); // no language chosen → Slovenian
         Assert.Contains("Prevožena pot", mail.Html);
         Assert.DoesNotContain("Načrtovana pot", mail.Html);
     }
@@ -239,8 +247,31 @@ public class RideEmailTests(ApiFactory api)
         Assert.Equal(2, (await EmailsAsync(s.Staff, ride.Id)).Count);
         var mails = api.Smtp.To(email);
         Assert.Equal(2, mails.Count);
-        Assert.All(mails, m => Assert.StartsWith($"Vožnja #{ride.Id} – ", m.Subject));
+        Assert.All(mails, m => Assert.StartsWith($"Vožnja #{ride.Id} ", m.Subject));
         Assert.Contains(mails[^1].Attachments, a => a.ContentType == "application/pdf");
+    }
+
+    [Fact]
+    public async Task Orders_without_a_language_use_the_default_from_the_settings()
+    {
+        var s = await SetupAsync();
+        var (companyId, _) = await CompanyAsync(s.Admin);
+        Assert.Equal("sl", (await s.Staff.GetJsonAsync<JsonElement>("/api/settings/ride-email")).GetProperty("language").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, (await s.Admin.PutAsJsonAsync("/api/settings/ride-email", new { enabled = true, language = "fr" })).StatusCode);
+        try
+        {
+            await s.Admin.PutAsJsonAsync("/api/settings/ride-email", new { enabled = true, language = "de" }).Ok();
+            var ride = await RideAsync(s.Staff, companyId);           // no language chosen
+            var chosen = await RideAsync(s.Staff, companyId, "en");   // chosen on the order
+            await Data.CompleteAsync(s.Staff, ride.Id, s.DriverId, s.VehicleId, 10m);
+            await Data.CompleteAsync(s.Staff, chosen.Id, s.DriverId, s.VehicleId, 10m);
+            Assert.Equal("de", Assert.Single(await EmailsAsync(s.Staff, ride.Id)).GetProperty("language").GetString());
+            Assert.Equal("en", Assert.Single(await EmailsAsync(s.Staff, chosen.Id)).GetProperty("language").GetString());
+        }
+        finally
+        {
+            await s.Admin.PutAsJsonAsync("/api/settings/ride-email", new { enabled = true, language = "sl" }).Ok();
+        }
     }
 
     [Fact]
@@ -297,8 +328,8 @@ public class RideEmailTests(ApiFactory api)
 
         await SendDueAsync();
         var mail = Assert.Single(api.Smtp.To(appUser.Email!));
-        Assert.StartsWith($"Vožnja #{rideId} – ", mail.Subject);
-        Assert.Contains("Vaša vožnja je zaključena.", mail.Html);
+        Assert.StartsWith("Vaša vožnja ", mail.Subject);
+        Assert.Contains("Hvala, ker ste se peljali z nami, Ana.", mail.Html);
         Assert.Contains(mail.Attachments, a => a.ContentType == "application/pdf");
 
         // the caller lookup tells the order form to show the email language
@@ -323,7 +354,7 @@ public class RideEmailTests(ApiFactory api)
         var emails = await EmailsAsync(s.Staff, rideId);
         Assert.Equal(["AppUser", "Company"], emails.Select(e => e.GetProperty("recipient").GetString()).Order().ToArray());
         Assert.Contains("The ride ordered by", Assert.Single(api.Smtp.To(companyEmail)).Html);
-        Assert.Contains("Your ride has been completed.", Assert.Single(api.Smtp.To(appUser.Email!)).Html);
+        Assert.Contains("Thank you for riding with us, Ana.", Assert.Single(api.Smtp.To(appUser.Email!)).Html);
 
         // archived: Send again to the app user only
         await s.Admin.PostJsonAsync<JsonElement>("/api/rides/archive-now?afterDays=0", null);

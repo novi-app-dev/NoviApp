@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, q } from "../api/client";
 import {
   refreshAll, rideApi, useCategories, useEstimate, useLocate, useNearestToPoint, useOrderFormSetting, usePrebookSetting, useSuggestionForPoint, usePartnerCompanies, usePaymentTypes, useTariffs,
+  useRideEmailSetting,
 } from "../api/hooks";
 import { OrderMap } from "./OrderMap";
 import { MAIL_LANGUAGES, MAX_STOPS, type MailLanguage, type CallerInfo, type Category, type GeoPlace, type Ride, type RideRequest } from "../api/types";
@@ -253,6 +254,8 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
   const selectedCompany = partners.data?.find(c => c.id === companyId);
   // the ride email goes to the company and / or the caller's app user: then the order chooses its language
   const callerInfo = caller.state === "known" || caller.state === "unknown" ? caller.info : undefined;
+  // untouched = null: the API then uses the default from System settings (shown preselected)
+  const defaultMailLanguage = useRideEmailSetting().data?.language ?? "sl";
   const mailsCompany = !!selectedCompany?.email || !!callerInfo?.appUserHasEmail || ride?.mobileUserId != null;
   const est = estimate.data;
   // the car to send: stand queue → backup stand → zone → backup zones → nearest (the API decides; shown with ★)
@@ -362,7 +365,7 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
         {mailsCompany && (
           <div className="field narrow mail-language" data-field="mailLanguage">
             <label htmlFor="mailLanguage" title={t("Language of the ride email to the company")}>{t("Email")}</label>
-            <select id="mailLanguage" value={mailLanguage ?? "sl"} title={t("Language of the ride email to the company")}
+            <select id="mailLanguage" value={mailLanguage ?? defaultMailLanguage} title={t("Language of the ride email to the company")}
               onChange={e => setMailLanguage(e.target.value as MailLanguage)}>
               {MAIL_LANGUAGES.map(l => <option key={l} value={l}>{l.toUpperCase()}</option>)}
             </select>

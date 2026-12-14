@@ -84,18 +84,26 @@ builder.Services.AddScoped<DocumentExpiry>();
 builder.Services.AddScoped<CompanyStatements>();
 builder.Services.AddHostedService<UnitPollingService>();
 
-// --- Ride-end email to the company (Services/Mail): SMTP (Smtp:Host empty = off), route map on Map:TileUrl tiles ---
+// --- Ride-end email to the company (Services/Mail): SMTP or SendGrid (Smtp:Host empty = off), route map on Map:TileUrl tiles ---
 // the admin's mail server (System settings) wins over Smtp:*; its password is encrypted with keys kept in the database
 builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection(SmtpOptions.Section));
 builder.Services.AddDataProtection().SetApplicationName("TaxiDispatch").PersistKeysToDbContext<TaxiDbContext>();
 builder.Services.AddSingleton<MailSettingsStore>();
 builder.Services.AddSingleton<ISmtpSender, SmtpSender>();
+// or SendGrid's Web API (admin's choice in System settings); SendGrid:BaseUrl = the EU host for EU accounts
+builder.Services.AddHttpClient(SmtpSender.SendGridClientName, c =>
+{
+    var baseUrl = builder.Configuration[$"{SendGridOptions.Section}:BaseUrl"];
+    c.BaseAddress = new Uri((string.IsNullOrWhiteSpace(baseUrl) ? new SendGridOptions().BaseUrl : baseUrl).TrimEnd('/') + "/");
+    c.Timeout = TimeSpan.FromSeconds(30);
+});
 builder.Services.AddHttpClient<RouteMap>(c =>
 {
     c.Timeout = TimeSpan.FromSeconds(5);
     c.DefaultRequestHeaders.UserAgent.ParseAdd("TaxiDispatch/1.0 (ride email map)"); // OSM tile policy: identify the app
 });
 builder.Services.AddScoped<RideEmailService>();
+builder.Services.AddScoped<RideRatings>(); // rating links in the ride email + /rate page
 builder.Services.AddHostedService<RideEmailWorker>();
 
 // --- Authentication: JWT for people (POST /api/auth/login), X-Api-Key for the phone system ---
@@ -228,6 +236,8 @@ if (app.Environment.IsDevelopment())
 // wwwroot (map page, dispatcher app) is served without login, before authorization; its data calls still need a token
 app.UseStaticFiles();
 app.MapGet("/map", () => Results.Redirect("/map.html")).ExcludeFromDescription().AllowAnonymous();
+// customer's ride rating page (link in the ride-end email); the token stays in the query
+app.MapGet("/rate", (HttpContext ctx) => Results.Redirect("/rate.html" + ctx.Request.QueryString)).ExcludeFromDescription().AllowAnonymous();
 // dispatcher screen: React app built from src/TaxiDispatch.Web into wwwroot/dispatch (see Dockerfile);
 // /dispatch, /dispatch/ and any deep link get index.html (asset paths are absolute, /dispatch/assets/...)
 app.MapFallbackToFile("/dispatch/{*path:nonfile}", "dispatch/index.html").AllowAnonymous();

@@ -6,6 +6,7 @@ import { useLive, type LiveCall } from "./api/live";
 import { IncomingCalls } from "./components/IncomingCalls";
 import { StandStrip } from "./components/StandStrip";
 import { OfferAlerts } from "./components/OfferAlerts";
+import { RatingAlerts } from "./components/RatingAlerts";
 import { DocumentWarnings } from "./components/DocumentWarnings";
 import { Login } from "./components/Login";
 import { Header } from "./components/Header";
@@ -151,6 +152,7 @@ function CallCenter() {
       <IncomingCalls onOpen={openCall} />
       <StandStrip />
       <OfferAlerts />
+      <RatingAlerts />
       <aside className="board">
         <RideBoard rides={rides.data} loading={rides.isLoading} error={rides.error} selectedId={selectedId} onSelect={selectRide} />
       </aside>

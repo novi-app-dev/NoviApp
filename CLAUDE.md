@@ -235,7 +235,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   ("Planned route"); labels in DejaVu Sans Bold via `InvoiceFonts.BoldFile`), `RideEmailTemplate` (inline-styled HTML +
   text, labels via the Messages catalog, map as cid:route). API: `GET /api/rides/{id}/emails`, `POST /api/rides/{id}/email`
   (any staff, also archived ids; 400 not a completed company ride / no company email, 409 SMTP off),
-  `GET/PUT /api/settings/ride-email` (`RideEmailEnabled`, default on). Front end: order form "Email" SL/EN/DE/SR drop-down
+  `GET/PUT /api/settings/ride-email` (`RideEmailEnabled`, default on; `RideEmailLanguage` = language when the order chose none, default sl (user's choice), admin "Default email language", preselected in the order / partner forms via `useRideEmailSetting` / `PartnerMe.MailLanguage`; NULL rides.mail_language = that setting at queue time). Front end: order form "Email" SL/EN/DE/SR drop-down
   in the tariff / payment row only when the company has an email (`.mail-language`), partner form the same
   (`PartnerMe.companyHasEmail`), `components/RideEmail.tsx` (`RideEmailLine`: status + Send again) in the call center
   `Gone` panel and the Ride search window (`hasCompany`), admin System settings "Ride email to the company".
@@ -248,8 +248,33 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   `Services/Mail/MailSettingsStore` (singleton, cached, `Invalidate()` on save) = this row when host is set, else
   `Smtp:*`; `ISmtpSender.EnabledAsync()`. `GET/PUT /api/settings/mail` (Admin; password null = unchanged, "" = removed,
   never returned: hasPassword, source settings / server), `POST /api/settings/mail/test {to}` → {ok, error}. UI
-  `MailServerForm` in admin Settings (admins only). Dev DB prefilled with smtp.gmail.com / sender@example.com,
-  no password (the user types the Gmail app password in the form).
+  `MailServerForm` in admin Settings (admins only).
+  SendGrid (user's choice: Web API, not the SMTP relay; Gmail SMTP was dropped): `mail_settings.provider` smtp / sendgrid
+  + `api_key` (encrypted like the password, `!api_key` in the audit trigger; migration `MailSendGrid`). `SmtpSender`
+  (name kept) routes to `SendGridClient` (POST /v3/mail/send, named HttpClient "SendGrid", `SendGrid:BaseUrl` default
+  https://api.sendgrid.com, EU accounts api.eu.sendgrid.com; 400 / 413 = PermanentMailException, 401 / 403 / 429 / 5xx
+  retried; map inline cid:route, PDF attachment). PUT `/api/settings/mail` takes `provider`, `apiKey` (null = unchanged,
+  "" = removed), SendGrid needs fromAddress ("Enter the sender address"); DTO `provider`, `hasApiKey`. Form "Service"
+  drop-down. Dev DB: provider sendgrid, sender sender@example.com (Single Sender verified in SendGrid); the
+  user pastes the API key in the form.
+  Receipt layout (user's picks after comparing with Uber / Bolt; driver card NOT picked): `RideEmailTemplate` = logo
+  (invoice_settings.logo as cid:logo) → greeting + big total + date → map → timeline A time pickup / stops / B time
+  destination + "km · min" → rating stars → Ride details → fare block (full price, discount, net, VAT, Total, Paid: x,
+  invoice attached) → buttons Lost something? / Help with this ride (mailto issuer email + ride no.) / Book a taxi (tel)
+  → legal footer (tax number, VAT ID, registration number). Subject "Your ride on {day} at {time} – {price}" (company
+  mail: "Ride #{id} on …"), hidden preheader (from → to). `Infrastructure/TextCase.Nice` = all-capitals text → title
+  case (addresses, names; plates untouched).
+  Ride rating (user's choices: stars + comment, driver average, dashboard, alert on 1–2 stars): `ride_ratings`
+  (`Entities/RideRating.cs`, migration `RideRatings`; Claude's columns: ride_id no FK, ride_email_id unique SET NULL =
+  one per mail, driver_id SET NULL, stars 1–5, comment ≤ 1000, created_at, updated_at). `Services/RideRatings.cs`:
+  link `{App:PublicUrl}/rate?t=&stars=&lang=` (empty App:PublicUrl = no stars in the mail; docker-compose
+  http://localhost:8080, tests http://rate.test), token = time-limited Data Protection over the ride_emails id, 7 days.
+  `/rate` → `wwwroot/rate.html` (anonymous, own sl/en/de/sr texts; stars preselected, saves only on Send because mail
+  scanners open links). `RatingsController`: anonymous `GET /api/ratings/form?t=` / `POST /api/ratings {t, stars,
+  comment}` (410 "This rating link is no longer valid") / `GET logo`; Supervisor `GET driver/{id}` (average, count,
+  latest 10) and `GET stats?from&to` (local days; byStars, low = 1–2 stars). Push `rideRated` (new or turned low) →
+  `components/RatingAlerts.tsx` warning toast for supervisors in the call center; admin `admin/DriverRatings.tsx` in
+  Drivers; Dashboard card "Customer ratings".
   App users get it too (user's choices: same mail incl. invoice, company + app user = both, link found from the phone):
   `rides.mobile_user_id` (SET NULL, `RideMobileUser`; `ride_history.mobile_user_id`, `HistoryMobileUser`) set in
   `RideEditor` from `RideRequest.MobileUserId` (active + unblocked, else 400 "App user not found") or, on create / phone

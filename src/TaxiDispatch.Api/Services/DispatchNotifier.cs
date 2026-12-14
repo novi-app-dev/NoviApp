@@ -31,6 +31,9 @@ public class DispatchNotifier(IHubContext<DispatchHub> hub, IHubContext<DriverHu
     /// <summary>A driver answered an offer (or let it time out): the call centers show declines / timeouts.</summary>
     public Task RideOfferAnswered(object e) => Send(hub.Clients.All, "rideOfferAnswered", e);
 
+    /// <summary>A customer gave a ride 1–2 stars (RatingDto): supervisors / admins see an alert in the call center.</summary>
+    public Task RideRated(object rating) => Send(hub.Clients.All, "rideRated", rating);
+
     public Task RideChanged(long rideId) => Send(hub.Clients.All, "rideChanged", rideId);
 
     public Task UnitsChanged() => Send(hub.Clients.All, "unitsChanged");

@@ -1,6 +1,7 @@
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
+using TaxiDispatch.Api.Entities;
 
 namespace TaxiDispatch.Api.Services.Mail;
 
@@ -44,9 +45,15 @@ public class SmtpOptions
     public int TimeoutSeconds { get; set; } = 30;
 }
 
-/// <summary>Sends mail over SMTP with MailKit (any mail server or provider; Mailpit in Docker for development).</summary>
-public class SmtpSender(MailSettingsStore settings) : ISmtpSender
+/// <summary>
+/// Sends mail with the service chosen in the settings: SMTP with MailKit (any mail server; Mailpit in Docker for
+/// development) or SendGrid's Web API (<see cref="SendGridClient"/>).
+/// </summary>
+public class SmtpSender(MailSettingsStore settings, IHttpClientFactory httpClients) : ISmtpSender
 {
+    /// <summary>Named HttpClient for SendGrid (base address + timeout set in Program.cs).</summary>
+    public const string SendGridClientName = "SendGrid";
+
     public async Task<bool> EnabledAsync(CancellationToken ct = default) => (await settings.CurrentAsync(ct)).Enabled;
 
     public async Task SendAsync(OutgoingMail mail, CancellationToken ct = default)
@@ -54,6 +61,12 @@ public class SmtpSender(MailSettingsStore settings) : ISmtpSender
         var current = await settings.CurrentAsync(ct);
         if (!current.Enabled) throw new InvalidOperationException("Email sending is not set up on the server");
         var o = current.Options;
+        if (current.Provider == MailProvider.Sendgrid)
+        {
+            if (string.IsNullOrWhiteSpace(o.From)) throw new InvalidOperationException("SendGrid needs a sender address");
+            await new SendGridClient(httpClients.CreateClient(SendGridClientName)).SendAsync(mail, o.From, o.FromName, current.ApiKey!, ct);
+            return;
+        }
         var message = Build(mail, o);
 
         using var client = new SmtpClient { Timeout = o.TimeoutSeconds * 1000 };

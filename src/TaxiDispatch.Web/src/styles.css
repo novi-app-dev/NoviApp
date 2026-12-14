@@ -670,3 +670,16 @@ td .chip.zone { margin-left: 6px; }
 /* admin System settings → Email server: test address + button on one line */
 .mail-test { display: flex; align-items: flex-end; gap: 8px; margin-top: 12px; }
 .mail-test .field { flex: 0 1 320px; margin-bottom: 0; } /* no field gap: the button lines up with the input */
+
+/* customer ratings (admin Drivers, dashboard) */
+.stars { color: #f59e0b; letter-spacing: 1px; }
+.rating-average { display: inline-flex; align-items: baseline; gap: 4px; margin: 0 0 8px; }
+.rating-list { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.rating-list li { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.rating-list li:last-child { border-bottom: none; }
+.rating-bars { display: grid; gap: 6px; margin: 4px 0 12px; }
+.rating-bar { display: grid; grid-template-columns: 34px 1fr 40px; align-items: center; gap: 8px; font-size: 13px; }
+.rating-bar-track { height: 12px; background: var(--hover); border-radius: 6px; overflow: hidden; }
+.rating-bar-track span { display: block; height: 100%; background: #f59e0b; border-radius: 6px; }
+.rating-bar-count { text-align: right; color: var(--muted); }
+.rating-low-head { font-size: 14px; margin: 8px 0 4px; }

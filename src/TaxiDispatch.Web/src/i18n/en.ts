@@ -9,6 +9,7 @@ const en: Dictionary = {
   "{n} corners": { one: "{n} corner", other: "{n} corners" },
   "{n} documents": { one: "{n} document", other: "{n} documents" },
   "{n} passengers": { one: "{n} passenger", other: "{n} passengers" },
+  "{n} ratings": { one: "{n} rating", other: "{n} ratings" },
   "{n} rides": { one: "{n} ride", other: "{n} rides" },
   "{n} seats": { one: "{n} seat", other: "{n} seats" },
   "{count} rides": { one: "{count} ride", other: "{count} rides" },

@@ -7,7 +7,8 @@ import { useToast } from "../../components/Toast";
 import { DEFAULT_TAB_ORDER, effectiveTabOrder, fieldLabel, ORDER_FORM_FIELDS } from "../../tabOrder";
 
 import { AuditHistory } from "../../components/AuditHistory";
-import { t } from "../../i18n";
+import { LANGUAGES, t } from "../../i18n";
+import type { MailLanguage } from "../../api/types";
 const EXAMPLE = 20;
 
 /** System settings (how this customer wants the system set up): company commission (the default share of ride prices; drivers can have their own % (Drivers → Commission %)) and document warning days. */
@@ -55,40 +56,55 @@ export function Settings(_: SectionProps) {
 
 /** Ride-end email: the company (its email address) gets a summary with the route map and the invoice when its ride is completed. */
 function RideEmailForm() {
-  const current = useOne<{ enabled: boolean }>("/api/settings/ride-email");
+  const current = useOne<{ enabled: boolean; language: MailLanguage }>("/api/settings/ride-email");
   const write = useWrite();
   const canWrite = can("admin");
   const [enabled, setEnabled] = useState(true);
-  useEffect(() => { if (current.data) setEnabled(current.data.enabled); }, [current.data]);
+  const [language, setLanguage] = useState<MailLanguage>("sl");
+  useEffect(() => {
+    if (current.data) { setEnabled(current.data.enabled); setLanguage(current.data.language); }
+  }, [current.data]);
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    write.run("/api/settings/ride-email", "PUT", { enabled }, t("Ride email saved")).catch(() => {});
+    write.run("/api/settings/ride-email", "PUT", { enabled, language }, t("Ride email saved")).catch(() => {});
   }
 
   return (
     <form className="record" onSubmit={submit}>
       <div className="record-head"><h2>{t("Ride email")}</h2></div>
       <p className="muted">
-        {t("When a ride is completed, the company and the ride's app user (when they have an email address) get the ride summary, a map of the driven route and the invoice PDF. The language is chosen on the order (Slovenian when not chosen).")}
+        {t("When a ride is completed, the company and the ride's app user (when they have an email address) get the ride summary, a map of the driven route and the invoice PDF. The language is chosen on the order; the default language below is preselected.")}
       </p>
       <CheckField label={t("Send the ride email to the company and the app user")} checked={enabled} onChange={setEnabled} disabled={!canWrite} />
+      <div className="form-grid">
+        <SelectField<MailLanguage> label={t("Default email language")} value={language} onChange={v => setLanguage(v ?? "sl")}
+          disabled={!canWrite} options={LANGUAGES.map(([code, name]) => [code, name] as [MailLanguage, string])} />
+      </div>
       <FormActions canWrite={canWrite} busy={write.busy} isNew={false} />
     </form>
   );
 }
 
 type MailSecurity = "Auto" | "None" | "StartTls" | "SslOnConnect";
+type MailProvider = "Smtp" | "Sendgrid";
 interface MailServerSetting {
   host: string | null; port: number; security: MailSecurity; userName: string | null; hasPassword: boolean;
   fromAddress: string | null; source: "settings" | "server"; serverHost: string | null;
+  provider: MailProvider; hasApiKey: boolean;
 }
 
-/** The mail server (SMTP) the ride emails go out through; empty server = the server's own setting. Admins only. */
+/**
+ * How the ride emails go out: a mail server (SMTP; empty server = the server's own setting) or SendGrid's Web API
+ * (API key + verified sender). Admins only.
+ */
 function MailServerForm() {
   const current = useOne<MailServerSetting>("/api/settings/mail");
   const write = useWrite();
   const toast = useToast();
+  const [provider, setProvider] = useState<MailProvider>("Smtp");
+  const [apiKey, setApiKey] = useState("");
+  const [removeApiKey, setRemoveApiKey] = useState(false);
   const [host, setHost] = useState("");
   const [port, setPort] = useState<number | null>(587);
   const [security, setSecurity] = useState<MailSecurity>("Auto");
@@ -103,13 +119,15 @@ function MailServerForm() {
     if (!d) return;
     setHost(d.host ?? ""); setPort(d.port); setSecurity(d.security); setUserName(d.userName ?? "");
     setFromAddress(d.fromAddress ?? ""); setPassword(""); setRemovePassword(false);
+    setProvider(d.provider ?? "Smtp"); setApiKey(""); setRemoveApiKey(false);
   }, [current.data]);
 
   function submit(e: FormEvent) {
     e.preventDefault();
     write.run("/api/settings/mail", "PUT", {
-      host, port: port ?? 587, security, userName, fromAddress,
+      provider, host, port: port ?? 587, security, userName, fromAddress,
       password: removePassword ? "" : password === "" ? null : password,
+      apiKey: removeApiKey ? "" : apiKey.trim() === "" ? null : apiKey.trim(),
     }, t("Email server saved")).catch(() => {});
   }
 
@@ -127,15 +145,33 @@ function MailServerForm() {
   }
 
   const d = current.data;
+  const inUse = !d ? null
+    : d.provider === "Sendgrid" ? (d.hasApiKey ? t("In use: SendGrid.") : t("In use: none – emails are not sent."))
+    : d.source === "settings" ? t("In use: this mail server.")
+    : d.serverHost ? t("In use: the server's own setting ({host}).", { host: d.serverHost }) : t("In use: none – emails are not sent.");
+  const sendGrid = provider === "Sendgrid";
   return (
     <form className="record" onSubmit={submit} autoComplete="off">
-      <div className="record-head"><h2>{t("Email server (SMTP)")}</h2></div>
+      <div className="record-head"><h2>{t("Email sending")}</h2></div>
       <p className="muted">
-        {t("The mail server the ride emails go out through. Leave the server empty to use the server's own setting.")}{" "}
-        {d && (d.source === "settings"
-          ? t("In use: this mail server.")
-          : d.serverHost ? t("In use: the server's own setting ({host}).", { host: d.serverHost }) : t("In use: none – emails are not sent."))}
+        {sendGrid
+          ? t("Create the key in SendGrid → Settings → API Keys with the permission Mail Send. The sender address must be a verified sender in SendGrid.")
+          : t("The mail server the ride emails go out through. Leave the server empty to use the server's own setting.")}{" "}
+        {inUse}
       </p>
+      <div className="form-grid">
+        <SelectField<MailProvider> label={t("Service")} value={provider} onChange={v => setProvider(v ?? "Smtp")}
+          options={[["Smtp", t("Mail server (SMTP)")], ["Sendgrid", "SendGrid"]]} />
+      </div>
+      {sendGrid ? (
+        <div className="form-grid">
+          <TextField label={t("API key")} type="password" value={apiKey} onChange={setApiKey} maxLength={200}
+            autoComplete="new-password" disabled={removeApiKey}
+            placeholder={d?.hasApiKey ? t("Saved – empty = unchanged") : "SG.…"} />
+          <TextField label={t("From address")} type="email" value={fromAddress} onChange={setFromAddress} maxLength={200}
+            placeholder="noreply@example.com" required />
+        </div>
+      ) : (
       <div className="form-grid">
         <TextField label={t("Server")} value={host} onChange={setHost} maxLength={200} placeholder="smtp.example.com" />
         <NumberField label={t("Port")} value={port} onChange={setPort} min={1} max={65535} required />
@@ -148,7 +184,9 @@ function MailServerForm() {
         <TextField label={t("From address")} type="email" value={fromAddress} onChange={setFromAddress} maxLength={200}
           placeholder="noreply@example.com" />
       </div>
-      {d?.hasPassword && <CheckField label={t("Remove the saved password")} checked={removePassword} onChange={setRemovePassword} />}
+      )}
+      {sendGrid && d?.hasApiKey && <CheckField label={t("Remove the saved API key")} checked={removeApiKey} onChange={setRemoveApiKey} />}
+      {!sendGrid && d?.hasPassword && <CheckField label={t("Remove the saved password")} checked={removePassword} onChange={setRemovePassword} />}
       <FormActions canWrite busy={write.busy} isNew={false} />
       <div className="mail-test">
         <TextField label={t("Send a test email to")} type="email" value={testTo} onChange={setTestTo} maxLength={200} />

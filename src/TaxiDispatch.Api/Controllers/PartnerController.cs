@@ -42,7 +42,8 @@ public class PartnerController(TaxiDbContext db, HistoryDbContext history, RideE
             .Select(c => new { c.Name, c.Address, c.Email, Categories = c.Categories.Select(cc => cc.CategoryId).ToList() }).FirstAsync();
         var canSeeRides = p.Role == Roles.ExternalPartner || p.CanSeeRides;
         return new PartnerMe(p.Role, p.CompanyId, company.Name, p.CompanyType, canSeeRides,
-            p.Role == Roles.ExternalPartner, company.Address, company.Categories, !string.IsNullOrWhiteSpace(company.Email));
+            p.Role == Roles.ExternalPartner, company.Address, company.Categories, !string.IsNullOrWhiteSpace(company.Email),
+            await SettingsController.RideEmailLanguageAsync(Db));
     }
 
     // ---- internal partner: own cars, drivers, vehicles ----
@@ -372,8 +373,9 @@ public class PartnerController(TaxiDbContext db, HistoryDbContext history, RideE
 /// <param name="CanOrder">External partners order, edit and cancel rides.</param>
 /// <param name="CategoryIds">The company's default special requests (preticked in the order form).</param>
 /// <param name="CompanyHasEmail">The company gets the ride-end email (its orders can choose the language).</param>
+/// <param name="MailLanguage">Preselected ride email language (System settings; default sl).</param>
 public record PartnerMe(string Role, int CompanyId, string Company, CompanyType CompanyType, bool CanSeeRides, bool CanOrder,
-    string? CompanyAddress, List<int> CategoryIds, bool CompanyHasEmail);
+    string? CompanyAddress, List<int> CategoryIds, bool CompanyHasEmail, string MailLanguage);
 
 public record PartnerDriverDto(int Id, string Name, string Surname, string? DriverNumber, string Phone, string? Email,
     bool Blocked, bool Active, int? DefaultVehicleId, string? DefaultVehicle, string? DefaultVehicleNumber);

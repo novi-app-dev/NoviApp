@@ -147,10 +147,13 @@ public class SettingsController(TaxiDbContext db) : ApiControllerBase(db)
         return NoContent();
     }
 
-    /// <summary>Email the company (companies.email) when its ride is completed: summary, route map, invoice PDF.</summary>
+    /// <summary>
+    /// Email the company / app user when the ride is completed (summary, route map, invoice PDF), and the language used
+    /// when the order chose none (default Slovenian).
+    /// </summary>
     [Authorize(Policy = Policies.Staff)]
     [HttpGet("ride-email")]
-    public async Task<RideEmailSetting> GetRideEmail() => new(await RideEmailEnabledAsync(Db));
+    public async Task<RideEmailSetting> GetRideEmail() => new(await RideEmailEnabledAsync(Db), await RideEmailLanguageAsync(Db));
 
     [Authorize(Policy = Policies.Admin)]
     [HttpPut("ride-email")]
@@ -158,6 +161,11 @@ public class SettingsController(TaxiDbContext db) : ApiControllerBase(db)
     {
         if (await ActingUserIdAsync() is not int userId) return NoActingUser();
         await SetAsync(AppSetting.RideEmailEnabled, req.Enabled ? "true" : "false", userId);
+        if (req.Language is { } lang)
+        {
+            if (!Languages.IsSupported(lang)) return Problem(statusCode: 400, title: "Language must be en, sl, de or sr");
+            await SetAsync(AppSetting.RideEmailLanguage, lang, userId);
+        }
         await Db.SaveChangesAsync();
         return NoContent();
     }
@@ -171,10 +179,14 @@ public class SettingsController(TaxiDbContext db) : ApiControllerBase(db)
         var current = await store.CurrentAsync(ct);
         var server = HttpContext.RequestServices.GetRequiredService<IOptions<SmtpOptions>>().Value;
         return new(row.Host, row.Port, row.Security, row.UserName, !string.IsNullOrEmpty(row.Password), row.FromAddress,
-            current.Source, string.IsNullOrWhiteSpace(server.Host) ? null : server.Host);
+            current.Source, string.IsNullOrWhiteSpace(server.Host) ? null : server.Host,
+            row.Provider, !string.IsNullOrEmpty(row.ApiKey));
     }
 
-    /// <summary>Saves the mail server. Password: null = unchanged, "" = removed, else the new one (stored encrypted).</summary>
+    /// <summary>
+    /// Saves the mail service. Password / API key: null = unchanged, "" = removed, else the new one (stored encrypted).
+    /// SendGrid needs a sender address (a verified sender in SendGrid).
+    /// </summary>
     [Authorize(Policy = Policies.Admin)]
     [HttpPut("mail")]
     public async Task<IActionResult> SetMail(MailServerSettingRequest req, [FromServices] MailSettingsStore store, CancellationToken ct)
@@ -187,9 +199,13 @@ public class SettingsController(TaxiDbContext db) : ApiControllerBase(db)
         row.Security = req.Security;
         row.UserName = Trim(req.UserName);
         row.FromAddress = Trim(req.FromAddress);
+        row.Provider = req.Provider;
         if (req.Password is not null) row.Password = req.Password.Length == 0 ? null : store.Protect(req.Password);
-        if (row.Host is null && (row.UserName is not null || row.Password is not null))
+        if (req.ApiKey is not null) row.ApiKey = req.ApiKey.Trim().Length == 0 ? null : store.Protect(req.ApiKey.Trim());
+        if (row.Provider == MailProvider.Smtp && row.Host is null && (row.UserName is not null || row.Password is not null))
             return Problem(statusCode: 400, title: "Enter the mail server");
+        if (row.Provider == MailProvider.Sendgrid && row.FromAddress is null)
+            return Problem(statusCode: 400, title: "Enter the sender address");
         await Db.SaveChangesAsync(ct);
         store.Invalidate();
         return NoContent();
@@ -245,6 +261,11 @@ public class SettingsController(TaxiDbContext db) : ApiControllerBase(db)
     public static async Task<bool> RideEmailEnabledAsync(TaxiDbContext db) =>
         await db.AppSettings.Where(s => s.Key == AppSetting.RideEmailEnabled).Select(s => s.Value).FirstOrDefaultAsync() != "false";
 
+    /// <summary>Ride email language when the order chose none (Slovenian unless set in System settings).</summary>
+    public static async Task<string> RideEmailLanguageAsync(TaxiDbContext db, CancellationToken ct = default) =>
+        await db.AppSettings.Where(s => s.Key == AppSetting.RideEmailLanguage).Select(s => s.Value).FirstOrDefaultAsync(ct) is { } v
+            && Languages.IsSupported(v) ? v : RideEmailService.DefaultLanguage;
+
     /// <summary>The global commission %, 0 when not set.</summary>
     public static async Task<decimal> CommissionPercentAsync(TaxiDbContext db) =>
         await db.AppSettings.Where(s => s.Key == AppSetting.CommissionPercent).Select(s => s.Value).FirstOrDefaultAsync()
@@ -266,12 +287,14 @@ public record OrderFormSetting(string[]? TabOrder);
 /// <param name="Options">Minutes offered in the order form, e.g. 15, 30, 45, 60.</param>
 public record PrebookSetting(int[] Options, int DefaultMinutes);
 
-public record RideEmailSetting(bool Enabled);
+/// <param name="Language">Mail language when the order chose none; null on PUT = unchanged.</param>
+public record RideEmailSetting(bool Enabled, string? Language = null);
 
 /// <param name="Source">"settings" = this mail server is used; "server" = the server's own setting (host empty here).</param>
 /// <param name="ServerHost">The server's own mail server (used while Host is empty); null = none (sending off).</param>
+/// <param name="Provider">Smtp = Host / Port / …; Sendgrid = SendGrid's Web API with the saved API key (hasApiKey).</param>
 public record MailServerSettingDto(string? Host, int Port, MailSecurity Security, string? UserName, bool HasPassword,
-    string? FromAddress, string Source, string? ServerHost);
+    string? FromAddress, string Source, string? ServerHost, MailProvider Provider, bool HasApiKey);
 
 public record MailServerSettingRequest(
     [MaxLength(200)] string? Host,
@@ -279,7 +302,9 @@ public record MailServerSettingRequest(
     MailSecurity Security,
     [MaxLength(200)] string? UserName,
     [MaxLength(200)] string? Password,
-    [MaxLength(200), EmailAddress] string? FromAddress);
+    [MaxLength(200), EmailAddress] string? FromAddress,
+    MailProvider Provider = MailProvider.Smtp,
+    [MaxLength(200)] string? ApiKey = null);
 
 public record MailTestRequest([Required, MaxLength(200), EmailAddress] string To);
 

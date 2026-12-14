@@ -92,6 +92,11 @@ export type OfferAnswer = "Accepted" | "Declined" | "Timeout" | "Withdrawn";
 export interface DeclinedOffer { driverId: number; driver: string | null; answer: OfferAnswer; answeredAt: string }
 
 /** Pushed when a driver answered an offer in the driver app (or let it time out). */
+/** A customer's ride rating (ride-end email link). */
+export interface RideRating { id: number; rideId: number; stars: number; comment: string | null; driverId: number | null; driver: string | null; createdAt: string }
+export interface DriverRatings { average: number | null; count: number; recent: RideRating[] }
+/** byStars: index 0 = 1 star … 4 = 5 stars; low = 1–2 star ratings. */
+export interface RatingStats { average: number | null; count: number; byStars: number[]; low: RideRating[] }
 export interface RideOfferEvent { rideId: number; driverId: number; driver: string | null; answer: OfferAnswer }
 
 /** An extra stop on the way; lat/lng null = the API looks the address up. */
@@ -340,7 +345,7 @@ export interface MessageThread { driver: MessageDriver; messages: DriverMessage[
 export interface UnreadMessages { count: number; driverIds: number[] }
 export interface CannedMessage { id: number; text: string }
 
-/** Languages of the ride-end email (the API's Languages.Supported); null on a ride = Slovenian. */
+/** Languages of the ride-end email (the API's Languages.Supported); null on a ride = the default from System settings (sl). */
 export const MAIL_LANGUAGES = ["sl", "en", "de", "sr"] as const;
 export type MailLanguage = (typeof MAIL_LANGUAGES)[number];
 

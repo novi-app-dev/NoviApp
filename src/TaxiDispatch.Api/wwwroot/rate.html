@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>★</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f3f4f6; font-family: Arial, Helvetica, sans-serif; color: #1f2937; }
+  .card { max-width: 480px; margin: 24px auto; background: #fff; border-radius: 10px; overflow: hidden; }
+  .head { background: #1f2937; color: #fff; padding: 16px 20px; font-size: 18px; font-weight: bold; min-height: 56px; }
+  .head img { display: block; height: 40px; max-width: 220px; }
+  .body { padding: 20px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .muted { color: #6b7280; font-size: 14px; }
+  .route { margin: 14px 0; font-size: 14px; line-height: 1.6; }
+  .route b { display: inline-block; width: 20px; height: 20px; border-radius: 10px; color: #fff; text-align: center;
+    font-size: 12px; line-height: 20px; margin-right: 8px; }
+  .stars { display: flex; justify-content: center; gap: 6px; margin: 18px 0 6px; }
+  .stars button { background: none; border: none; font-size: 42px; line-height: 1; cursor: pointer; color: #d1d5db; padding: 0 2px; }
+  .stars button.on { color: #f59e0b; }
+  .label { text-align: center; min-height: 20px; font-size: 14px; color: #374151; }
+  textarea { width: 100%; min-height: 90px; margin-top: 14px; padding: 10px; border: 1px solid #d1d5db; border-radius: 6px;
+    font: inherit; font-size: 14px; resize: vertical; }
+  .send { width: 100%; margin-top: 12px; padding: 12px; border: none; border-radius: 6px; background: #2563eb; color: #fff;
+    font-size: 16px; cursor: pointer; }
+  .send:disabled { opacity: .5; cursor: default; }
+  .error { color: #b91c1c; font-size: 14px; margin-top: 10px; }
+  .done { text-align: center; padding: 20px 0; font-size: 16px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="head" id="head"></div>
+  <div class="body">
+    <div id="form" hidden>
+      <h1 id="title"></h1>
+      <div class="muted" id="when"></div>
+      <div class="route" id="route"></div>
+      <div class="stars" id="stars"></div>
+      <div class="label" id="label"></div>
+      <textarea id="comment" maxlength="1000"></textarea>
+      <button class="send" id="send" disabled></button>
+      <div class="error" id="error" hidden></div>
+    </div>
+    <div class="done" id="done" hidden></div>
+    <div class="error" id="gone" hidden></div>
+  </div>
+</div>
+<script>
+// Customer's ride rating (link in the ride-end email). The page never saves on its own: mail scanners open links.
+const texts = {
+  en: { title: "How was your ride?", driver: "Driver: {0}", comment: "Tell us more (optional)", send: "Send rating",
+    update: "Change rating", thanks: "Thank you for your rating!", labels: ["Very bad", "Bad", "OK", "Good", "Excellent"],
+    error: "The rating could not be saved. Please try again.", gone: "This rating link is no longer valid." },
+  sl: { title: "Kako je bilo na vožnji?", driver: "Voznik: {0}", comment: "Povejte nam več (neobvezno)", send: "Pošlji oceno",
+    update: "Spremeni oceno", thanks: "Hvala za vašo oceno!", labels: ["Zelo slabo", "Slabo", "V redu", "Dobro", "Odlično"],
+    error: "Ocene ni bilo mogoče shraniti. Poskusite znova.", gone: "Povezava za oceno ni več veljavna." },
+  de: { title: "Wie war Ihre Fahrt?", driver: "Fahrer: {0}", comment: "Erzählen Sie uns mehr (optional)", send: "Bewertung senden",
+    update: "Bewertung ändern", thanks: "Danke für Ihre Bewertung!", labels: ["Sehr schlecht", "Schlecht", "In Ordnung", "Gut", "Ausgezeichnet"],
+    error: "Die Bewertung konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.", gone: "Dieser Bewertungslink ist nicht mehr gültig." },
+  sr: { title: "Kako je bilo na vožnji?", driver: "Vozač: {0}", comment: "Recite nam više (neobavezno)", send: "Pošalji ocenu",
+    update: "Promeni ocenu", thanks: "Hvala na vašoj oceni!", labels: ["Veoma loše", "Loše", "U redu", "Dobro", "Odlično"],
+    error: "Ocena nije sačuvana. Pokušajte ponovo.", gone: "Link za ocenu više nije važeći." },
+};
+const q = new URLSearchParams(location.search);
+const token = q.get("t") || "";
+let lang = texts[q.get("lang")] ? q.get("lang") : "sl";
+let L = texts[lang];
+let stars = Math.min(5, Math.max(0, parseInt(q.get("stars") || "0", 10) || 0));
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+
+function drawStars() {
+  $("stars").innerHTML = [1, 2, 3, 4, 5].map(n =>
+    `<button type="button" data-n="${n}" class="${n <= stars ? "on" : ""}" aria-label="${n}">★</button>`).join("");
+  $("label").textContent = stars ? L.labels[stars - 1] : "";
+  $("send").disabled = !stars;
+}
+
+async function load() {
+  const r = await fetch("/api/ratings/form?t=" + encodeURIComponent(token), { headers: { "Accept-Language": lang } });
+  if (!r.ok) { $("gone").textContent = L.gone; $("gone").hidden = false; return; }
+  const f = await r.json();
+  if (texts[f.language]) { lang = f.language; L = texts[lang]; }
+  document.documentElement.lang = lang;
+  $("head").innerHTML = f.hasLogo ? `<img src="/api/ratings/logo" alt="${esc(f.issuerName)}">` : esc(f.issuerName || "Taxi");
+  if (!q.get("stars") && f.stars) stars = f.stars;
+  $("title").textContent = L.title;
+  const when = f.rideAt ? new Date(f.rideAt) : null;
+  $("when").textContent = [when ? when.toLocaleString(lang, { dateStyle: "full", timeStyle: "short" }) : "",
+    f.driver ? L.driver.replace("{0}", f.driver) : ""].filter(Boolean).join(" · ");
+  $("route").innerHTML = (f.pickup ? `<div><b style="background:#16a34a">A</b>${esc(f.pickup)}</div>` : "") +
+    (f.destination ? `<div><b style="background:#dc2626">B</b>${esc(f.destination)}</div>` : "");
+  $("comment").placeholder = L.comment;
+  $("comment").value = f.comment || "";
+  $("send").textContent = f.stars ? L.update : L.send;
+  drawStars();
+  $("form").hidden = false;
+}
+
+$("stars").addEventListener("click", e => {
+  const n = e.target.closest("button")?.dataset.n;
+  if (n) { stars = +n; drawStars(); }
+});
+$("send").addEventListener("click", async () => {
+  $("send").disabled = true; $("error").hidden = true;
+  try {
+    const r = await fetch("/api/ratings", {
+      method: "POST", headers: { "Content-Type": "application/json", "Accept-Language": lang },
+      body: JSON.stringify({ t: token, stars, comment: $("comment").value.trim() || null }),
+    });
+    if (r.status === 410) { $("form").hidden = true; $("gone").textContent = L.gone; $("gone").hidden = false; return; }
+    if (!r.ok) throw new Error();
+    $("form").hidden = true;
+    $("done").innerHTML = `<div style="font-size:40px;color:#f59e0b">${"★".repeat(stars)}</div>${esc(L.thanks)}`;
+    $("done").hidden = false;
+  } catch {
+    $("error").textContent = L.error; $("error").hidden = false; $("send").disabled = false;
+  }
+});
+load().catch(() => { $("gone").textContent = L.gone; $("gone").hidden = false; });
+</script>
+</body>
+</html>

@@ -27,6 +27,9 @@ public class AppSetting
     /// <summary>"true" / "false": email the company when its ride is completed (missing row = on).</summary>
     public const string RideEmailEnabled = "RideEmailEnabled";
 
+    /// <summary>Language of the ride email when the order chose none: en / sl / de / sr (missing row = sl).</summary>
+    public const string RideEmailLanguage = "RideEmailLanguage";
+
     public string Key { get; set; } = null!;
     public string Value { get; set; } = null!;
     public int? UpdatedById { get; set; }

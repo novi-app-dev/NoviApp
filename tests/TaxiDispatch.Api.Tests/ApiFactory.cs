@@ -60,6 +60,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Osrm:BaseUrl", "");
         builder.UseSetting("Nominatim:BaseUrl", "");
         builder.UseSetting("RideEmail:Worker", "false"); // RideEmailTests call SendDueAsync themselves
+        builder.UseSetting("App:PublicUrl", "http://rate.test"); // rating links in the ride email
         builder.UseSetting("Map:TileUrl", "");           // ride email maps are drawn without tiles (no internet in tests)
         builder.ConfigureTestServices(services =>
         {

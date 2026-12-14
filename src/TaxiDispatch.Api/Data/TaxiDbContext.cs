@@ -43,6 +43,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<RideEmail> RideEmails => Set<RideEmail>();
+    public DbSet<RideRating> RideRatings => Set<RideRating>();
     /// <summary>The one invoice settings row (id 1).</summary>
     public DbSet<InvoiceSettings> InvoiceSetup => Set<InvoiceSettings>();
     public DbSet<DocumentSnooze> DocumentSnoozes => Set<DocumentSnooze>();
@@ -471,6 +472,19 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             });
         });
 
+        b.Entity<RideRating>(e =>
+        {
+            e.ToTable("ride_ratings", t => t.HasCheckConstraint("chk_ride_ratings_stars",
+                $"stars BETWEEN {RideRating.MinStars} AND {RideRating.MaxStars}"));
+            e.Property(x => x.Comment).HasMaxLength(RideRating.MaxComment);
+            e.HasIndex(x => x.RideId);
+            e.HasIndex(x => x.RideEmailId).IsUnique();
+            e.HasIndex(x => new { x.DriverId, x.CreatedAt });
+            e.HasIndex(x => x.CreatedAt);
+            e.HasOne(x => x.RideEmail).WithMany().HasForeignKey(x => x.RideEmailId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Driver).WithMany().HasForeignKey(x => x.DriverId).OnDelete(DeleteBehavior.SetNull);
+        });
+
         b.Entity<RideEmail>(e =>
         {
             e.Property(x => x.ToAddress).HasMaxLength(200);
@@ -625,7 +639,10 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
                 t.HasCheckConstraint("chk_mail_settings_single", "id = 1");
                 t.HasCheckConstraint("chk_mail_settings_port", "port BETWEEN 1 AND 65535");
                 t.HasCheckConstraint("chk_mail_settings_security", $"security IN ({SnakeCaseEnumConverter<MailSecurity>.SqlList})");
+                t.HasCheckConstraint("chk_mail_settings_provider", $"provider IN ({SnakeCaseEnumConverter<MailProvider>.SqlList})");
             });
+            e.Property(x => x.Provider).HasMaxLength(10).HasConversion<SnakeCaseEnumConverter<MailProvider>>();
+            e.Property(x => x.ApiKey).HasMaxLength(2000);
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Host).HasMaxLength(200);
 

@@ -116,7 +116,7 @@ export function PartnerRideForm({ me, ride, onDone, onCancel }: {
             <label className="partner-field">{t("Passenger phone")}<input value={phone} onChange={e => setPhone(e.target.value)} maxLength={30} inputMode="tel" /></label>
             {me.companyHasEmail && (
               <label className="partner-field narrow" title={t("Language of the ride email to the company")}>{t("Email")}
-                <select value={mailLanguage ?? "sl"} onChange={e => setMailLanguage(e.target.value as MailLanguage)}>
+                <select value={mailLanguage ?? me.mailLanguage ?? "sl"} onChange={e => setMailLanguage(e.target.value as MailLanguage)}>
                   {MAIL_LANGUAGES.map(l => <option key={l} value={l}>{l.toUpperCase()}</option>)}
                 </select>
               </label>

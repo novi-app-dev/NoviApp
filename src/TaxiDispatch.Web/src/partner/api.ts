@@ -8,6 +8,8 @@ export interface PartnerMe {
   canSeeRides: boolean; canOrder: boolean; companyAddress: string | null; categoryIds: number[];
   /** The company gets the ride-end email: orders choose its language. */
   companyHasEmail: boolean;
+  /** Preselected ride email language (System settings, default sl). */
+  mailLanguage: MailLanguage;
 }
 
 export interface PartnerStop { address: string; lat: number | null; lng: number | null }

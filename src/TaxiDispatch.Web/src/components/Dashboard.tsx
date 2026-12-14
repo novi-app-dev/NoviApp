@@ -6,6 +6,8 @@ import {
 import { api, auth, q } from "../api/client";
 import { can } from "../admin/useCrud";
 import { TopNav } from "./TopNav";
+import { starText } from "./RatingAlerts";
+import type { RatingStats } from "../api/types";
 
 import { t, locale } from "../i18n";
 import { LanguagePicker } from "./LanguagePicker";
@@ -123,11 +125,55 @@ export function Dashboard() {
               <Categories s={s} table={table} />
               <PeakHours s={s} table={table} />
               <PickupRadius s={s} table={table} />
+              <Ratings period={period} />
             </div>
           </>}
         </>}
       </main>
     </div>
+  );
+}
+
+/** Customers' ratings (ride-end email) given in the period: average, count per stars, the 1–2 star ones. */
+function Ratings({ period }: { period: { from: string; to: string } }) {
+  const r = useQuery({
+    queryKey: ["ratings", "stats", period],
+    queryFn: () => api<RatingStats>(`/api/ratings/stats?${q(period)}`),
+    refetchInterval: 60000,
+    placeholderData: prev => prev,
+  });
+  const d = r.data;
+  const max = Math.max(1, ...(d?.byStars ?? [0]));
+  return (
+    <Card title={t("Customer ratings")} extra={d?.average != null && (
+      <span className="rating-average"><span className="stars">★</span>{" "}
+        <b>{d.average.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</b>{" "}
+        <span className="muted small">{t("{n} ratings", { n: d.count })}</span></span>)}>
+      {!d ? null : d.count === 0 ? <p className="muted small chart-empty">{t("No ratings in this period.")}</p> : <>
+        <div className="rating-bars">
+          {[5, 4, 3, 2, 1].map(n => (
+            <div key={n} className="rating-bar">
+              <span className="rating-bar-label">{n} ★</span>
+              <span className="rating-bar-track"><span style={{ width: `${(d.byStars[n - 1] / max) * 100}%` }} /></span>
+              <span className="rating-bar-count">{d.byStars[n - 1].toLocaleString(locale())}</span>
+            </div>
+          ))}
+        </div>
+        <h3 className="rating-low-head">{t("Low ratings (1–2 stars)")}</h3>
+        {d.low.length === 0 ? <p className="muted small">{t("None.")}</p> : (
+          <ul className="rating-list">
+            {d.low.map(x => (
+              <li key={x.id}>
+                <span className="stars">{starText(x.stars)}</span>{" "}
+                <span className="muted small">{new Date(x.createdAt).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })}
+                  {" · "}{t("Ride #{id}", { id: x.rideId })}{x.driver ? ` · ${x.driver}` : ""}</span>
+                {x.comment && <div>{x.comment}</div>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </>}
+    </Card>
   );
 }
 

@@ -76,7 +76,7 @@ const KIND_LABEL: Record<string, string> = {
   driver: t("Driver"), vehicle: t("Vehicle"), ride: t("Ride"),
   driver_document: t("Document"), vehicle_document: t("Document"),
   company: t("Company"), company_category: t("Special request"), tariff: t("Tariff"), user: t("User"),
-  payment_type: t("Payment type"), setting: t("Setting"), invoice_settings: t("Invoices"), mail_settings: t("Email server (SMTP)"),
+  payment_type: t("Payment type"), setting: t("Setting"), invoice_settings: t("Invoices"), mail_settings: t("Email sending"),
 };
 
 /** Screens whose history mixes record kinds, so each line says which. */

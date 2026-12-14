@@ -87,6 +87,61 @@ public class MailSettingsTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task SendGrid_key_is_encrypted_never_shown_and_used_for_sending()
+    {
+        var admin = api.Client(api.AdminToken);
+        try
+        {
+            // SendGrid needs a sender address
+            Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/settings/mail",
+                new { provider = "Sendgrid", port = 587, security = "Auto", apiKey = "SG.secret-key" })).StatusCode);
+
+            await admin.PutAsJsonAsync("/api/settings/mail", new
+            {
+                provider = "Sendgrid", port = 587, security = "Auto", apiKey = "SG.secret-key", fromAddress = "sender@example.com",
+            }).Ok();
+            var dto = await admin.GetJsonAsync<JsonElement>("/api/settings/mail");
+            Assert.Equal("Sendgrid", dto.GetProperty("provider").GetString());
+            Assert.True(dto.GetProperty("hasApiKey").GetBoolean());
+            Assert.DoesNotContain("SG.secret-key", dto.GetRawText());
+            using (var scope = api.Services.CreateScope())
+            {
+                var stored = await scope.ServiceProvider.GetRequiredService<TaxiDbContext>().MailSetup.Select(m => m.ApiKey).FirstAsync();
+                Assert.NotNull(stored);
+                Assert.DoesNotContain("SG.secret-key", stored);
+            }
+            var current = await Store.CurrentAsync();
+            Assert.True(current.Enabled);
+            Assert.Equal(Entities.MailProvider.Sendgrid, current.Provider);
+            Assert.Equal("SG.secret-key", current.ApiKey);
+
+            // the real sender goes through SendGrid's API with the key
+            var handler = new SendGridClientTests.FakeHandler(System.Net.HttpStatusCode.Accepted);
+            var sender = new SmtpSender(Store, new SendGridClientTests.FakeFactory(handler));
+            await sender.SendAsync(new OutgoingMail(["to@example.com"], "Hi", "<p>Hi</p>", "Hi", []));
+            Assert.Equal("Bearer SG.secret-key", handler.Authorization);
+            Assert.Contains("sender@example.com", handler.Body);
+
+            // null keeps the key, "" removes it (then nothing is sent)
+            await admin.PutAsJsonAsync("/api/settings/mail", new { provider = "Sendgrid", port = 587, security = "Auto", fromAddress = "sender@example.com" }).Ok();
+            Assert.Equal("SG.secret-key", (await Store.CurrentAsync()).ApiKey);
+            await admin.PutAsJsonAsync("/api/settings/mail", new { provider = "Sendgrid", port = 587, security = "Auto", apiKey = "", fromAddress = "sender@example.com" }).Ok();
+            Assert.False((await Store.CurrentAsync()).Enabled);
+
+            // the history never holds the key
+            var history = await admin.GetJsonAsync<JsonElement>("/api/audit/settings");
+            var lines = string.Join(" ", history.EnumerateArray().Where(e => e.GetProperty("kind").GetString() == "mail_settings").Select(l => l.GetRawText()));
+            Assert.DoesNotContain("SG.secret-key", lines);
+            Assert.DoesNotContain("api_key", lines);
+        }
+        finally
+        {
+            await admin.PutAsJsonAsync("/api/settings/mail", new { provider = "Smtp", port = 587, security = "Auto", apiKey = "", password = "" }).Ok();
+        }
+        Assert.Equal(MailSettingsStore.SourceServer, (await Store.CurrentAsync()).Source);
+    }
+
+    [Fact]
     public async Task Test_email_goes_out_and_reports_the_servers_error()
     {
         var admin = api.Client(api.AdminToken);

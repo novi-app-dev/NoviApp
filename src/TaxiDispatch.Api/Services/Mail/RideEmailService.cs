@@ -23,8 +23,9 @@ public record RideEmailDto(long Id, RideEmailStatus Status, string ToAddress, st
 /// again after 1, 5, 15 and 60 minutes, then marked failed. Works for live and archived rides (same id).
 /// </summary>
 public class RideEmailService(TaxiDbContext db, HistoryDbContext history, InvoiceService invoices, RouteMap map,
-    OsrmClient osrm, ISmtpSender smtp, IConfiguration config, ILogger<RideEmailService> log)
+    OsrmClient osrm, ISmtpSender smtp, RideRatings ratings, IConfiguration config, ILogger<RideEmailService> log)
 {
+    /// <summary>Built-in mail language (System settings → Ride email can choose another).</summary>
     public const string DefaultLanguage = "sl";
     public const int MaxAttempts = 5;
     public static readonly TimeSpan[] RetryAfter =
@@ -51,6 +52,7 @@ public class RideEmailService(TaxiDbContext db, HistoryDbContext history, Invoic
     {
         var rows = new List<RideEmail>();
         if (r.CompanyId is null && r.MobileUserId is null || !await SettingsController.RideEmailEnabledAsync(db)) return rows;
+        var language = r.MailLanguage ?? await SettingsController.RideEmailLanguageAsync(db, ct);
         var now = DateTime.UtcNow;
         var company = await AddressAsync(db, RideEmailRecipient.Company, r.CompanyId, r.MobileUserId, ct);
         var appUser = await AddressAsync(db, RideEmailRecipient.AppUser, r.CompanyId, r.MobileUserId, ct);
@@ -60,7 +62,7 @@ public class RideEmailService(TaxiDbContext db, HistoryDbContext history, Invoic
             rows.Add(new RideEmail { RideId = r.Id, MobileUserId = r.MobileUserId, ToAddress = appUser });
         foreach (var row in rows)
         {
-            row.Language = r.MailLanguage ?? DefaultLanguage;
+            row.Language = language;
             row.NextAttemptAt = now;
             row.CreatedAt = now;
         }
@@ -97,7 +99,7 @@ public class RideEmailService(TaxiDbContext db, HistoryDbContext history, Invoic
         var row = new RideEmail
         {
             RideId = rideId, CompanyId = forAppUser ? null : f.CompanyId, MobileUserId = forAppUser ? f.MobileUserId : null,
-            ToAddress = email, Language = f.MailLanguage ?? DefaultLanguage, CreatedAt = now, CreatedById = userId,
+            ToAddress = email, Language = f.MailLanguage ?? await SettingsController.RideEmailLanguageAsync(db, ct), CreatedAt = now, CreatedById = userId,
             NextAttemptAt = now.AddMinutes(2), // sent below; the worker only picks it up if this attempt fails
         };
         db.RideEmails.Add(row);
@@ -187,13 +189,27 @@ public class RideEmailService(TaxiDbContext db, HistoryDbContext history, Invoic
             log.LogWarning(e, "Route map for ride {RideId} could not be drawn", f.Id);
         }
         if (png is not null) attachments.Insert(0, new("route.png", "image/png", png, RideEmailTemplate.MapContentId));
+        var hasLogo = settings.Logo is { Length: > 0 };
+        if (hasLogo)
+            attachments.Insert(0, new(settings.LogoContentType == "image/jpeg" ? "logo.jpg" : "logo.png",
+                settings.LogoContentType ?? "image/png", settings.Logo!, RideEmailTemplate.LogoContentId));
+
+        // greeting: the app user's first name, else the passenger's
+        var greet = row.MobileUserId is { } mu
+            ? await db.MobileUsers.Where(u => u.Id == mu).Select(u => u.Name).FirstOrDefaultAsync(ct)
+            : null;
+        greet ??= f.PassengerName?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        // rating stars (only with App:PublicUrl; a row always has its id here)
+        var links = ratings.PublicUrl is null || row.Id == 0 ? null
+            : Enumerable.Range(1, RideRating.MaxStars).Select(n => ratings.Link(row.Id, n, lang)!).ToList();
 
         var content = new RideMailContent(f.Id, f.CompanyName, f.PassengerName, f.PickupAddress,
             f.Stops.Select(s => s.Address).ToList(), f.DestinationAddress,
             ToLocal(f.CreatedAt), f.PickedUpAt is { } p ? ToLocal(p) : null, f.CompletedAt is { } c ? ToLocal(c) : null,
             f.DistanceKm, f.Driver, f.DriverNumber, f.Registration, f.PaymentType,
             f.FinalPrice, f.FullPrice, f.DiscountAmount, f.DiscountPercent, f.VatPercent, f.VatAmount,
-            invoiceNumber, png is not null, planned, settings, ForAppUser: row.MobileUserId is not null);
+            invoiceNumber, png is not null, planned, settings, ForAppUser: row.MobileUserId is not null,
+            GreetName: greet, RatingLinks: links, HasLogo: hasLogo);
         var (subject, html, text) = RideEmailTemplate.Build(content, lang);
         return new OutgoingMail([row.ToAddress], subject, html, text, attachments, settings.IssuerName, settings.Email);
     }
