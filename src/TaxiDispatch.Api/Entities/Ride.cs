@@ -23,7 +23,13 @@ public enum RideSource
     Web,
 
     /// <summary>The driver picked the passenger up on the street (started from the driver app).</summary>
-    Street
+    Street,
+
+    /// <summary>Ordered through a chat bot (Services/Bots).</summary>
+    Telegram,
+    Whatsapp,
+    Viber,
+    Signal,
 }
 
 /// <summary>

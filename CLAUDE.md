@@ -282,6 +282,40 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   marks the app-user row (`RideEmailDto.Recipient` Company / AppUser); `QueueAsync` adds one row per recipient (same address
   = one); `POST /api/rides/{id}/email?to=company|appUser`; intro "Your ride has been completed."; `CallerInfo.AppUserHasEmail`
   shows the order form's email language; `RideEmailLine company appUser` = one line per recipient; "App user" fact.
+- Chat bots (user's choices: Telegram, WhatsApp, Viber now, Signal later (no official bot API, only signal-cli);
+  flow = phone → pickup → optional destination with info price → Order taxi / Change / Cancel; immediate rides only, no
+  pre-booking; updates: car assigned, arrived, picked up, finished + rating, Cancel button; customer known by phone):
+  migration `ChatBots`: `RideSource` + telegram / whatsapp / viber / signal; `chat_bots` (PK channel, enabled, token +
+  app_secret encrypted with Data Protection "TaxiDispatch.ChatBots", webhook_secret, phone_number_id (WhatsApp), bot_name,
+  last_error; rows seeded for the 3 channels; not audited); `chat_sessions` (channel + chat_id unique, phone, phone_number_id
+  SET NULL, language, state need_phone / need_pickup / pick_pickup / need_destination / pick_destination / confirm / ride /
+  rate_comment, draft jsonb = `ChatDraft`, ride_id SET NULL, last_status_sent, arrived_sent_at); `ride_ratings.chat_session_id`
+  (unique with ride_id). `Services/Bots/`: `TelegramChannel` / `WhatsAppChannel` / `ViberChannel` (`IChatChannel`, named
+  HttpClients, base URLs `Bots:TelegramUrl|WhatsAppUrl|ViberUrl`), `ChatBotEngine` (conversation; phone → phone_numbers
+  row like a call (created_by NULL), blocked = client blocked or blocked app user; last 3 pickups as buttons; typed address
+  = `GeoController.SearchPlacesAsync` (3 matches + "None of these"), `Short()` makes Nominatim names "street no, town";
+  ride via `RideEditor.ApplyAsync` (created_by = first active admin, note "Ordered via X", mail_language = chat language)),
+  `ChatRideWatcher` (every 5 s, `Bots:Watcher` false in tests: compares ride status with last_status_sent; assigning =
+  still looking; arrived = feed position ≤ 100 m), `TelegramPoller` (getUpdates when App:PublicUrl is not https;
+  `Bots:TelegramPolling` false in tests), `BotTexts` (own en/sl/de/sr catalog, prices in €). `RideCancel` = shared cancel
+  rule (RidesController + chat). `RideRatings.SaveChatAsync`. `BotsController`: anonymous webhooks
+  `POST /api/bots/telegram/{secret}` (+ X-Telegram-Bot-Api-Secret-Token), `GET/POST /api/bots/whatsapp` (verify token =
+  webhook_secret, X-Hub-Signature-256 with the app secret), `POST /api/bots/viber/{secret}` (X-Viber-Content-Signature with
+  the token; conversation_started answered in the body); Admin `GET /api/settings/bots`, `PUT /{channel}` (token / appSecret
+  null = unchanged, "" = removed), `POST /{channel}/connect` (setWebhook / set_webhook, WhatsApp checks the number).
+  UI: admin System settings "Chat bots" (`admin/ChatBots.tsx`), board chip `.chip.chat`, `sourceLabel` / `CHAT_SOURCES`
+  (format.ts) in ride details + ride search, dashboard channel names. Tests: `FakeChat` handler in ApiFactory, `ChatBotTests`.
+  WhatsApp / Viber need a public HTTPS App:PublicUrl + Meta Business / Viber commercial accounts (not tested live yet).
+  Tested live on Telegram (@JustPokiBot, polling). Bot HttpClients have `RemoveAllLoggers()` (Telegram's token is in
+  the URL); the poller logs one line per update (type only).
+  "Where is my car" (user's request): the car-assigned message (and the status reply while assigned / picked up) adds
+  "See where your car is: {App:PublicUrl}/track?t=&lang=" (`Services/Bots/RideTracking.cs`, Data Protection token over
+  the ride id, 12 h). `/track` → `wwwroot/track.html` (anonymous, Leaflet, own sl/en/de/sr texts, refresh 15 s), data
+  `GET /api/track?t=` (`TrackController`, 410 = bad / expired): stage Searching / Coming / Arrived (≤ 100 m) /
+  OnBoard / Finished / Cancelled, car (plate, make, model, colour, driver first name, feed position; only while
+  Coming / OnBoard), legs with OSRM line + minutes: if the car has another picked_up ride with a destination →
+  leg Other (amber, to that destination, shown as a plain dot without address) then Pickup (blue); on board →
+  Destination (green); routing down = straight dashed line without a time. Header text "arrives in n min (at hh:mm)".
 - Driver messages (user's choices: our own driver API (driver app later), one driver at a time, messages panel, send
   from the map car popup / ride details, predefined messages for dispatcher AND driver; no read receipts in the UI):
   `driver_messages` (`Entities/DriverMessage.cs`, migration `DriverMessages`: driver_id cascade, direction

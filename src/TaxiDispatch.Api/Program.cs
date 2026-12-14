@@ -12,6 +12,7 @@ using TaxiDispatch.Api.Entities;
 using TaxiDispatch.Api.Hubs;
 using TaxiDispatch.Api.Infrastructure;
 using TaxiDispatch.Api.Services;
+using TaxiDispatch.Api.Services.Bots;
 using TaxiDispatch.Api.Services.Geo;
 using TaxiDispatch.Api.Services.Mail;
 using TaxiDispatch.Api.Services.Units;
@@ -104,6 +105,25 @@ builder.Services.AddHttpClient<RouteMap>(c =>
 });
 builder.Services.AddScoped<RideEmailService>();
 builder.Services.AddScoped<RideRatings>(); // rating links in the ride email + /rate page
+builder.Services.AddScoped<RideCancel>();
+
+// --- Chat bots: order a taxi from Telegram / WhatsApp / Viber (Services/Bots) ---
+// no request logging: Telegram puts the bot token in the URL, which the HttpClient log would write out
+builder.Services.AddHttpClient(TelegramChannel.ClientName, c => c.Timeout = TimeSpan.FromSeconds(40)).RemoveAllLoggers();
+builder.Services.AddHttpClient(WhatsAppChannel.ClientName, c => c.Timeout = TimeSpan.FromSeconds(15)).RemoveAllLoggers();
+builder.Services.AddHttpClient(ViberChannel.ClientName, c => c.Timeout = TimeSpan.FromSeconds(15)).RemoveAllLoggers();
+builder.Services.AddSingleton<TelegramChannel>();
+builder.Services.AddSingleton<WhatsAppChannel>();
+builder.Services.AddSingleton<ViberChannel>();
+builder.Services.AddSingleton<IChatChannel>(sp => sp.GetRequiredService<TelegramChannel>());
+builder.Services.AddSingleton<IChatChannel>(sp => sp.GetRequiredService<WhatsAppChannel>());
+builder.Services.AddSingleton<IChatChannel>(sp => sp.GetRequiredService<ViberChannel>());
+builder.Services.AddScoped<ChatBotStore>();
+builder.Services.AddScoped<ChatBotEngine>();
+builder.Services.AddScoped<ChatRideWatcher>();
+builder.Services.AddScoped<RideTracking>(); // "where is my car" page linked from the chat
+builder.Services.AddHostedService<ChatRideWatcherService>();
+builder.Services.AddHostedService<TelegramPoller>();
 builder.Services.AddHostedService<RideEmailWorker>();
 
 // --- Authentication: JWT for people (POST /api/auth/login), X-Api-Key for the phone system ---
@@ -238,6 +258,7 @@ app.UseStaticFiles();
 app.MapGet("/map", () => Results.Redirect("/map.html")).ExcludeFromDescription().AllowAnonymous();
 // customer's ride rating page (link in the ride-end email); the token stays in the query
 app.MapGet("/rate", (HttpContext ctx) => Results.Redirect("/rate.html" + ctx.Request.QueryString)).ExcludeFromDescription().AllowAnonymous();
+app.MapGet("/track", (HttpContext ctx) => Results.Redirect("/track.html" + ctx.Request.QueryString)).ExcludeFromDescription().AllowAnonymous();
 // dispatcher screen: React app built from src/TaxiDispatch.Web into wwwroot/dispatch (see Dockerfile);
 // /dispatch, /dispatch/ and any deep link get index.html (asset paths are absolute, /dispatch/assets/...)
 app.MapFallbackToFile("/dispatch/{*path:nonfile}", "dispatch/index.html").AllowAnonymous();

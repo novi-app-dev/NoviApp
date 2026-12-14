@@ -20,13 +20,18 @@ public class GeoController(TaxiDbContext db, NominatimClient nominatim, OsrmClie
     /// </summary>
     [HttpGet("search")]
     [Authorize(Policy = Policies.AnyUser)]
-    public async Task<List<GeoPlace>> Search([Required, MinLength(3)] string q, int limit = 5, CancellationToken ct = default)
+    public Task<List<GeoPlace>> Search([Required, MinLength(3)] string q, int limit = 5, CancellationToken ct = default) =>
+        SearchPlacesAsync(Db, nominatim, q, limit, ct);
+
+    /// <summary>The address search behind <see cref="Search"/>, also used by the chat bots.</summary>
+    public static async Task<List<GeoPlace>> SearchPlacesAsync(TaxiDbContext db, NominatimClient nominatim, string q, int limit,
+        CancellationToken ct)
     {
         limit = Math.Clamp(limit, 1, 20);
         var map = nominatim.SearchAsync(q, limit, ct);   // HTTP, runs while the database answers
         var text = q.Trim();
         var upper = text.ToUpper();
-        var pois = await PoisController.Search(Db.Pois.AsNoTracking(), text)
+        var pois = await PoisController.Search(db.Pois.AsNoTracking(), text)
             .OrderByDescending(p => p.Title.ToUpper() == upper)
             .ThenByDescending(p => p.Title.ToUpper().StartsWith(upper))
             .ThenBy(p => p.Title.Length).ThenBy(p => p.Title)

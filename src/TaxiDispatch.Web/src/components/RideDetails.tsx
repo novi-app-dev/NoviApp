@@ -6,7 +6,7 @@ import { refreshAll, rideApi, useDriverSearch, useRideAction } from "../api/hook
 import type { NearestUnit, Ride } from "../api/types";
 import { useRideSuggestion } from "../api/hooks";
 import { useDebounced } from "./AddressInput";
-import { dateTime, docLabel, isUpcomingPrebooking, money, prebookAlertMinutes, time, suggestionReason } from "../format";
+import { dateTime, docLabel, sourceLabel, isUpcomingPrebooking, money, prebookAlertMinutes, time, suggestionReason } from "../format";
 import { hasRidePrice, RidePrice } from "./RidePrice";
 import { paymentFacts } from "./RidePayment";
 import { useToast } from "./Toast";
@@ -51,6 +51,7 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
         {r.mobileUser && <Fact label={t("App user")}>{r.mobileUser}</Fact>}
         {r.passengerPhone && <Fact label={t("Phone")}><a href={`tel:${r.passengerPhone}`}>{r.passengerPhone}</a></Fact>}
         <Fact label={t("Pickup")}>{r.pickupAddress}{r.pickupLat == null && <span className="warn">{" "}{t("(location unknown)")}</span>}</Fact>
+        <Fact label={t("Source")}>{sourceLabel(r.source)}</Fact>
         <Fact label={t("Zone")}>{r.zone ?? <span className="muted">{t("outside all zones")}</span>}{r.stand && <span className="muted"> · {t("stand {stand}", { stand: r.stand })}</span>}</Fact>
         {r.stops?.length > 0 && (
           <Fact label={t("Stops on the way")}>

@@ -132,6 +132,34 @@ public class RideRatings(TaxiDbContext db, HistoryDbContext history, IDataProtec
 
     private record RideInfo(DateTime At, string? Pickup, string? Destination, int? DriverId, string? DriverFirstName);
 
+    /// <summary>
+    /// Stars from the buttons a chat bot sends after the ride, or (stars null) the comment typed after them; one rating
+    /// per ride and chat, changeable. Null = no such ride, or a comment before any stars.
+    /// </summary>
+    public async Task<RatingSaved?> SaveChatAsync(long rideId, long chatSessionId, int? stars, string? comment, CancellationToken ct)
+    {
+        if (stars is < RideRating.MinStars or > RideRating.MaxStars) return null;
+        var now = DateTime.UtcNow;
+        var rating = await db.RideRatings.FirstOrDefaultAsync(r => r.RideId == rideId && r.ChatSessionId == chatSessionId, ct);
+        if (rating is null)
+        {
+            if (stars is null || await RideAsync(rideId, ct) is not { } ride) return null;
+            db.RideRatings.Add(rating = new RideRating
+            {
+                RideId = rideId, ChatSessionId = chatSessionId, DriverId = ride.DriverId, CreatedAt = now, Stars = (short)stars,
+            });
+        }
+        var wasLow = db.Entry(rating).State != EntityState.Added && rating.Stars <= RideRating.LowStars;
+        if (stars is { } s) rating.Stars = (short)s;
+        if (comment is not null)
+            rating.Comment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim()[..Math.Min(comment.Trim().Length, RideRating.MaxComment)];
+        rating.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+        if (rating.Stars <= RideRating.LowStars && !wasLow)
+            await notifier.RideRated(await ToDtoAsync(rating, ct));
+        return new RatingSaved(rating.RideId, rating.Stars);
+    }
+
     /// <summary>The rated ride, live or archived.</summary>
     private async Task<RideInfo?> RideAsync(long rideId, CancellationToken ct)
     {

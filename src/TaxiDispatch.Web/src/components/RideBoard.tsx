@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Ride, RideStatus } from "../api/types";
-import { dayLabel, inPrebookList, isPrebookDue, isPrebooked, minutesSince, rideWho, time } from "../format";
+import { CHAT_SOURCES, dayLabel, inPrebookList, isPrebookDue, isPrebooked, minutesSince, rideWho, time } from "../format";
 
 import { t } from "../i18n";
 import { declinedText } from "./OfferAlerts";
@@ -139,6 +139,7 @@ function RideCard({ ride: r, now, selected, onSelect }: { ride: Ride; now: numbe
             {t("{n} extra stops", { n: r.stops.length })}
           </span>
         )}
+        {CHAT_SOURCES[r.source] && <span className="chip chat" title={t("Ordered in the chat bot")}>{CHAT_SOURCES[r.source]}</span>}
         {r.zone && <span className="chip zone" title={r.stand ? t("Stand {stand}", { stand: r.stand }) : undefined}>{r.zone}</span>}
         {r.passengers > 1 && <span className="chip">{t("{n} passengers", { n: r.passengers })}</span>}
         {r.specialRequests.map(c => <span key={c.id} className="chip">{c.name}</span>)}

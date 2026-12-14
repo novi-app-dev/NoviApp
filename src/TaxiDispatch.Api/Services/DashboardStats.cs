@@ -43,7 +43,8 @@ public class DashboardStats(TaxiDbContext db, HistoryDbContext history, IConfigu
 
     public static string SourceLabel(string source) => source switch
     {
-        "phone" => "Call center", "app" => "User app", "web" => "Web", "street" => "Street pickup", _ => source,
+        "phone" => "Call center", "app" => "User app", "web" => "Web", "street" => "Street pickup",
+        "telegram" => "Telegram", "whatsapp" => "WhatsApp", "viber" => "Viber", "signal" => "Signal", _ => source,
     };
 
     public async Task<DashboardResponse> GetAsync(DateOnly from, DateOnly to, CancellationToken ct)

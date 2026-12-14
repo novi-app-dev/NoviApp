@@ -2,7 +2,7 @@
 
 /** Assigning = car offered, waiting for the driver to confirm; Deleted = finished ride removed by a supervisor. */
 export type RideStatus = "Ordered" | "Assigning" | "Assigned" | "PickedUp" | "Completed" | "Cancelled" | "NoShow" | "Deleted";
-export type RideSource = "Phone" | "App" | "Web" | "Street";
+export type RideSource = "Phone" | "App" | "Web" | "Street" | "Telegram" | "Whatsapp" | "Viber" | "Signal";
 
 export interface Category {
   id: number;

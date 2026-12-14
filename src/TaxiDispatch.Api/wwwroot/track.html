@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>🚕</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; background: #f3f4f6; font-family: Arial, Helvetica, sans-serif; color: #1f2937; }
+  .head { background: #1f2937; color: #fff; padding: 10px 16px; font-size: 17px; font-weight: bold; min-height: 48px; display: flex; align-items: center; }
+  .head img { display: block; height: 32px; max-width: 200px; }
+  .info { background: #fff; padding: 14px 16px 12px; border-bottom: 1px solid #e5e7eb; }
+  .eta { font-size: 22px; font-weight: bold; line-height: 1.25; }
+  .eta small { font-size: 15px; font-weight: normal; color: #6b7280; }
+  .sub { margin-top: 4px; font-size: 14px; color: #374151; line-height: 1.45; }
+  .car { margin-top: 8px; font-size: 14px; }
+  .car b { font-size: 15px; }
+  .legend { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: #374151; }
+  .legend i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+  .muted { color: #6b7280; font-size: 12px; margin-top: 6px; }
+  #map { flex: 1; min-height: 260px; }
+  .gone { padding: 30px 16px; text-align: center; font-size: 16px; }
+  .pin { width: 28px; height: 28px; border-radius: 14px; color: #fff; font: bold 14px/28px Arial, sans-serif; text-align: center;
+    border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+  .taxi { font-size: 26px; line-height: 30px; text-align: center; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+  .dot { width: 12px; height: 12px; border-radius: 6px; background: #eda100; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="head" id="head"></div>
+<div class="info" id="info" hidden>
+  <div class="eta" id="eta"></div>
+  <div class="sub" id="sub"></div>
+  <div class="car" id="car"></div>
+  <div class="legend" id="legend"></div>
+  <div class="muted" id="updated"></div>
+</div>
+<div id="map" hidden></div>
+<div class="gone" id="gone" hidden></div>
+<script>
+// "Where is my car" for chat customers: live car position, route and arrival time. Refreshes every 15 s.
+const texts = {
+  en: {
+    searching: "We're looking for the nearest car.", coming: "Your taxi arrives in {0} min", comingNoTime: "Your taxi is on the way",
+    at: "at {0}", arrived: "Your taxi is here", onboard: "Arrival at the destination in {0} min", onboardNoTime: "Have a nice ride!",
+    finished: "Your ride is finished. Thank you!", cancelled: "This ride is no longer active.",
+    otherFirst: "The car is still driving a passenger: about {0} min to drop them off, then {1} min to you.",
+    otherFirstNoTime: "The car is still driving a passenger and comes to you after dropping them off.",
+    noPosition: "The car's position is not available right now.", driver: "driver {0}",
+    legOther: "Previous passenger", legPickup: "To you", legDestination: "To your destination",
+    updated: "Updated {0}", gone: "This tracking link is no longer valid.", pickup: "Pickup", destination: "Destination" },
+  sl: {
+    searching: "Iščemo najbližji avto.", coming: "Vaš taksi bo tam čez {0} min", comingNoTime: "Vaš taksi je na poti",
+    at: "ob {0}", arrived: "Vaš taksi je prispel", onboard: "Na cilju čez {0} min", onboardNoTime: "Prijetno vožnjo!",
+    finished: "Vožnja je končana. Hvala!", cancelled: "Ta vožnja ni več aktivna.",
+    otherFirst: "Avto še pelje potnika: približno {0} min do njegovega cilja, nato {1} min do vas.",
+    otherFirstNoTime: "Avto še pelje potnika in pride po vas, ko ga odloži.",
+    noPosition: "Položaj avta trenutno ni na voljo.", driver: "voznik {0}",
+    legOther: "Prejšnji potnik", legPickup: "Do vas", legDestination: "Do vašega cilja",
+    updated: "Osveženo ob {0}", gone: "Povezava za sledenje ni več veljavna.", pickup: "Prevzem", destination: "Cilj" },
+  de: {
+    searching: "Wir suchen das nächste Auto.", coming: "Ihr Taxi ist in {0} Min. da", comingNoTime: "Ihr Taxi ist unterwegs",
+    at: "um {0}", arrived: "Ihr Taxi ist da", onboard: "Ankunft am Ziel in {0} Min.", onboardNoTime: "Gute Fahrt!",
+    finished: "Ihre Fahrt ist beendet. Danke!", cancelled: "Diese Fahrt ist nicht mehr aktiv.",
+    otherFirst: "Das Auto fährt noch einen Fahrgast: etwa {0} Min. bis zu dessen Ziel, dann {1} Min. zu Ihnen.",
+    otherFirstNoTime: "Das Auto fährt noch einen Fahrgast und kommt zu Ihnen, sobald er ausgestiegen ist.",
+    noPosition: "Die Position des Autos ist gerade nicht verfügbar.", driver: "Fahrer {0}",
+    legOther: "Vorheriger Fahrgast", legPickup: "Zu Ihnen", legDestination: "Zu Ihrem Ziel",
+    updated: "Aktualisiert {0}", gone: "Dieser Tracking-Link ist nicht mehr gültig.", pickup: "Abholung", destination: "Ziel" },
+  sr: {
+    searching: "Tražimo najbliži automobil.", coming: "Vaš taksi stiže za {0} min", comingNoTime: "Vaš taksi je na putu",
+    at: "u {0}", arrived: "Vaš taksi je stigao", onboard: "Dolazak na cilj za {0} min", onboardNoTime: "Prijatnu vožnju!",
+    finished: "Vožnja je završena. Hvala!", cancelled: "Ova vožnja više nije aktivna.",
+    otherFirst: "Automobil još vozi putnika: oko {0} min do njegovog cilja, zatim {1} min do vas.",
+    otherFirstNoTime: "Automobil još vozi putnika i dolazi po vas kada ga ostavi.",
+    noPosition: "Položaj automobila trenutno nije dostupan.", driver: "vozač {0}",
+    legOther: "Prethodni putnik", legPickup: "Do vas", legDestination: "Do vašeg cilja",
+    updated: "Osveženo u {0}", gone: "Link za praćenje više nije važeći.", pickup: "Polazak", destination: "Cilj" },
+};
+// leg colours: the passenger still in the car, the way to this customer, the way to the destination
+const COLOURS = { Other: "#eda100", Pickup: "#2563eb", Destination: "#1baf7a" };
+
+const q = new URLSearchParams(location.search);
+const token = q.get("t") || "";
+let lang = texts[q.get("lang")] ? q.get("lang") : "sl";
+let T = texts[lang];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+const fmt = (s, ...a) => s.replace(/\{(\d)\}/g, (_, i) => a[i]);
+const time = d => d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+
+let map, layer, fitted = false, auto = false, timer;
+
+function initMap() {
+  $("map").hidden = false;
+  map = L.map("map", { zoomControl: true });
+  layer = L.layerGroup().addTo(map);
+  fetch("/api/units/map-config").then(r => r.json()).then(c =>
+    L.tileLayer(c.tileUrl, { maxZoom: 19, attribution: c.attribution }).addTo(map)).catch(() =>
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap contributors" }).addTo(map));
+  // once the customer moves the map, refreshes no longer re-centre it
+  map.on("dragstart zoomstart", () => { if (!auto && fitted) fitted = "user"; });
+}
+
+const pin = (text, colour) => L.divIcon({ className: "", html: `<div class="pin" style="background:${colour}">${text}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] });
+
+function draw(t) {
+  if (!map) initMap();
+  layer.clearLayers();
+  const bounds = [];
+  if (t.pickup) {
+    L.marker([t.pickup.lat, t.pickup.lng], { icon: pin("A", "#2563eb") }).bindTooltip(T.pickup + ": " + esc(t.pickup.address)).addTo(layer);
+    bounds.push([t.pickup.lat, t.pickup.lng]);
+  }
+  if (t.destination) {
+    L.marker([t.destination.lat, t.destination.lng], { icon: pin("B", "#1baf7a") }).bindTooltip(T.destination + ": " + esc(t.destination.address)).addTo(layer);
+    if (t.stage === "OnBoard" || !t.pickup) bounds.push([t.destination.lat, t.destination.lng]);
+  }
+  for (const leg of t.legs) {
+    L.polyline(leg.line, { color: COLOURS[leg.kind], weight: 6, opacity: .85, dashArray: leg.routed ? null : "8 8" }).addTo(layer);
+    leg.line.forEach(p => bounds.push(p));
+    // the other passenger's drop-off: a plain dot, no address
+    if (leg.kind === "Other") L.marker(leg.line[leg.line.length - 1], { icon: L.divIcon({ className: "", html: '<div class="dot"></div>', iconSize: [12, 12], iconAnchor: [6, 6] }) }).addTo(layer);
+  }
+  if (t.car && t.car.lat != null) {
+    L.marker([t.car.lat, t.car.lng], { icon: L.divIcon({ className: "", html: '<div class="taxi">🚕</div>', iconSize: [30, 30], iconAnchor: [15, 15] }), zIndexOffset: 1000 }).addTo(layer);
+    bounds.push([t.car.lat, t.car.lng]);
+  }
+  if (fitted !== "user" && bounds.length) {
+    auto = true;   // our own zoom is not the customer's
+    if (bounds.length === 1) map.setView(bounds[0], 15, { animate: false });
+    else map.fitBounds(bounds, { padding: [30, 30], maxZoom: 16, animate: false });
+    auto = false;
+    fitted = true;
+  }
+}
+
+function show(t) {
+  $("info").hidden = false;
+  const arrive = t.arriveAt ? " <small>" + esc(fmt(T.at, time(new Date(t.arriveAt)))) + "</small>" : "";
+  const other = t.legs.find(l => l.kind === "Other"), toYou = t.legs.find(l => l.kind === "Pickup");
+  let eta = "", sub = "";
+  switch (t.stage) {
+    case "Searching": eta = esc(T.searching); break;
+    case "Coming":
+      eta = t.minutes != null ? esc(fmt(T.coming, t.minutes)) + arrive : esc(T.comingNoTime);
+      if (other) sub = other.minutes != null && toYou && toYou.minutes != null ? fmt(T.otherFirst, other.minutes, toYou.minutes) : T.otherFirstNoTime;
+      else if (t.car && t.car.lat == null) sub = T.noPosition;
+      break;
+    case "Arrived": eta = esc(T.arrived); break;
+    case "OnBoard": eta = t.minutes != null ? esc(fmt(T.onboard, t.minutes)) + arrive : esc(T.onboardNoTime); break;
+    case "Finished": eta = esc(T.finished); break;
+    default: eta = esc(T.cancelled);
+  }
+  $("eta").innerHTML = eta;
+  $("sub").textContent = sub;
+  $("sub").hidden = !sub;
+  const c = t.car;
+  $("car").innerHTML = c ? `🚕 <b>${esc(c.plate)}</b> · ${esc([c.make, c.model].filter(Boolean).join(" "))}${c.color ? " · " + esc(c.color) : ""}${c.driver ? " · " + esc(fmt(T.driver, c.driver)) : ""}` : "";
+  $("car").hidden = !c;
+  const kinds = [...new Set(t.legs.map(l => l.kind))];
+  $("legend").innerHTML = kinds.map(k => `<span><i style="background:${COLOURS[k]}"></i>${esc(T["leg" + k])}</span>`).join("");
+  $("legend").hidden = kinds.length < 2;
+  $("updated").textContent = fmt(T.updated, time(new Date(t.updatedAt)));
+  const live = ["Searching", "Coming", "Arrived", "OnBoard"].includes(t.stage);
+  if (live || t.pickup) draw(t);
+  if (!live) clearInterval(timer);
+}
+
+async function load() {
+  try {
+    const r = await fetch("/api/track?t=" + encodeURIComponent(token), { headers: { "Accept-Language": lang }, cache: "no-store" });
+    if (r.status === 410 || r.status === 400) {
+      clearInterval(timer);
+      $("info").hidden = true; $("map").hidden = true;
+      $("gone").hidden = false; $("gone").textContent = T.gone;
+      return;
+    }
+    if (!r.ok) return;   // keep the last picture, try again on the next round
+    const t = await r.json();
+    if (!q.get("lang") && texts[t.language]) { lang = t.language; T = texts[lang]; }
+    document.documentElement.lang = lang;
+    $("head").innerHTML = t.hasLogo ? `<img src="/api/ratings/logo" alt="${esc(t.issuerName)}">` : esc(t.issuerName || "Taxi");
+    show(t);
+  } catch { /* offline for a moment: next round */ }
+}
+
+load();
+timer = setInterval(load, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+</script>
+</body>
+</html>

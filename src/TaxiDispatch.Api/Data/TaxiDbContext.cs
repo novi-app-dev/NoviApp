@@ -44,6 +44,8 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<RideEmail> RideEmails => Set<RideEmail>();
     public DbSet<RideRating> RideRatings => Set<RideRating>();
+    public DbSet<ChatBot> ChatBots => Set<ChatBot>();
+    public DbSet<ChatSession> ChatSessions => Set<ChatSession>();
     /// <summary>The one invoice settings row (id 1).</summary>
     public DbSet<InvoiceSettings> InvoiceSetup => Set<InvoiceSettings>();
     public DbSet<DocumentSnooze> DocumentSnoozes => Set<DocumentSnooze>();
@@ -483,6 +485,49 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.HasIndex(x => x.CreatedAt);
             e.HasOne(x => x.RideEmail).WithMany().HasForeignKey(x => x.RideEmailId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(x => x.Driver).WithMany().HasForeignKey(x => x.DriverId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(x => new { x.RideId, x.ChatSessionId }).IsUnique().HasFilter("chat_session_id IS NOT NULL");
+            e.HasOne(x => x.ChatSession).WithMany().HasForeignKey(x => x.ChatSessionId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<ChatBot>(e =>
+        {
+            e.ToTable("chat_bots", t => t.HasCheckConstraint("chk_chat_bots_channel",
+                $"channel IN ({SnakeCaseEnumConverter<ChatChannel>.SqlList})"));
+            e.HasKey(x => x.Channel);
+            e.Property(x => x.Channel).HasMaxLength(10).HasConversion<SnakeCaseEnumConverter<ChatChannel>>();
+            e.Property(x => x.Token).HasMaxLength(2000);
+            e.Property(x => x.AppSecret).HasMaxLength(2000);
+            e.Property(x => x.WebhookSecret).HasMaxLength(64);
+            e.Property(x => x.PhoneNumberId).HasMaxLength(50);
+            e.Property(x => x.BotName).HasMaxLength(100);
+            e.Property(x => x.LastError).HasMaxLength(500);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasData(
+                new ChatBot { Channel = ChatChannel.Telegram },
+                new ChatBot { Channel = ChatChannel.Whatsapp },
+                new ChatBot { Channel = ChatChannel.Viber });
+        });
+
+        b.Entity<ChatSession>(e =>
+        {
+            e.ToTable("chat_sessions", t =>
+            {
+                t.HasCheckConstraint("chk_chat_sessions_channel", $"channel IN ({SnakeCaseEnumConverter<ChatChannel>.SqlList})");
+                t.HasCheckConstraint("chk_chat_sessions_state", $"state IN ({SnakeCaseEnumConverter<ChatState>.SqlList})");
+                t.HasCheckConstraint("chk_chat_sessions_language", "language IN ('en', 'sl', 'de', 'sr')");
+            });
+            e.Property(x => x.Channel).HasMaxLength(10).HasConversion<SnakeCaseEnumConverter<ChatChannel>>();
+            e.Property(x => x.State).HasMaxLength(20).HasConversion<SnakeCaseEnumConverter<ChatState>>();
+            e.Property(x => x.ChatId).HasMaxLength(ChatSession.MaxChatId);
+            e.Property(x => x.DisplayName).HasMaxLength(200);
+            e.Property(x => x.Phone).HasMaxLength(30);
+            e.Property(x => x.Language).HasMaxLength(2);
+            e.Property(x => x.Draft).HasColumnType("jsonb");
+            e.Property(x => x.LastStatusSent).HasMaxLength(20);
+            e.HasIndex(x => new { x.Channel, x.ChatId }).IsUnique();
+            e.HasIndex(x => x.RideId);
+            e.HasOne(x => x.PhoneNumber).WithMany().HasForeignKey(x => x.PhoneNumberId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Ride).WithMany().HasForeignKey(x => x.RideId).OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<RideEmail>(e =>

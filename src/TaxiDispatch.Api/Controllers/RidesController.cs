@@ -20,7 +20,7 @@ namespace TaxiDispatch.Api.Controllers;
 /// </summary>
 public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalizer phones,
     NearestUnitFinder nearest, UnitTracker tracker, DispatchNotifier notify, DocumentExpiry documents,
-    CarSuggester suggester, RideOfferService offers)
+    CarSuggester suggester, RideOfferService offers, RideCancel cancel)
     : ApiControllerBase(db)
 {
     /// <param name="phone">A caller's rides, any format: rides from that number's calls or with it as passenger phone.</param>
@@ -381,15 +381,7 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
         if (await ActingUserIdAsync() is not int userId) return NoActingUser();
         var r = await Db.Rides.FindAsync(id);
         if (r is null) return NotFound();
-        if (r.Status is not (RideStatus.Ordered or RideStatus.Assigning or RideStatus.Assigned)) return WrongState(r, "cancelled");
-        r.Status = RideStatus.Cancelled;
-        r.CancelledAt = DateTime.UtcNow;
-        r.CancelledById = userId;
-        r.CancelReason = req.Reason;
-        var closed = await offers.CloseAsync(r.Id, OfferAnswer.Withdrawn);
-        await Db.SaveChangesAsync();
-        await notify.RideChanged(r.Id);
-        await offers.NotifyAsync(closed);
+        if (!await cancel.CancelAsync(r, userId, req.Reason)) return WrongState(r, "cancelled");
         return NoContent();
     }
 

@@ -513,6 +513,7 @@ span.stand-label { position: absolute; transform: translate(-50%, -50%); white-s
 span.stand-label.idle { background: rgba(124, 58, 237, .55); }
 .leaflet-tooltip.stand-hover { min-width: 260px; white-space: normal; padding: 6px 10px; }
 .chip.zone { background: #e0ecff; color: #1e40af; }
+.chip.chat { background: #eeedfe; color: #3c3489; }
 .area-fields { margin-bottom: 10px; }
 .area-fields .row { margin-bottom: 0; }
 .area-fields .field { margin-bottom: 2px; }
@@ -683,3 +684,10 @@ td .chip.zone { margin-left: 6px; }
 .rating-bar-track span { display: block; height: 100%; background: #f59e0b; border-radius: 6px; }
 .rating-bar-count { text-align: right; color: var(--muted); }
 .rating-low-head { font-size: 14px; margin: 8px 0 4px; }
+
+/* admin System settings → Chat bots */
+.bot-box { border-top: 1px solid #e5e7eb; padding-top: 12px; margin-top: 12px; }
+.bot-box h3 { margin: 0 0 4px; font-size: 15px; }
+.bot-box code { font-size: 12px; word-break: break-all; background: #f3f4f6; padding: 2px 4px; border-radius: 4px; }
+.bot-status p { margin: 4px 0; }
+.bot-actions { display: flex; gap: 8px; align-items: center; }

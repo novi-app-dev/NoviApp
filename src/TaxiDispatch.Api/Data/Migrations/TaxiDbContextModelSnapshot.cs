@@ -17,7 +17,7 @@ namespace TaxiDispatch.Api.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -254,6 +254,179 @@ namespace TaxiDispatch.Api.Data.Migrations
                         {
                             Id = 2,
                             Type = "Vehicle"
+                        });
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.ChatBot", b =>
+                {
+                    b.Property<string>("Channel")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("AppSecret")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("app_secret");
+
+                    b.Property<string>("BotName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("bot_name");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("last_error");
+
+                    b.Property<string>("PhoneNumberId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("phone_number_id");
+
+                    b.Property<string>("Token")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("token");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by_id");
+
+                    b.Property<string>("WebhookSecret")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("webhook_secret");
+
+                    b.HasKey("Channel")
+                        .HasName("pk_chat_bots");
+
+                    b.HasIndex("UpdatedById")
+                        .HasDatabaseName("ix_chat_bots_updated_by_id");
+
+                    b.ToTable("chat_bots", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_chat_bots_channel", "channel IN ('telegram', 'whatsapp', 'viber', 'signal')");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Channel = "telegram",
+                            Enabled = false
+                        },
+                        new
+                        {
+                            Channel = "whatsapp",
+                            Enabled = false
+                        },
+                        new
+                        {
+                            Channel = "viber",
+                            Enabled = false
+                        });
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.ChatSession", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime?>("ArrivedSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("arrived_sent_at");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("ChatId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("chat_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("Draft")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("draft");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("language");
+
+                    b.Property<string>("LastStatusSent")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("last_status_sent");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("phone");
+
+                    b.Property<int?>("PhoneNumberId")
+                        .HasColumnType("integer")
+                        .HasColumnName("phone_number_id");
+
+                    b.Property<long?>("RideId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ride_id");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("state");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_chat_sessions");
+
+                    b.HasIndex("PhoneNumberId")
+                        .HasDatabaseName("ix_chat_sessions_phone_number_id");
+
+                    b.HasIndex("RideId")
+                        .HasDatabaseName("ix_chat_sessions_ride_id");
+
+                    b.HasIndex("Channel", "ChatId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_chat_sessions_channel_chat_id");
+
+                    b.ToTable("chat_sessions", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_chat_sessions_channel", "channel IN ('telegram', 'whatsapp', 'viber', 'signal')");
+
+                            t.HasCheckConstraint("chk_chat_sessions_language", "language IN ('en', 'sl', 'de', 'sr')");
+
+                            t.HasCheckConstraint("chk_chat_sessions_state", "state IN ('need_phone', 'need_pickup', 'pick_pickup', 'need_destination', 'pick_destination', 'confirm', 'ride', 'rate_comment')");
                         });
                 });
 
@@ -2231,7 +2404,7 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                             t.HasCheckConstraint("chk_rides_prebook_alert", "prebook_alert_minutes IS NULL OR prebook_alert_minutes BETWEEN 0 AND 1440");
 
-                            t.HasCheckConstraint("chk_rides_source", "source IN ('phone', 'app', 'web', 'street')");
+                            t.HasCheckConstraint("chk_rides_source", "source IN ('phone', 'app', 'web', 'street', 'telegram', 'whatsapp', 'viber', 'signal')");
 
                             t.HasCheckConstraint("chk_rides_status", "status IN ('ordered', 'assigning', 'assigned', 'picked_up', 'completed', 'cancelled', 'no_show', 'deleted')");
 
@@ -2441,6 +2614,10 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<long?>("ChatSessionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("chat_session_id");
+
                     b.Property<string>("Comment")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
@@ -2473,6 +2650,9 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_ride_ratings");
 
+                    b.HasIndex("ChatSessionId")
+                        .HasDatabaseName("ix_ride_ratings_chat_session_id");
+
                     b.HasIndex("CreatedAt")
                         .HasDatabaseName("ix_ride_ratings_created_at");
 
@@ -2485,6 +2665,11 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                     b.HasIndex("DriverId", "CreatedAt")
                         .HasDatabaseName("ix_ride_ratings_driver_id_created_at");
+
+                    b.HasIndex("RideId", "ChatSessionId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ride_ratings_ride_id_chat_session_id")
+                        .HasFilter("chat_session_id IS NOT NULL");
 
                     b.ToTable("ride_ratings", null, t =>
                         {
@@ -3454,6 +3639,34 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.Navigation("Type");
                 });
 
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.ChatBot", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_chat_bots_users_updated_by_id");
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.ChatSession", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.PhoneNumber", "PhoneNumber")
+                        .WithMany()
+                        .HasForeignKey("PhoneNumberId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_chat_sessions_phone_numbers_phone_number_id");
+
+                    b.HasOne("TaxiDispatch.Api.Entities.Ride", "Ride")
+                        .WithMany()
+                        .HasForeignKey("RideId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_chat_sessions_rides_ride_id");
+
+                    b.Navigation("PhoneNumber");
+
+                    b.Navigation("Ride");
+                });
+
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Client", b =>
                 {
                     b.HasOne("TaxiDispatch.Api.Entities.Company", "Company")
@@ -4043,6 +4256,12 @@ namespace TaxiDispatch.Api.Data.Migrations
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.RideRating", b =>
                 {
+                    b.HasOne("TaxiDispatch.Api.Entities.ChatSession", "ChatSession")
+                        .WithMany()
+                        .HasForeignKey("ChatSessionId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_ride_ratings_chat_sessions_chat_session_id");
+
                     b.HasOne("TaxiDispatch.Api.Entities.Driver", "Driver")
                         .WithMany()
                         .HasForeignKey("DriverId")
@@ -4054,6 +4273,8 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasForeignKey("RideEmailId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_ride_ratings_ride_emails_ride_email_id");
+
+                    b.Navigation("ChatSession");
 
                     b.Navigation("Driver");
 

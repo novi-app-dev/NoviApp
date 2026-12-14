@@ -1,4 +1,4 @@
-import type { CarSuggestion, Ride, RideStatus, UnitStatusName } from "./api/types";
+import type { CarSuggestion, Ride, RideSource, RideStatus, UnitStatusName } from "./api/types";
 
 import { currentLang, locale, t } from "./i18n";
 export const time = (iso: string | null | undefined) =>
@@ -91,6 +91,20 @@ export function suggestionReason(s: CarSuggestion): string {
     case "BackupZone": return t("in backup zone {area}", { area: s.area });
     case "Nearest": return t("nearest free car");
     default: return t("no free car with a driver");
+  }
+}
+
+/** The chat platforms a customer can order from (chat bots); names are not translated. */
+export const CHAT_SOURCES: Partial<Record<RideSource, string>> = { Telegram: "Telegram", Whatsapp: "WhatsApp", Viber: "Viber", Signal: "Signal" };
+
+/** How a ride was ordered, for the screens. */
+export function sourceLabel(source: RideSource | string): string {
+  switch (source) {
+    case "Phone": return t("Phone");
+    case "App": return t("App");
+    case "Web": return t("Web");
+    case "Street": return t("Street pickup");
+    default: return CHAT_SOURCES[source as RideSource] ?? source;
   }
 }
 

@@ -7,6 +7,7 @@ import { useToast } from "../../components/Toast";
 import { DEFAULT_TAB_ORDER, effectiveTabOrder, fieldLabel, ORDER_FORM_FIELDS } from "../../tabOrder";
 
 import { AuditHistory } from "../../components/AuditHistory";
+import { ChatBotsForm } from "../ChatBots";
 import { LANGUAGES, t } from "../../i18n";
 import type { MailLanguage } from "../../api/types";
 const EXAMPLE = 20;
@@ -47,6 +48,7 @@ export function Settings(_: SectionProps) {
       <OfferForm />
       <RideEmailForm />
       {can("admin") && <MailServerForm />}
+      {can("admin") && <ChatBotsForm />}
       <TabOrderForm />
       <QuickMessagesForm />
       {can("supervisor") && <AuditHistory entity="settings" />}

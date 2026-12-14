@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { api, q } from "../api/client";
 import type { Paged, Ride, RideStatus } from "../api/types";
 import { can } from "../admin/useCrud";
-import { duration, money, priceRange } from "../format";
+import { duration, money, priceRange, sourceLabel } from "../format";
 import { hasRidePrice, RidePrice } from "./RidePrice";
 import { InvoiceButton } from "./InvoiceButton";
 import { RideEmailLine } from "./RideEmail";
@@ -305,7 +305,7 @@ function fromRide(r: Ride): Row {
       ...timeline([[t("Call accepted"), r.callAnsweredAt], [t("Ordered"), r.createdAt], [t("Assigned"), r.assignedAt],
         [t("Picked up"), r.pickedUpAt], [t("Completed"), r.completedAt], [r.status === "NoShow" ? t("No-show") : t("Cancelled"), r.cancelledAt]]),
       [t("Pickup time"), r.pickupAt ? when(r.pickupAt) : t("As soon as possible")],
-      [t("Source"), r.source], [t("Client"), r.client ?? ""], [t("Company"), r.company ?? ""], [t("App user"), r.mobileUser ?? ""],
+      [t("Source"), sourceLabel(r.source)], [t("Client"), r.client ?? ""], [t("Company"), r.company ?? ""], [t("App user"), r.mobileUser ?? ""],
       [t("Passenger"), [r.passengerName, r.passengerPhone].filter(Boolean).join(" · ")], [t("Passengers"), String(r.passengers)],
       [t("Pickup"), r.pickupAddress], [t("Zone"), r.zone ?? ""], [t("Stand"), r.stand ?? ""],
       [t("Stops on the way"), (r.stops ?? []).map((st, i) => `${i + 1}. ${st.address}`).join(", ")],
@@ -371,7 +371,7 @@ function fromArchive(r: ArchivedRide): Row {
       ...timeline([[t("Call accepted"), r.callAnsweredAt], [t("Ordered"), r.createdAt], [t("Assigned"), r.assignedAt],
         [t("Picked up"), r.pickedUpAt], [t("Completed"), r.completedAt], [r.status === "NoShow" ? t("No-show") : t("Cancelled"), r.cancelledAt]]),
       [t("Pickup time"), r.pickupAt ? when(r.pickupAt) : t("As soon as possible")],
-      [t("Source"), r.source], [t("Caller"), r.phone ?? ""], [t("Client"), r.clientName ?? ""], [t("Company"), r.companyName ?? ""],
+      [t("Source"), sourceLabel(r.source)], [t("Caller"), r.phone ?? ""], [t("Client"), r.clientName ?? ""], [t("Company"), r.companyName ?? ""],
       [t("Passenger"), [r.passengerName, r.passengerPhone].filter(Boolean).join(" · ")], [t("Passengers"), String(r.passengers)],
       [t("Pickup"), r.pickupAddress], [t("Zone"), r.zoneName ?? ""], [t("Stand"), r.standName ?? ""],
       [t("Stops on the way"), (r.stops ?? []).map((st, i) => `${i + 1}. ${st}`).join(", ")],

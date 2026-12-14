@@ -22,6 +22,10 @@ public class RideRating
     public long? RideEmailId { get; set; }
     public RideEmail? RideEmail { get; set; }
 
+    /// <summary>Rated in a chat bot (stars buttons after the ride); one per ride and chat. SET NULL when the chat is gone.</summary>
+    public long? ChatSessionId { get; set; }
+    public ChatSession? ChatSession { get; set; }
+
     /// <summary>The ride's driver when it was rated (driver average in admin Drivers).</summary>
     public int? DriverId { get; set; }
     public Driver? Driver { get; set; }
