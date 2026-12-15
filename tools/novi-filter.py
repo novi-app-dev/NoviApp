@@ -40,6 +40,7 @@ def transform(path, raw):
         return raw  # binary (images, sounds)
     new = text
     if path.endswith(".Seed.cs"):
+        new = re.sub(r"(?m)^// Skipped[^\n]*\n", "", new)  # names of the old system's skipped test accounts
         new = SEED_SQL.sub(lambda m: m.group(1) + m.group(4) + "    SELECT 1; -- the installation data is not part of this repository" + m.group(3), new)
     if path in ("schema.sql", "schema-history.sql") and SCHEMA_DATA.search(new):
         return None  # an old generated schema script that still carried the data
