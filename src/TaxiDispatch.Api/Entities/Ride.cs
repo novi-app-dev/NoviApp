@@ -150,6 +150,9 @@ public class Ride
     public Vehicle? Vehicle { get; set; }
 
     public DateTime? AssignedAt { get; set; }
+    /// <summary>The driver tapped Arrived in the app (at the pickup, waiting); cleared when the ride is (re)assigned.</summary>
+    public DateTime? ArrivedAt { get; set; }
+
     public DateTime? PickedUpAt { get; set; }
     public DateTime? CompletedAt { get; set; }
 

@@ -79,6 +79,7 @@ public class RideHistory
     public string? VehicleRegistration { get; set; }
 
     public DateTime? AssignedAt { get; set; }
+    public DateTime? ArrivedAt { get; set; }
     public DateTime? PickedUpAt { get; set; }
     public DateTime? CompletedAt { get; set; }
     public DateTime? CancelledAt { get; set; }

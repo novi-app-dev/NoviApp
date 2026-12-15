@@ -44,7 +44,7 @@ public class RideArchiver(TaxiDbContext db, HistoryDbContext history, ILogger<Ri
                     ZoneId = r.ZoneId, ZoneName = r.Zone!.Title, StandId = r.StandId, StandName = r.Stand!.Title,
                     DriverId = r.DriverId, DriverName = r.Driver == null ? null : r.Driver.Name + " " + r.Driver.Surname,
                     DriverNumber = r.Driver!.DriverNumber, VehicleId = r.VehicleId, VehicleRegistration = r.Vehicle!.Registration,
-                    AssignedAt = r.AssignedAt, PickedUpAt = r.PickedUpAt, CompletedAt = r.CompletedAt,
+                    AssignedAt = r.AssignedAt, ArrivedAt = r.ArrivedAt, PickedUpAt = r.PickedUpAt, CompletedAt = r.CompletedAt,
                     CancelledAt = r.CancelledAt, CancelledById = r.CancelledById,
                     CancelledByName = db.Users.Where(u => u.Id == r.CancelledById).Select(u => u.FullName).FirstOrDefault(),
                     CancelReason = r.CancelReason, Note = r.Note, MailLanguage = r.MailLanguage, MobileUserId = r.MobileUserId,

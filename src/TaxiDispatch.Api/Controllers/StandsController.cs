@@ -30,14 +30,21 @@ public class StandsController(TaxiDbContext db, MapAreas areas) : ApiControllerB
     /// without one.
     /// </summary>
     [HttpGet("queues")]
-    public async Task<List<StandQueueDto>> Queues([FromServices] StandQueue queue, [FromServices] UnitTracker tracker,
+    public Task<List<StandQueueDto>> Queues([FromServices] StandQueue queue, [FromServices] UnitTracker tracker,
+        CancellationToken ct) => QueuesAsync(Db, areas, queue, tracker, ct);
+
+    /// <summary>The stand queues (also for the driver app's "your place at the stand").</summary>
+    public static async Task<List<StandQueueDto>> QueuesAsync(TaxiDbContext db, MapAreas areas, StandQueue queue, UnitTracker tracker,
         CancellationToken ct)
+        => await ListAsync(db, (await areas.GetAsync(ct)).StandLocations, queue.Current(), tracker, ct);
+
+    /// <summary>Cars queued per area (stands or zones), skipping blocked cars and cars on a ride.</summary>
+    public static async Task<List<StandQueueDto>> ListAsync(TaxiDbContext db, IReadOnlyList<MapAreas.Area> stands,
+        IReadOnlyList<StandQueue.Entry> entries, UnitTracker tracker, CancellationToken ct)
     {
-        var stands = (await areas.GetAsync(ct)).StandLocations;
-        var entries = queue.Current();
         var live = tracker.Current.Units.GroupBy(u => u.FeedId).ToDictionary(g => g.Key, g => g.First());
         var units = entries.Select(e => live.GetValueOrDefault(e.FeedId)).OfType<UnitMarker>().ToList();
-        var matched = (await UnitMatcher.MatchAsync(Db, units, ct))
+        var matched = (await UnitMatcher.MatchAsync(db, units, ct))
             .GroupBy(m => m.Unit.FeedId).ToDictionary(g => g.Key, g => g.First());
         var now = DateTime.UtcNow;
 

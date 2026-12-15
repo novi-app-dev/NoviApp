@@ -59,6 +59,7 @@ public class RideTracking(TaxiDbContext db, IDataProtectionProvider protection, 
         var car = new TrackCar(ChatBotEngine.Plate(v.Registration), Infrastructure.TextCase.Nice(v.Make, "sl"), Infrastructure.TextCase.Nice(v.Model, "sl"), v.Color,
             Infrastructure.TextCase.Nice(driver, "sl"), unit?.Lat, unit?.Lng, unit?.Heading);
         dto = dto with { Car = car };
+        if (dto.Stage == TrackStage.Coming && r.ArrivedAt is not null) return dto with { Stage = TrackStage.Arrived };
         if (unit is null) return dto;   // no live position: car details without a route
 
         var at = new GeoPoint(unit.Lat, unit.Lng);

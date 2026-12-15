@@ -460,6 +460,8 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
                 t.HasCheckConstraint("chk_rides_picked_up",
                     "status NOT IN ('picked_up', 'completed') OR picked_up_at IS NOT NULL");
                 t.HasCheckConstraint("chk_rides_completed", "status <> 'completed' OR completed_at IS NOT NULL");
+                // Arrived (driver app) only once the ride is the driver's: cleared when it goes back to a new car
+                t.HasCheckConstraint("chk_rides_arrived", "arrived_at IS NULL OR status NOT IN ('ordered', 'assigning')");
                 t.HasCheckConstraint("chk_rides_cancelled",
                     "status NOT IN ('cancelled', 'no_show') OR cancelled_at IS NOT NULL");
                 t.HasCheckConstraint("chk_rides_commission", "commission_percent BETWEEN 0 AND 100");

@@ -76,6 +76,7 @@ builder.Services.AddHttpClient<UnitFeedClient>(c =>
 builder.Services.AddSingleton<UnitTracker>();
 builder.Services.AddSingleton<MapAreas>();
 builder.Services.AddSingleton<StandQueue>();
+builder.Services.AddSingleton<ZoneQueue>();
 builder.Services.AddScoped<NearestUnitFinder>();
 builder.Services.AddScoped<CarSuggester>();
 builder.Services.AddScoped<RideEditor>();
@@ -106,6 +107,7 @@ builder.Services.AddHttpClient<RouteMap>(c =>
 builder.Services.AddScoped<RideEmailService>();
 builder.Services.AddScoped<RideRatings>(); // rating links in the ride email + /rate page
 builder.Services.AddScoped<RideCancel>();
+builder.Services.AddScoped<RideSteps>(); // arrived / pickup / complete / no-show: dispatcher + driver app
 
 // --- Chat bots: order a taxi from Telegram / WhatsApp / Viber (Services/Bots) ---
 // no request logging: Telegram puts the bot token in the URL, which the HttpClient log would write out

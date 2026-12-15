@@ -2062,6 +2062,10 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<DateTime?>("ArrivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("arrived_at");
+
                     b.Property<int?>("AssignDistanceM")
                         .HasColumnType("integer")
                         .HasColumnName("assign_distance_m");
@@ -2378,6 +2382,8 @@ namespace TaxiDispatch.Api.Data.Migrations
 
                     b.ToTable("rides", null, t =>
                         {
+                            t.HasCheckConstraint("chk_rides_arrived", "arrived_at IS NULL OR status NOT IN ('ordered', 'assigning')");
+
                             t.HasCheckConstraint("chk_rides_assign_distance", "assign_distance_m >= 0");
 
                             t.HasCheckConstraint("chk_rides_assigned", "status NOT IN ('assigning', 'assigned', 'picked_up', 'completed') OR (driver_id IS NOT NULL AND assigned_at IS NOT NULL)");

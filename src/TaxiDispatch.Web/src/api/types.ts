@@ -80,6 +80,8 @@ export interface Ride {
   stops: RideStop[];
   /** Language of the ride-end email to the company (null = Slovenian). */
   mailLanguage?: MailLanguage | null;
+  /** The driver tapped Arrived in the driver app (waiting at the pickup). */
+  arrivedAt?: string | null;
   /** The app customer of the ride (found from the phone or sent by the app); gets the ride-end email. */
   mobileUserId?: number | null;
   mobileUser?: string | null;
@@ -158,6 +160,8 @@ export interface UnitDriver {
 }
 
 export interface Unit {
+  /** The position comes from the driver app, not the fleet feed. */
+  fromApp?: boolean;
   feedId: number;
   title: string;
   lat: number;

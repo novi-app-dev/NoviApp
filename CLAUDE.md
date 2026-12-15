@@ -373,7 +373,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   `UnitMatcher` drivers of a car = the logged-in driver (running shift) first, then the ride's driver, then the
   default drivers (guess) → map, nearest cars, car suggestion, partner map and "working drivers" use the real driver.
 - Ride offers / driver accept + decline (user's choices: timeout setting, decline = back to Ordered + alert, offer log
-  table, accept / decline only — pickup / complete stay with the dispatcher): `ride_offers` (`Entities/RideOffer.cs`,
+  table; the later driver app also does Arrived / Start / End, see "Driver app"): `ride_offers` (`Entities/RideOffer.cs`,
   migration `RideOffers`: ride_id (no FK, kept after archiving), driver_id RESTRICT, vehicle_id SET NULL, offered_at,
   answered_at, answer accepted / declined / timeout / withdrawn (NULL = waiting; both set together), partial unique
   `uq_ride_offers_waiting` = one waiting offer per ride). `Services/RideOfferService.cs`: Assign closes the old offer
@@ -388,6 +388,42 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   withdrawn). `RideDto.DeclinedOffer` (Ordered rides whose last offer was declined / timed out) → red board chip +
   "Last offer" in ride details; `components/OfferAlerts.tsx` = warning toast in the call center; `GET /api/rides/{id}/offers`.
   Shift totals still count offered / accepted from rides_audit (unchanged).
+- Driver app (user's choices: React Native / Expo, the driver moves the ride on in the app (Arrived → Start → End;
+  dispatchers can still do every step for radio drivers), driver types the taximeter price at End (info price = hint),
+  scope = online + offers + ride flow, street pickup, messages, earnings + history; reference Uber / Bolt / DiDi):
+  `Services/RideSteps.cs` (scoped; Arrived / Pickup / Complete / NoShow shared by RidesController + driver API, returns
+  null or an error title → 409). `rides.arrived_at` (`RideArrived`, `chk_rides_arrived` = not while ordered / assigning;
+  cleared by Assign + `BackToOrdered`; `ride_history.arrived_at` `HistoryArrived`): board chip "At pickup", ride details
+  fact, chat bot "taxi is here" + track page Arrived use it (else the 100 m rule). No-show from the app only 5 min after
+  Arrived (`RideSteps.NoShowWait`). `Controllers/DriverRidesController.cs` (`/api/driver`, Driver policy, only his rides,
+  404 otherwise): `rides/current`, `rides/{id}`, POST `rides/{id}/arrived|start|finish {finalPrice}|no-show`, POST
+  `rides/street` (needs a running shift, no other picked_up ride; position from the body or unit_states, pickup =
+  reverse geocode else "lat, lng"; source Street, CASH, created_by = first admin, status picked_up), `earnings?from&to`
+  + `rides?from&to` (local days, main + history DB), `rating`, `stand` (204 = not in a queue), `route?points=lat,lng;…`
+  (2–6 points, OSRM with the line; 503 when routing is off). `POST rides/{id}/destination` (picked_up only; app "+ Add destination" via `GET places?q=`), `finish {finalPrice, paymentTypeId?}` (driver confirms Cash / Card from `GET payment-types` = payment_types.user; locked for DelayedPayment companies), `GET stands` (every stand + its queue: car, driver name / number, waiting min, `mine`; no phones) + `GET zones` (`ZoneQueue` = StandQueue over zone polygons, updated by the poller; user's choices: arrival order, stand cars count too and carry `stand`) → app screen `stands` with a Stands | Zones switch (🅿 button on home, stand chip, menu; tap = queue). Each item has `center` (middle of the polygon, `Polygons.Center`); the screen shows the air distance and a "Nearest first" checkbox (user's request; kept while the app runs) sorts by it (`byDistance` / `airKm` / `kmText` in format.ts). Admin page "Driver app" (`admin/sections/DriverApp.tsx`, Settings group; user's request = the place for driver application settings): switches `DriverAppShowStands` / `DriverAppShowZones` (app_settings "true"/"false", missing = on; `GET/PUT /api/settings/driver-app`, read staff / write Admin; `DriverAppSettings.LoadAsync`), driver API `GET /api/driver/settings` (app `useAppSettings`, every 60 s; hides menu entries / 🅿 button / tabs), `stands` / `zones` answer 403 when off. Zones list content (user's choice: two switches): `DriverAppZoneFreeCars` (default on = free cars in line) / `DriverAppZoneBusyCars` (default off = cars with feed status 2 to the customer / 3 customer in the car, located by their position, listed after the free cars without a number; `DriverStandQueueDto.Busy`, app amber count bubble). The ride offer + shift timeouts and the driver's predefined messages moved there from System settings. Test builds pre-fill the server address from app.json `expo.extra.defaultServer`. Install on a USB phone: platform-tools adb (scratchpad) `adb install -r`. Push: `DispatchNotifier.RideChanged` also sends `ride(id)` on
+  the driver hub. App GPS = car position source (`Services/Units/AppUnits.cs`): unit_states fresher than 60 s with a
+  running shift replace the feed unit of the same vehicle_number (or are added; status paused -1, picked_up 3, assigned 2,
+  assigning 1, else 0; `Units:AppPositions`, default true, false in tests); `UnitDto.FromApp` → "Driver app" badge in the
+  car popup. Tests `DriverRideTests`.
+  App `src/TaxiDispatch.Driver` (Expo SDK 58, RN 0.88, React 19.3, expo-router with screens in `src/app`; not in the
+  slnx / CI yet): `index` (session → login / car / home), `login` (phone + password + server address, language),
+  `car` (car login = `shift/start`, asks location (background) + notification permissions), `home` (full-screen map,
+  online pill = pause / resume, today's earnings chip, stand chip, ☰ with unread badge; bottom = offer card → current ride
+  → Go online / offline + Street ride), `messages` (thread + predefined replies, marks read), `earnings` (today / week /
+  month, bars per day, ride list, rating), `menu` (language, End shift, Log out). `src/api.ts` (fetch + expo-secure-store
+  session: server, token, lang, nav app; 401 → login), `src/live.ts` (SignalR `/api/hubs/driver` → TanStack Query
+  invalidation; polling fallback), `src/location.ts` (expo-location background task every 5 s with an Android
+  foreground service = the heartbeat; in the background it also polls offers and shows a notification on channel
+  "offers" with `assets/offer.wav`), `components/Map.tsx` (Leaflet 1.9.4 in react-native-webview, tiles from
+  `/api/units/map-config`; chosen over MapLibre: no native map setup), `OfferCard` (countdown bar, looping sound +
+  vibration), `RidePanel` (Navigate = Google Maps / Waze https link chosen once, Call, ✉, swipe buttons, waiting timer,
+  No-show after 5 min), `FinishSheet` (price keypad). Texts `src/i18n.ts` (English keys, sl / de / sr; default sl).
+  Checks: `npm run typecheck`, `npm test` (node --test: `format.test.ts` helpers + `i18n.test.ts` = same keys and every
+  t("…") in the screens translated). APK without accounts: `reactnativecommunity/react-native-android` image, copy the
+  project without node_modules into the container, `npm ci`, `npx expo prebuild --platform android`, `./gradlew
+  assembleRelease -PreactNativeArchitectures=arm64-v8a` (release signed with the debug key; cleartext http allowed via
+  expo-build-properties for LAN testing; gradle cache volume `taxi-gradle`). Not yet: real push (FCM / APNs), iPhone
+  build, a release keystore, HTTPS-only server address.
 - Partner roles (user's choices: per-user "may see rides", separate portal, company defaults on orders, edit only while
   Ordered): roles 4 "Internal partner" (driver firm) / 5 "External partner" (hotel…), `users.company_id` +
   `users.partner_can_see_rides` (`AddPartnerRoles`, also moves the roles identity past the seeded ids). `UsersController`

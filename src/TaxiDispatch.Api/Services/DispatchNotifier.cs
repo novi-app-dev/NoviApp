@@ -34,7 +34,15 @@ public class DispatchNotifier(IHubContext<DispatchHub> hub, IHubContext<DriverHu
     /// <summary>A customer gave a ride 1–2 stars (RatingDto): supervisors / admins see an alert in the call center.</summary>
     public Task RideRated(object rating) => Send(hub.Clients.All, "rideRated", rating);
 
-    public Task RideChanged(long rideId) => Send(hub.Clients.All, "rideChanged", rideId);
+    /// <summary>
+    /// A ride changed: the call centers refresh, and the driver apps get "ride" (only the id) so the one whose ride it
+    /// is (or was: unassigned, cancelled) reloads its current rides.
+    /// </summary>
+    public async Task RideChanged(long rideId)
+    {
+        await Send(hub.Clients.All, "rideChanged", rideId);
+        await Send(drivers.Clients.All, "ride", rideId);
+    }
 
     public Task UnitsChanged() => Send(hub.Clients.All, "unitsChanged");
 

@@ -34,7 +34,8 @@ public class DbConflictExceptionHandler(IProblemDetailsService problems) : IExce
 
         var title = pg.SqlState switch
         {
-            PostgresErrorCodes.UniqueViolation => "Duplicate value",
+            PostgresErrorCodes.UniqueViolation => DuplicateField(pg.ConstraintName) is { } field
+                ? $"This {field} is already used by another record" : "Duplicate value",
             PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation
                 => "Referenced record is missing or still in use",
             PostgresErrorCodes.CheckViolation => "Value violates a rule",
@@ -54,4 +55,15 @@ public class DbConflictExceptionHandler(IProblemDetailsService problems) : IExce
             }
         });
     }
+
+    /// <summary>Column of a unique index (ix_drivers_driver_number, uq_…) → the field name in the message; null = unknown.</summary>
+    private static readonly (string Column, string Field)[] Fields =
+    [
+        ("driver_number", "driver number"), ("vehicle_number", "car number"), ("phone_number", "phone number"),
+        ("phone", "phone number"), ("email", "email"), ("registration", "registration"), ("vin", "VIN"),
+        ("extension", "extension"), ("username", "user name"), ("user_name", "user name"), ("tax_id", "tax number"),
+    ];
+
+    public static string? DuplicateField(string? constraint) =>
+        constraint is null ? null : Fields.FirstOrDefault(f => constraint.EndsWith("_" + f.Column, StringComparison.Ordinal)).Field;
 }

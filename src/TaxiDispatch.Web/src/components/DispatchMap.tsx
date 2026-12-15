@@ -170,7 +170,7 @@ function UnitPopup({ u, onShowRoute }: { u: Unit; onShowRoute: () => void }) {
   const label = UNIT_STATUSES.find(s => s[0] === u.statusName)?.[1] ?? u.statusName;
   return (
     <div className="popup">
-      <h3>{u.title} <span className={`badge ${u.statusName}`}>{label}</span></h3>
+      <h3>{u.title} <span className={`badge ${u.statusName}`}>{label}</span>{u.fromApp && <span className="badge app" title={t("Position from the driver app")}>{t("Driver app")}</span>}</h3>
       {u.vehicle ? <p><b>{u.vehicle.registration}</b> · {u.vehicle.make} {u.vehicle.model}{u.vehicle.color ? ` · ${u.vehicle.color}` : ""}</p>
         : <p className="muted">{t("No active vehicle with number {title}", { title: u.title })}</p>}
       {u.drivers.map(d => (

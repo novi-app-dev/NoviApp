@@ -26,6 +26,7 @@ public class RideOfferService(TaxiDbContext db, DispatchNotifier notify, ILogger
         r.Status = RideStatus.Ordered;
         r.DriverId = r.VehicleId = null;
         r.AssignedAt = null;
+        r.ArrivedAt = null;
         r.AssignDistanceM = null;
     }
 

@@ -139,6 +139,7 @@ function RideCard({ ride: r, now, selected, onSelect }: { ride: Ride; now: numbe
             {t("{n} extra stops", { n: r.stops.length })}
           </span>
         )}
+        {r.status === "Assigned" && r.arrivedAt && <span className="chip arrived" title={time(r.arrivedAt)}>{t("At pickup")}</span>}
         {CHAT_SOURCES[r.source] && <span className="chip chat" title={t("Ordered in the chat bot")}>{CHAT_SOURCES[r.source]}</span>}
         {r.zone && <span className="chip zone" title={r.stand ? t("Stand {stand}", { stand: r.stand }) : undefined}>{r.zone}</span>}
         {r.passengers > 1 && <span className="chip">{t("{n} passengers", { n: r.passengers })}</span>}

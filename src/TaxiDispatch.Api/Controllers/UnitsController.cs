@@ -42,7 +42,7 @@ public class UnitsController(TaxiDbContext db, UnitTracker tracker, IConfigurati
                 UnitStatuses.Name(m.Unit.Status), m.Vehicle, m.Drivers.Select(d => d.Driver).ToList(), m.Ride,
                 (m.Vehicle is null ? Enumerable.Empty<int>() : vehicleCats[m.Vehicle.Id])
                     .Concat(m.Drivers.SelectMany(d => driverCats[d.Driver.Id])).Distinct().Order().ToList(),
-                m.Vehicle is null ? null : shifts.GetValueOrDefault(m.Vehicle.Id)))
+                m.Vehicle is null ? null : shifts.GetValueOrDefault(m.Vehicle.Id)) { FromApp = AppUnits.IsAppUnit(m.Unit) })
             .OrderBy(u => u.Title.Length).ThenBy(u => u.Title).ToList();
 
         return new UnitsResponse(snap.FeedOk, snap.FetchedAt, snap.FailingSince, units);
@@ -129,7 +129,11 @@ public class UnitsController(TaxiDbContext db, UnitTracker tracker, IConfigurati
 
 public record UnitsResponse(bool FeedOk, DateTime? FetchedAt, DateTime? FailingSince, List<UnitDto> Units);
 public record UnitDto(int FeedId, string Title, double Lat, double Lng, short Heading, int Status, string StatusName,
-    UnitVehicle? Vehicle, List<UnitDriver> Drivers, UnitRide? Ride, List<int> CategoryIds, UnitShift? Shift = null);
+    UnitVehicle? Vehicle, List<UnitDriver> Drivers, UnitRide? Ride, List<int> CategoryIds, UnitShift? Shift = null)
+{
+    /// <summary>The position comes from the driver app (not the NetCab feed).</summary>
+    public bool FromApp { get; init; }
+}
 /// <summary>Running shift of the car (driver app car login); PauseStartedAt set = the driver is on pause.</summary>
 public record UnitShift(long Id, int DriverId, string Driver, DateTime StartedAt, DateTime? PauseStartedAt);
 public record UnitVehicle(int Id, string VehicleNumber, string Registration, string Make, string Model, string? Color);

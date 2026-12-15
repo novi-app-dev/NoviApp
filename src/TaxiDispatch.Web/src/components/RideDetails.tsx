@@ -61,6 +61,7 @@ export function RideDetails({ ride: r, nearest, onEdit, onClose }: Props) {
           </Fact>
         )}
         {r.destinationAddress && <Fact label={t("Destination")}>{r.destinationAddress}</Fact>}
+        {r.arrivedAt && <Fact label={t("At pickup")}>{time(r.arrivedAt)} <span className="muted">· {t("driver app")}</span></Fact>}
         <Fact label={t("When")}>{r.pickupAt ? dateTime(r.pickupAt) : t("As soon as possible")} <span className="muted">· {t("ordered {time}", { time: time(r.createdAt) })}</span></Fact>
         {r.routeDistanceKm != null && <Fact label={t("Route")}>{t("{km} km · {min} min", { km: r.routeDistanceKm, min: r.routeDurationMin })}</Fact>}
         <Fact label={hasRidePrice(r.status) ? t("Ride price") : t("Info price")}><RidePrice status={r.status} finalPrice={r.finalPrice} estimatedPriceMin={r.estimatedPriceMin} estimatedPriceMax={r.estimatedPriceMax} /> <span className="muted">· {r.tariff}{r.discountPercent ? `, −${r.discountPercent}%` : ""}</span></Fact>

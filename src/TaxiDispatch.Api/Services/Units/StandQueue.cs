@@ -10,6 +10,7 @@ public class StandQueue(MapAreas areas)
 {
     public static readonly TimeSpan Grace = TimeSpan.FromSeconds(30);
 
+    /// <param name="StandId">The area's id (a stand here, a zone in <see cref="ZoneQueue"/>).</param>
     /// <param name="Since">When the car arrived at the stand (its place in the queue).</param>
     /// <param name="LastSeen">Last poll it was free and inside the stand.</param>
     public record Entry(int StandId, int FeedId, DateTime Since, DateTime LastSeen);
@@ -20,8 +21,11 @@ public class StandQueue(MapAreas areas)
     public async Task UpdateAsync(IReadOnlyList<UnitMarker> units, DateTime now, CancellationToken ct = default)
     {
         var snap = await areas.GetAsync(ct);
-        Update(units, snap.StandLocations, now);
+        Update(units, Areas(snap), now);
     }
+
+    /// <summary>The polygons this queue registers cars in.</summary>
+    protected virtual IReadOnlyList<MapAreas.Area> Areas(MapAreas.Snapshot snap) => snap.StandLocations;
 
     public void Update(IReadOnlyList<UnitMarker> units, IReadOnlyList<MapAreas.Area> stands, DateTime now)
     {
@@ -50,4 +54,13 @@ public class StandQueue(MapAreas areas)
     {
         lock (_lock) return _entries.Values.OrderBy(e => e.StandId).ThenBy(e => e.Since).ThenBy(e => e.FeedId).ToList();
     }
+}
+
+/// <summary>
+/// Zone queues for the driver app (user's choice: same rules as the stands, arrival order, 30 s grace): a free car
+/// inside a zone polygon (first zone in list order when they overlap). Cars on a stand are in their zone's line too.
+/// </summary>
+public class ZoneQueue(MapAreas areas) : StandQueue(areas)
+{
+    protected override IReadOnlyList<MapAreas.Area> Areas(MapAreas.Snapshot snap) => snap.Zones;
 }

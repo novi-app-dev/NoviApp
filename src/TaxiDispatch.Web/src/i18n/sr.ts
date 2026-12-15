@@ -988,5 +988,16 @@ const sr: Dictionary = {
   "No public HTTPS address: this server fetches the Telegram messages itself (polling).": "Nema javne HTTPS adrese: server sam preuzima poruke iz Telegrama (polling).",
   "Needs a public HTTPS address of this server (App:PublicUrl) for the platform's webhook.": "Za webhook platforme potrebna je javna HTTPS adresa ovog servera (App:PublicUrl).",
   "Meta app → WhatsApp → Configuration → Webhook: paste this callback URL and verify token, then subscribe to messages.": "Meta aplikacija → WhatsApp → Configuration → Webhook: nalepite ovaj callback URL i verify token, zatim se pretplatite na messages.",
+  "At pickup": "Na polasku",
+  "driver app": "aplikacija za vozače",
+  "Position from the driver app": "Položaj iz aplikacije za vozače",
+  "Driver app": "Vozačka aplikacija",
+  "Stand and zone lists": "Liste stajališta i zona",
+  "Drivers can see how many cars wait on each stand and in each zone, and who is in line. Turned off, the list disappears from the driver app (🅿 button and menu) within a minute.": "Vozači vide koliko vozila čeka na svakom stajalištu i u svakoj zoni i ko je u redu. Kada je isključena, lista u roku od minuta nestaje iz aplikacije za vozače (dugme 🅿 i meni).",
+  "Show the stands list": "Prikaži listu stajališta",
+  "Show the zones list": "Prikaži listu zona",
+  "Zones list: free cars (in line)": "Lista zona: slobodna vozila (u redu)",
+  "Zones list: busy cars (to the customer, customer in the car)": "Lista zona: zauzeta vozila (ka mušteriji, mušterija u vozilu)",
+  "Driver app settings saved": "Podešavanja aplikacije za vozače su sačuvana",
 };
 export default sr;

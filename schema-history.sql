@@ -73,7 +73,7 @@ CREATE INDEX ix_ride_history_driver_id ON ride_history (driver_id);
 CREATE INDEX ix_ride_history_phone ON ride_history (phone);
 
 INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
-VALUES ('20261112095358_InitialHistory', '10.0.14');
+VALUES ('20261112095358_InitialHistory', '10.0.16');
 
 COMMIT;
 
@@ -83,7 +83,7 @@ ALTER TABLE ride_history ADD assign_distance_m integer;
 ALTER TABLE ride_history ADD commission_percent numeric(5,2);
 
 INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
-VALUES ('20261116132434_HistoryCommission', '10.0.14');
+VALUES ('20261116132434_HistoryCommission', '10.0.16');
 
 COMMIT;
 
@@ -97,7 +97,7 @@ ALTER TABLE ride_history ADD zone_id integer;
 ALTER TABLE ride_history ADD zone_name character varying(100);
 
 INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
-VALUES ('20261118075721_HistoryZones', '10.0.14');
+VALUES ('20261118075721_HistoryZones', '10.0.16');
 
 COMMIT;
 
@@ -105,7 +105,7 @@ START TRANSACTION;
 ALTER TABLE ride_history ADD stops text[] NOT NULL DEFAULT ARRAY[]::text[];
 
 INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
-VALUES ('20261123141206_HistoryStops', '10.0.14');
+VALUES ('20261123141206_HistoryStops', '10.0.16');
 
 COMMIT;
 
@@ -113,7 +113,7 @@ START TRANSACTION;
 ALTER TABLE ride_history ADD call_answered_at timestamp with time zone;
 
 INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
-VALUES ('20261123160621_HistoryCallAnsweredAt', '10.0.14');
+VALUES ('20261123160621_HistoryCallAnsweredAt', '10.0.16');
 
 COMMIT;
 
@@ -133,7 +133,7 @@ ALTER TABLE ride_history ADD vat_amount numeric(10,2);
 ALTER TABLE ride_history ADD vat_percent numeric(5,2);
 
 INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
-VALUES ('20261202074018_HistoryRidePayment', '10.0.14');
+VALUES ('20261202074018_HistoryRidePayment', '10.0.16');
 
 COMMIT;
 
@@ -141,7 +141,7 @@ START TRANSACTION;
 ALTER TABLE ride_history ADD mail_language character varying(2);
 
 INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
-VALUES ('20261209081944_HistoryMailLanguage', '10.0.14');
+VALUES ('20261209081944_HistoryMailLanguage', '10.0.16');
 
 COMMIT;
 
@@ -149,7 +149,15 @@ START TRANSACTION;
 ALTER TABLE ride_history ADD mobile_user_id integer;
 
 INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
-VALUES ('20261210085929_HistoryMobileUser', '10.0.14');
+VALUES ('20261210085929_HistoryMobileUser', '10.0.16');
+
+COMMIT;
+
+START TRANSACTION;
+ALTER TABLE ride_history ADD arrived_at timestamp with time zone;
+
+INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
+VALUES ('20261214103812_HistoryArrived', '10.0.16');
 
 COMMIT;
 

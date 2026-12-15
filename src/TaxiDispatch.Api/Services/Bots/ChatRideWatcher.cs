@@ -84,12 +84,13 @@ public class ChatRideWatcher(TaxiDbContext db, ChatBotStore store, ChatBotEngine
 
             case RideStatus.Assigned when s.ArrivedSentAt is null:
             {
+                // the driver tapped Arrived in the app, or the car's position is at the pickup
                 var car = await CarAsync(r, ct);
-                if (car?.Position is not { } pos || r is not { PickupLat: { } lat, PickupLng: { } lng }
-                    || Meters(pos, new GeoPoint((double)lat, (double)lng)) > ArrivedMeters)
+                if (r.ArrivedAt is null && (car?.Position is not { } pos || r is not { PickupLat: { } lat, PickupLng: { } lng }
+                    || Meters(pos, new GeoPoint((double)lat, (double)lng)) > ArrivedMeters))
                     return null;
                 s.ArrivedSentAt = DateTime.UtcNow;
-                return new ChatReply(BotTexts.T(lang, "Your taxi {0} is here.", ChatBotEngine.Plate(car.Registration)), Language: lang);
+                return new ChatReply(BotTexts.T(lang, "Your taxi {0} is here.", ChatBotEngine.Plate(car?.Registration)), Language: lang);
             }
 
             case RideStatus.PickedUp when last != now:

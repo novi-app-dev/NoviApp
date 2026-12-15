@@ -988,5 +988,16 @@ const de: Dictionary = {
   "No public HTTPS address: this server fetches the Telegram messages itself (polling).": "Keine öffentliche HTTPS-Adresse: Dieser Server holt die Telegram-Nachrichten selbst ab (Polling).",
   "Needs a public HTTPS address of this server (App:PublicUrl) for the platform's webhook.": "Braucht eine öffentliche HTTPS-Adresse dieses Servers (App:PublicUrl) für den Webhook der Plattform.",
   "Meta app → WhatsApp → Configuration → Webhook: paste this callback URL and verify token, then subscribe to messages.": "Meta-App → WhatsApp → Configuration → Webhook: Fügen Sie diese Callback-URL und das Verify-Token ein und abonnieren Sie dann messages.",
+  "At pickup": "Am Abholort",
+  "driver app": "Fahrer-App",
+  "Position from the driver app": "Position aus der Fahrer-App",
+  "Driver app": "Fahrer-App",
+  "Stand and zone lists": "Listen der Taxistände und Zonen",
+  "Drivers can see how many cars wait on each stand and in each zone, and who is in line. Turned off, the list disappears from the driver app (🅿 button and menu) within a minute.": "Fahrer sehen, wie viele Autos an jedem Taxistand und in jeder Zone warten und wer in der Reihe steht. Ausgeschaltet verschwindet die Liste innerhalb einer Minute aus der Fahrer-App (🅿-Taste und Menü).",
+  "Show the stands list": "Liste der Taxistände anzeigen",
+  "Show the zones list": "Liste der Zonen anzeigen",
+  "Zones list: free cars (in line)": "Zonenliste: freie Autos (in der Reihe)",
+  "Zones list: busy cars (to the customer, customer in the car)": "Zonenliste: besetzte Autos (zum Kunden, Kunde im Auto)",
+  "Driver app settings saved": "Einstellungen der Fahrer-App gespeichert",
 };
 export default de;

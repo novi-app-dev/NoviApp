@@ -20,7 +20,7 @@ namespace TaxiDispatch.Api.Controllers;
 /// </summary>
 public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalizer phones,
     NearestUnitFinder nearest, UnitTracker tracker, DispatchNotifier notify, DocumentExpiry documents,
-    CarSuggester suggester, RideOfferService offers, RideCancel cancel)
+    CarSuggester suggester, RideOfferService offers, RideCancel cancel, RideSteps steps)
     : ApiControllerBase(db)
 {
     /// <param name="phone">A caller's rides, any format: rides from that number's calls or with it as passenger phone.</param>
@@ -249,6 +249,7 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
             return Problem(statusCode: 400, title: "Vehicle does not exist, is inactive or blocked");
 
         r.Status = RideStatus.Assigning;
+        r.ArrivedAt = null;
         r.DriverId = req.DriverId;
         r.VehicleId = vehicleId;
         r.AssignedAt = DateTime.UtcNow;
@@ -321,14 +322,8 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
         if (await ActingUserIdAsync() is null) return NoActingUser();
         var r = await Db.Rides.FindAsync(id);
         if (r is null) return NotFound();
-        if (!Ride.CarStatuses.Contains(r.Status)) return WrongState(r, "picked up"); // unconfirmed: the pickup confirms it
-        r.Status = RideStatus.PickedUp;
-        r.PickedUpAt = DateTime.UtcNow;
-        var closed = await offers.CloseAsync(r.Id, OfferAnswer.Accepted);
-        await Db.SaveChangesAsync();
-        await notify.RideChanged(r.Id);
-        await offers.NotifyAsync(closed);
-        return NoContent();
+        // unconfirmed: the pickup confirms it
+        return await steps.PickupAsync(r) is { } error ? Conflict(error) : NoContent();
     }
 
     /// <summary>Ends the ride. Final km default to the route km; final price is computed from the tariff unless sent.</summary>
@@ -338,24 +333,7 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
         if (await ActingUserIdAsync() is null) return NoActingUser();
         var r = await Db.Rides.Include(x => x.Tariff).FirstOrDefaultAsync(x => x.Id == id);
         if (r is null) return NotFound();
-        if (r.Status != RideStatus.PickedUp) return WrongState(r, "completed");
-        r.Status = RideStatus.Completed;
-        r.CompletedAt = DateTime.UtcNow;
-        r.FinalDistanceKm = req.FinalDistanceKm ?? r.RouteDistanceKm;
-        r.WaitMinutes = req.WaitMinutes;
-        decimal? computedFull = null;
-        if (req.FinalPrice is null && r.FinalDistanceKm is { } km)
-        {
-            r.FinalPrice = PriceCalculator.Final(r.Tariff, km, req.WaitMinutes ?? 0, r.DiscountPercent);
-            computedFull = PriceCalculator.FullFinal(r.Tariff, km, req.WaitMinutes ?? 0);
-        }
-        else r.FinalPrice = req.FinalPrice;
-        // payment terms frozen now: monthly payment = 0 %, else the driver's own % else the global default; VAT + amounts
-        await RidePayment.ApplyAsync(Db, r, computedFull, freeze: true);
-        // the company gets the ride email (sent in the background, saved together with the completion)
-        await RideEmailService.QueueAsync(Db, r);
-        await Db.SaveChangesAsync();
-        await notify.RideChanged(r.Id);
+        if (await steps.CompleteAsync(r, req.FinalPrice, req.FinalDistanceKm, req.WaitMinutes) is { } error) return Conflict(error);
         return (await Get(id)).Value!;
     }
 
@@ -392,16 +370,7 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
         if (await ActingUserIdAsync() is not int userId) return NoActingUser();
         var r = await Db.Rides.FindAsync(id);
         if (r is null) return NotFound();
-        if (!Ride.CarStatuses.Contains(r.Status)) return WrongState(r, "marked as no-show");
-        r.Status = RideStatus.NoShow;
-        r.CancelledAt = DateTime.UtcNow;
-        r.CancelledById = userId;
-        r.CancelReason = "No show";
-        var closed = await offers.CloseAsync(r.Id, OfferAnswer.Accepted); // the car went there
-        await Db.SaveChangesAsync();
-        await notify.RideChanged(r.Id);
-        await offers.NotifyAsync(closed);
-        return NoContent();
+        return await steps.NoShowAsync(r, userId) is { } error ? Conflict(error) : NoContent();
     }
 
     /// <summary>
@@ -512,9 +481,9 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
         return await nearest.MissingAsync(categoryIds, pairs, ct);
     }
 
-    private ObjectResult WrongState(Ride r, string action) =>
-        Problem(statusCode: StatusCodes.Status409Conflict,
-            title: $"A ride with status {SnakeCaseEnumConverter<RideStatus>.ToDb(r.Status)} can't be {action}");
+    private ObjectResult WrongState(Ride r, string action) => Conflict(RideSteps.WrongState(r, action));
+
+    private ObjectResult Conflict(string title) => Problem(statusCode: StatusCodes.Status409Conflict, title: title);
 }
 
 public record RideDto(
@@ -559,7 +528,7 @@ public record RideDto(
         {
             FullPrice = r.FullPrice, DiscountAmount = r.DiscountAmount, VatPercent = r.VatPercent, VatAmount = r.VatAmount,
             NetPrice = r.NetPrice, CommissionAmount = r.CommissionAmount, DriverMonthlyPayment = r.DriverMonthlyPayment,
-            MailLanguage = r.MailLanguage, MobileUserId = r.MobileUserId,
+            MailLanguage = r.MailLanguage, MobileUserId = r.MobileUserId, ArrivedAt = r.ArrivedAt,
             MobileUser = r.MobileUser == null ? null : r.MobileUser.Name + " " + r.MobileUser.Surname,
         };
 
@@ -574,6 +543,8 @@ public record RideDto(
 
     /// <summary>Language of the ride-end email to the company (en, sl, de, sr; null = Slovenian).</summary>
     public string? MailLanguage { get; init; }
+    /// <summary>The driver tapped Arrived in the app (waiting at the pickup).</summary>
+    public DateTime? ArrivedAt { get; init; }
 
     /// <summary>The app customer of the ride (gets the ride-end email when they have an email address).</summary>
     public int? MobileUserId { get; init; }

@@ -514,6 +514,8 @@ span.stand-label.idle { background: rgba(124, 58, 237, .55); }
 .leaflet-tooltip.stand-hover { min-width: 260px; white-space: normal; padding: 6px 10px; }
 .chip.zone { background: #e0ecff; color: #1e40af; }
 .chip.chat { background: #eeedfe; color: #3c3489; }
+.chip.arrived { background: #dcfce7; color: #166534; font-weight: 600; }
+.badge.app { background: #e0f2fe; color: #075985; margin-left: 4px; }
 .area-fields { margin-bottom: 10px; }
 .area-fields .row { margin-bottom: 0; }
 .area-fields .field { margin-bottom: 2px; }

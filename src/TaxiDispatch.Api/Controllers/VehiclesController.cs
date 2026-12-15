@@ -27,9 +27,20 @@ public class VehiclesController(TaxiDbContext db) : ApiControllerBase(db)
         if (!includeInactive) q = q.Where(v => v.Active);
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var reg = Registration.Normalize(search);
-            q = q.Where(v => v.Registration.Contains(reg) || v.VehicleNumber == search.Trim()
-                          || EF.Functions.ILike(v.Make, $"%{search}%") || EF.Functions.ILike(v.Model, $"%{search}%"));
+            // every word must match the plate, the car number, the make or the model ("VW ID4" = make VW + model ID4)
+            var whole = Registration.Normalize(search);
+            var exact = search.Trim();
+            var words = search.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var byWords = q;
+            foreach (var word in words)
+            {
+                var reg = Registration.Normalize(word);
+                var like = SearchText.Like(word);
+                byWords = byWords.Where(v => (reg != "" && v.Registration.Contains(reg)) || v.VehicleNumber == word
+                    || EF.Functions.ILike(v.Make, like, "\\") || EF.Functions.ILike(v.Model, like, "\\"));
+            }
+            // a plate typed with spaces ("LJ 01 NVI") still matches as one
+            q = whole == "" ? byWords : byWords.Union(q.Where(v => v.Registration.Contains(whole) || v.VehicleNumber == exact));
         }
         if (companyId is not null) q = q.Where(v => v.CompanyId == companyId);
         if (categoryId is not null) q = q.Where(v => v.Categories.Any(c => c.CategoryId == categoryId));

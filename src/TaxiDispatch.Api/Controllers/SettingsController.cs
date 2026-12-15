@@ -72,6 +72,24 @@ public class SettingsController(TaxiDbContext db) : ApiControllerBase(db)
         return NoContent();
     }
 
+    /// <summary>Driver app switches (admin "Driver app" page): show the stands / zones lists. Both default to on.</summary>
+    [Authorize(Policy = Policies.Staff)]
+    [HttpGet("driver-app")]
+    public Task<DriverAppSetting> GetDriverApp() => DriverAppSettings.LoadAsync(Db);
+
+    [Authorize(Policy = Policies.Admin)]
+    [HttpPut("driver-app")]
+    public async Task<IActionResult> SetDriverApp(DriverAppSetting req)
+    {
+        if (await ActingUserIdAsync() is not int userId) return NoActingUser();
+        await SetAsync(AppSetting.DriverAppShowStands, req.ShowStands ? "true" : "false", userId);
+        await SetAsync(AppSetting.DriverAppShowZones, req.ShowZones ? "true" : "false", userId);
+        await SetAsync(AppSetting.DriverAppZoneFreeCars, req.ZoneFreeCars ? "true" : "false", userId);
+        await SetAsync(AppSetting.DriverAppZoneBusyCars, req.ZoneBusyCars ? "true" : "false", userId);
+        await Db.SaveChangesAsync();
+        return NoContent();
+    }
+
     /// <summary>Seconds a driver logged in to a car has to answer an offered ride before it goes back to Ordered (default 30, 0 = off).</summary>
     [Authorize(Policy = Policies.Staff)]
     [HttpGet("offers")]
@@ -309,3 +327,22 @@ public record MailServerSettingRequest(
 public record MailTestRequest([Required, MaxLength(200), EmailAddress] string To);
 
 public record MailTestResult(bool Ok, string? Error);
+
+/// <param name="ZoneFreeCars">Zones list shows free cars in line (default on).</param>
+/// <param name="ZoneBusyCars">Zones list also shows cars to / with a customer (default off).</param>
+public record DriverAppSetting(bool ShowStands, bool ShowZones, bool ZoneFreeCars = true, bool ZoneBusyCars = false);
+
+/// <summary>Reads the driver app switches (shared by the admin settings and the driver API).</summary>
+public static class DriverAppSettings
+{
+    public static async Task<DriverAppSetting> LoadAsync(TaxiDbContext db)
+    {
+        var rows = await db.AppSettings
+            .Where(s => s.Key == AppSetting.DriverAppShowStands || s.Key == AppSetting.DriverAppShowZones
+                || s.Key == AppSetting.DriverAppZoneFreeCars || s.Key == AppSetting.DriverAppZoneBusyCars)
+            .ToDictionaryAsync(s => s.Key, s => s.Value);
+        bool On(string key) => !rows.TryGetValue(key, out var v) || v != "false";
+        return new(On(AppSetting.DriverAppShowStands), On(AppSetting.DriverAppShowZones), On(AppSetting.DriverAppZoneFreeCars),
+            rows.GetValueOrDefault(AppSetting.DriverAppZoneBusyCars) == "true");
+    }
+}

@@ -30,6 +30,18 @@ public class AppSetting
     /// <summary>Language of the ride email when the order chose none: en / sl / de / sr (missing row = sl).</summary>
     public const string RideEmailLanguage = "RideEmailLanguage";
 
+    /// <summary>"true" / "false": the driver app shows the stands list (🅿 button, menu; missing row = on). Admin "Driver app".</summary>
+    public const string DriverAppShowStands = "DriverAppShowStands";
+
+    /// <summary>"true" / "false": the driver app shows the zones list (missing row = on). Admin "Driver app".</summary>
+    public const string DriverAppShowZones = "DriverAppShowZones";
+
+    /// <summary>"true" / "false": the zones list shows the free cars in line (missing row = on).</summary>
+    public const string DriverAppZoneFreeCars = "DriverAppZoneFreeCars";
+
+    /// <summary>"true" / "false": the zones list also shows busy cars, to / with a customer (missing row = off).</summary>
+    public const string DriverAppZoneBusyCars = "DriverAppZoneBusyCars";
+
     public string Key { get; set; } = null!;
     public string Value { get; set; } = null!;
     public int? UpdatedById { get; set; }

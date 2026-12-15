@@ -71,6 +71,25 @@ public class StandQueueTests
     }
 
     [Fact]
+    public void Zones_queue_by_arrival_and_stand_cars_count_in_their_zone()
+    {
+        // a zone around both stands: cars on stand A and B and one between them
+        MapAreas.Area[] zones = [new(9, "Z", [[45.9, 13.9], [45.9, 14.2], [46.2, 14.2], [46.2, 13.9]])];
+        var stands = new StandQueue(null!);
+        var zoneQueue = new ZoneQueue(null!);
+        UnitMarker between = new(5, "C5", 46.05, 14.05, 0, 0, 0, null);
+        foreach (var (units, at) in new[] { (new[] { InA(1) }, T0), (new[] { InA(1), between }, T0.AddSeconds(5)),
+                     (new[] { InB(2), InA(1), between }, T0.AddSeconds(10)) })
+        {
+            stands.Update(units, Stands, at);
+            zoneQueue.Update(units, zones, at);
+        }
+
+        Assert.Equal([1, 5, 2], Order(zoneQueue, 9));
+        Assert.Equal([1], Order(stands, 1));     // the stand line is unchanged
+    }
+
+    [Fact]
     public void Cars_of_a_deleted_stand_drop_out()
     {
         var q = new StandQueue(null!);

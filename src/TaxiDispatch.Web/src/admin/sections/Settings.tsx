@@ -44,8 +44,6 @@ export function Settings(_: SectionProps) {
       </form>
       <DocumentWarnForm />
       <PrebookForm />
-      <ShiftForm />
-      <OfferForm />
       <RideEmailForm />
       {can("admin") && <MailServerForm />}
       {can("admin") && <ChatBotsForm />}
@@ -322,13 +320,11 @@ function QuickMessagesForm() {
     <>
       <CannedList audience="dispatcher" title={t("Predefined messages – dispatcher")}
         help={t("Texts the dispatcher can pick in the messages panel instead of typing them (they can still be changed before sending). One message per line, in the order they are shown.")} />
-      <CannedList audience="driver" title={t("Predefined messages – driver")}
-        help={t("Quick replies the driver app offers the driver (e.g. \"On my way\", \"Customer not here\"). One message per line, in the order they are shown.")} />
     </>
   );
 }
 
-function CannedList({ audience, title, help }: { audience: "dispatcher" | "driver"; title: string; help: string }) {
+export function CannedList({ audience, title, help }: { audience: "dispatcher" | "driver"; title: string; help: string }) {
   const url = `/api/messages/canned/${audience}`;
   const current = useOne<{ id: number; text: string }[]>(url);
   const write = useWrite();
@@ -356,7 +352,7 @@ function CannedList({ audience, title, help }: { audience: "dispatcher" | "drive
 }
 
 /** Ride offers: seconds a driver logged in to a car has to accept / decline in the app (user's choice; 0 = no limit). */
-function OfferForm() {
+export function OfferForm() {
   const current = useOne<{ timeoutSeconds: number }>("/api/settings/offers");
   const write = useWrite();
   const canWrite = can("admin");
@@ -382,7 +378,7 @@ function OfferForm() {
 }
 
 /** Driver shifts: a shift whose driver app stays silent this long ends by itself (user's choice). */
-function ShiftForm() {
+export function ShiftForm() {
   const current = useOne<{ timeoutMinutes: number }>("/api/settings/shifts");
   const write = useWrite();
   const canWrite = can("admin");

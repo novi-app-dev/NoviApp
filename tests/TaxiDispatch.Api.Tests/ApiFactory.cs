@@ -59,6 +59,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Pbx:ApiKey", PbxKey);
         builder.UseSetting("Https:Required", "false"); // the test server speaks plain http (HttpsTests turn it on)
         builder.UseSetting("Units:FeedUrl", "");
+        builder.UseSetting("Units:AppPositions", "false"); // tests set car positions on the UnitTracker themselves
         builder.UseSetting("Shifts:TimeoutCheck", "false"); // ShiftTests call EndSilentAsync themselves
         builder.UseSetting("RideOffers:TimeoutCheck", "false"); // RideOfferTests call ExpireAsync themselves
         builder.UseSetting("Osrm:BaseUrl", "");

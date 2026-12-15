@@ -11,7 +11,7 @@ namespace TaxiDispatch.Api.Services.Units;
 /// Keeps daily partitions: creates today's and tomorrow's, drops those older than Units:TrackKeepDays (default 30).
 /// </summary>
 public class UnitPollingService(
-    UnitFeedClient feed, UnitTracker tracker, StandQueue stands, DispatchNotifier notify, IServiceScopeFactory scopes, IConfiguration config,
+    UnitFeedClient feed, UnitTracker tracker, StandQueue stands, ZoneQueue zones, DispatchNotifier notify, IServiceScopeFactory scopes, IConfiguration config,
     ILogger<UnitPollingService> log) : BackgroundService
 {
     private const double MinMoveMeters = 20;
@@ -25,10 +25,12 @@ public class UnitPollingService(
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
+        // the driver app's positions are read here too, so the loop also runs without the feed
+        var appCars = config.GetValue("Units:AppPositions", true);
         if (!feed.Enabled)
         {
             log.LogInformation("Unit position feed is off (Units:FeedUrl is empty)");
-            return;
+            if (!appCars) return;
         }
         var period = TimeSpan.FromSeconds(Math.Max(1, config.GetValue("Units:PollSeconds", 5)));
         using var timer = new PeriodicTimer(period);
@@ -47,7 +49,10 @@ public class UnitPollingService(
 
     private async Task PollAsync(CancellationToken ct)
     {
-        var units = await feed.GetAsync(ct);
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TaxiDbContext>();
+        var app = config.GetValue("Units:AppPositions", true) ? await AppUnits.LoadAsync(db, DateTime.UtcNow, ct) : [];
+        var units = feed.Enabled ? await feed.GetAsync(ct) : [];
         if (units is null)
         {
             tracker.Fail();
@@ -55,14 +60,15 @@ public class UnitPollingService(
             return;
         }
         var demo = config.GetValue("Units:DemoUnits", 0);
-        if (demo > 0) units.AddRange(DemoUnits.Generate(demo, DateTime.UtcNow));
+        if (demo > 0 && feed.Enabled) units.AddRange(DemoUnits.Generate(demo, DateTime.UtcNow));
+        units = AppUnits.Merge(units, app);
         tracker.Update(units);
         try { await stands.UpdateAsync(units, DateTime.UtcNow, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException) { log.LogError(ex, "Updating stand queues failed"); }
+        try { await zones.UpdateAsync(units, DateTime.UtcNow, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { log.LogError(ex, "Updating zone queues failed"); }
         await notify.UnitsChanged();
 
-        using var scope = scopes.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<TaxiDbContext>();
         var now = DateTime.UtcNow;
 
         var today = DateOnly.FromDateTime(now);

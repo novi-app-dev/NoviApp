@@ -23,6 +23,18 @@ public static partial class Messages
         ["cancelled"] = ("preklicana", "storniert", "otkazana"),
         ["no_show"] = ("neprihod", "nicht erschienen", "nedolazak"),
     };
+    private static readonly Dictionary<string, (string, string, string)> UniqueFields = new()
+    {
+        ["driver number"] = ("številka voznika", "Fahrernummer", "broj vozača"),
+        ["car number"] = ("številka vozila", "Wagennummer", "broj vozila"),
+        ["phone number"] = ("telefonska številka", "Telefonnummer", "broj telefona"),
+        ["email"] = ("e-pošta", "E-Mail", "e-pošta"),
+        ["registration"] = ("registrska številka", "Kennzeichen", "registarska oznaka"),
+        ["VIN"] = ("številka šasije (VIN)", "Fahrgestellnummer (VIN)", "broj šasije (VIN)"),
+        ["extension"] = ("interna številka", "Nebenstelle", "interni broj"),
+        ["user name"] = ("uporabniško ime", "Benutzername", "korisničko ime"),
+        ["tax number"] = ("davčna številka", "Steuernummer", "poreski broj"),
+    };
     private static readonly Dictionary<string, (string, string, string)> RideActions = new()
     {
         ["assigned"] = ("dodeliti", "zugewiesen", "dodeli"),
@@ -33,6 +45,7 @@ public static partial class Messages
         ["deleted"] = ("izbrisati", "gelöscht", "obriše"),
         ["corrected"] = ("popraviti", "korrigiert", "ispravi"),
         ["marked as no-show"] = ("označiti kot neprihod", "als nicht erschienen markiert", "označi kao nedolazak"),
+        ["marked as arrived"] = ("označiti kot prispele", "als angekommen markiert", "označi kao stigla"),
         ["picked up"] = ("označiti kot prevzete", "als abgeholt markiert", "označi kao preuzeta"),
         ["unassigned"] = ("odvzeti vozniku", "vom Fahrer gelöst", "skine sa vozača"),
     };
@@ -70,6 +83,9 @@ public static partial class Messages
             "Zapis je medtem spremenil drug uporabnik. Ponovno ga naložite in poskusite znova.",
             "Der Datensatz wurde inzwischen von einem anderen Benutzer geändert. Bitte neu laden und erneut versuchen.",
             "Zapis je u međuvremenu izmenio drugi korisnik. Ponovo ga učitajte i pokušajte opet."),
+        ["This {0} is already used by another record"] = new("To vrednost (polje {0}) že uporablja drug zapis",
+            "Dieser Wert (Feld {0}) wird bereits von einem anderen Datensatz verwendet",
+            "Ovu vrednost (polje {0}) već koristi drugi zapis", [UniqueFields]),
         ["Duplicate value"] = new("Vrednost že obstaja", "Wert ist bereits vorhanden", "Vrednost već postoji"),
         ["Referenced record is missing or still in use"] = new("Povezani zapis manjka ali je še v uporabi",
             "Verknüpfter Datensatz fehlt oder wird noch verwendet", "Povezani zapis nedostaje ili je još u upotrebi"),
@@ -372,6 +388,21 @@ public static partial class Messages
             "Link za ocenu više nije važeći"),
         ["This tracking link is no longer valid"] = new("Povezava za sledenje ni več veljavna",
             "Dieser Tracking-Link ist nicht mehr gültig", "Link za praćenje više nije važeći"),
+        ["The company pays this ride by invoice"] = new("To vožnjo plača podjetje z računom", "Diese Fahrt bezahlt die Firma auf Rechnung",
+            "Ovu vožnju plaća firma po računu"),
+        ["This payment type can't be chosen in the app"] = new("Tega načina plačila ni mogoče izbrati v aplikaciji",
+            "Diese Zahlungsart kann in der App nicht gewählt werden", "Ovaj način plaćanja ne može da se izabere u aplikaciji"),
+        ["Your position is not known yet"] = new("Vaš položaj še ni znan", "Ihre Position ist noch nicht bekannt", "Vaš položaj još nije poznat"),
+        ["Finish the ride under way first"] = new("Najprej zaključite vožnjo, ki poteka", "Beenden Sie zuerst die laufende Fahrt",
+            "Prvo završite vožnju koja je u toku"),
+        ["Wait at least {0} min after arriving before reporting a no-show"] = new(
+            "Po prihodu počakajte vsaj {0} min, preden javite neprihod", "Warten Sie nach der Ankunft mindestens {0} Min., bevor Sie „nicht erschienen“ melden",
+            "Posle dolaska sačekajte bar {0} min pre nego što prijavite nedolazak"),
+        ["No active administrator"] = new("Ni aktivnega administratorja", "Kein aktiver Administrator", "Nema aktivnog administratora"),
+        ["The stands list is turned off"] = new("Seznam postajališč je izklopljen", "Die Liste der Taxistände ist ausgeschaltet", "Lista stajališta je isključena"),
+        ["The zones list is turned off"] = new("Seznam con je izklopljen", "Die Liste der Zonen ist ausgeschaltet", "Lista zona je isključena"),
+        ["Points must be lat,lng;lat,lng"] = new("Točke morajo biti v obliki lat,lng;lat,lng", "Punkte müssen lat,lng;lat,lng sein",
+            "Tačke moraju biti u obliku lat,lng;lat,lng"),
         ["App user not found"] = new("Uporabnik aplikacije ne obstaja", "App-Benutzer nicht gefunden", "Korisnik aplikacije nije pronađen"),
         ["Enter the mail server"] = new("Vnesite poštni strežnik", "Geben Sie den Mailserver ein", "Unesite mejl server"),
         ["Enter the sender address"] = new("Vnesite naslov pošiljatelja", "Geben Sie die Absenderadresse ein", "Unesite adresu pošiljaoca"),
