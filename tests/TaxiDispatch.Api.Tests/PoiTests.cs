@@ -43,13 +43,13 @@ public class PoiTests(ApiFactory api)
     }
 
     [Fact]
-    public async Task The_old_system_places_are_imported()
+    public async Task Places_from_the_data_set_are_found()
     {
-        // ImportPois has no created_by, so it runs on every database (also this empty test one)
+        // places need no created_by, so a data set loads them on every database (SeedData/test/02-categories-places.sql)
         var admin = api.Client(api.AdminToken);
-        var hits = await admin.GetJsonAsync<JsonElement>("/api/geo/search?q=URGENCA%20VHOD&limit=3");
+        var hits = await admin.GetJsonAsync<JsonElement>("/api/geo/search?q=SEEDED%20TEST%20PLACE&limit=3");
         var first = hits.EnumerateArray().First();
-        Assert.Equal("URGENCA VHOD", first.GetProperty("displayName").GetString());
+        Assert.Equal("SEEDED TEST PLACE", first.GetProperty("displayName").GetString());
         Assert.Equal(46.054367, first.GetProperty("lat").GetDouble(), 5);
     }
 }

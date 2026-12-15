@@ -47,15 +47,6 @@ public class DriverPhotoTests(ApiFactory api)
     }
 
     [Fact]
-    public async Task Old_system_drivers_are_not_imported_into_an_empty_database()
-    {
-        // Metro's drivers (SeedData/metro/04-drivers.sql) need a user; tests load only the files that don't (Seed:UserFiles false)
-        var admin = api.Client(api.AdminToken);
-        var found = await admin.GetJsonAsync<JsonElement>("/api/drivers?search=NOSUCHNAME&includeInactive=true");
-        Assert.Empty(found.GetProperty("items").EnumerateArray());
-    }
-
-    [Fact]
     public void Imported_pin_hashes_verify_with_the_api_password_hasher()
     {
         // produced by the import generator (gen-drivers.js) for the PIN "2468"

@@ -234,7 +234,7 @@ public class DriverRideTests(ApiFactory api)
     {
         var d = await DriverAsync();
         var stands = await d.App.GetJsonAsync<JsonElement>("/api/driver/stands");
-        Assert.True(stands.GetArrayLength() >= 10);   // the seeded stands, also with nobody waiting
+        Assert.True(stands.GetArrayLength() >= 3);    // the test data set's stands, also with nobody waiting
         foreach (var s in stands.EnumerateArray())
         {
             Assert.False(string.IsNullOrEmpty(s.GetProperty("title").GetString()));
@@ -244,7 +244,7 @@ public class DriverRideTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.Forbidden, (await Staff.GetAsync("/api/driver/stands")).StatusCode);
 
         var zones = await d.App.GetJsonAsync<JsonElement>("/api/driver/zones");
-        Assert.True(zones.GetArrayLength() >= 38);    // the seeded zones
+        Assert.True(zones.GetArrayLength() >= 3);     // the test data set's zones
         Assert.All(zones.EnumerateArray(), z => Assert.Equal(JsonValueKind.Array, z.GetProperty("cars").ValueKind));
         Assert.Equal(HttpStatusCode.Forbidden, (await Staff.GetAsync("/api/driver/zones")).StatusCode);
 

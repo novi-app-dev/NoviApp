@@ -44,9 +44,7 @@ public static class SeedData
                 using var r = cmd.ExecuteReader();
                 while (r.Read()) done.Add(r.GetString(0));
             }
-            // Seed:UserFiles false = never the "needs-user" files (tests: several test servers share one database)
-            var userFiles = config.GetValue("Seed:UserFiles", true);
-            var hasUser = userFiles && db.Users.Any();
+            var hasUser = db.Users.Any();
 
             foreach (var file in Directory.GetFiles(dir, "*.sql").OrderBy(Path.GetFileName, StringComparer.Ordinal))
             {
@@ -55,7 +53,6 @@ public static class SeedData
                 var sql = File.ReadAllText(file);
                 if (sql.StartsWith(NeedsUser, StringComparison.Ordinal) && !hasUser)
                 {
-                    if (!userFiles) continue;
                     logger.LogInformation("Seed file {File} waits for the first user (restart the API after creating it)", key);
                     continue;
                 }

@@ -255,7 +255,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   https://api.sendgrid.com, EU accounts api.eu.sendgrid.com; 400 / 413 = PermanentMailException, 401 / 403 / 429 / 5xx
   retried; map inline cid:route, PDF attachment). PUT `/api/settings/mail` takes `provider`, `apiKey` (null = unchanged,
   "" = removed), SendGrid needs fromAddress ("Enter the sender address"); DTO `provider`, `hasApiKey`. Form "Service"
-  drop-down. Dev DB: provider sendgrid, sender sender@example.com (Single Sender verified in SendGrid); the
+  drop-down. Dev DB: provider sendgrid, sender = the Single Sender verified in SendGrid; the
   user pastes the API key in the form.
   Receipt layout (user's picks after comparing with Uber / Bolt; driver card NOT picked): `RideEmailTemplate` = logo
   (invoice_settings.logo as cid:logo) → greeting + big total + date → map → timeline A time pickup / stops / B time
@@ -552,11 +552,16 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
 - Installation data (user's choice: one shared code base for both repos, the data per installation): Metro's data is no
   longer in the migrations (AddZonesAndStands, SeedCategories, Import*, Link*, VehicleCompanyFromDrivers are empty now)
   but in `src/TaxiDispatch.Api/SeedData/metro/*.sql` (README there), loaded by `Services/SeedData.cs` at startup
-  (after the migrations) for `Seed:Dataset` (docker compose `SEED_DATASET`, default metro there; appsettings empty =
-  none), once per file, recorded in `seed_files` (migration `SeedFiles`, raw SQL, no entity; it marks all metro files as
+  (after the migrations) for `Seed:Dataset` (docker compose `SEED_DATASET` from the local `.env` (gitignored; this
+  machine: metro + the feed URL `UNITS_FEED_URL`), default none), once per file, recorded in `seed_files` (migration `SeedFiles`, raw SQL, no entity; it marks all metro files as
   loaded in databases that already had zones / places). `-- needs-user` files wait until a user exists (new install:
-  first admin, then restart). Tests: dataset metro + `Seed:UserFiles` false (no Metro drivers / companies).
-  New company = new folder + `SEED_DATASET`; `Units__FeedUrl` etc. stay configuration. schema.sql no longer has data.
+  first admin, then restart). Tests: their own made-up data set `tests/TaxiDispatch.Api.Tests/SeedData/test` (3 zones,
+  3 stands; ids 38 / 8 = airport). New company = new folder + `SEED_DATASET`; `Units:FeedUrl` is empty in appsettings.
+  schema.sql no longer has data.
+  NoviApp repo (user's request: no Metro data there): `origin` pushes only to JustPoki/TaxiDispatch; `bash
+  tools/push-novi.sh` pushes a filtered copy of main to novi-app-dev/NoviApp (history rewritten the same way every run,
+  so it stays a fast-forward): without SeedData/metro, Metro's data in the old *.Seed.cs / schema.sql versions,
+  driver names and the feed URL. After a commit: `git push origin main` then `bash tools/push-novi.sh`.
 
 ## Decisions already made by the user (don't re-ask)
 - Phone numbers may have no owner; owner is client OR company (never both). Counters live on `phone_numbers`.
@@ -580,7 +585,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   meaningless); `license` = taxi permit document only where the expiry is a real Excel date (most are expired → document
   warnings badge); photos → new `drivers.photo` bytea (the old "no photo" placeholder image skipped); phone-less test
   accounts + deleted rows skipped; a duplicate phone → the later driver inactive with phone `+000<old id>` + a note
-  (driver A, driver B — probably a double of driver C). PINs stored as PasswordHasher v3 hashes.
+  (two drivers; one probably a double of another). PINs stored as PasswordHasher v3 hashes.
   `id_unit` → driver_number. `imported_car_id` → `default_vehicle_id`, set by ImportVehicles.
 - Vehicles imported from the old system (vehicles.xlsx) by migration `ImportVehicles` (`*.Seed.cs`, generated from
   vehicles.xlsx + Drivers.xlsx; 435 vehicles, old ids kept, same created_by rule). vehicle_number = feed title, so the map's
@@ -605,7 +610,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
 - Vehicle columns were Claude's proposal, approved in the plan; `vehicle_documents` was the user's choice.
 - Rides: routing = self-hosted OSRM, geocoding = self-hosted Nominatim (Slovenia), ride columns = Claude's list (user may add),
   rides kept forever; old rides go to a separate PostgreSQL database `taxi_history` (Claude's recommendation, accepted).
-- Car map: positions from `<fleet feed URL>` (user's fleet system);
+- Car map: positions from the user's fleet system feed (URL only in the local `.env`, `UNITS_FEED_URL`);
   feed `Title` = `vehicles.vehicle_number`; simple map page in the API; full track kept 30 days; public OSM tiles.
   Feed status: < 0 offline, 0 free, 1 assigning, 2 on the way to the customer, 3 with the customer.
 

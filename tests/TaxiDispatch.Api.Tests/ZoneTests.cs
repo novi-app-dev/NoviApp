@@ -7,12 +7,12 @@ namespace TaxiDispatch.Api.Tests;
 [Collection(ApiCollection.Name)]
 public class ZoneTests(ApiFactory api)
 {
-    // a small square somewhere no imported zone or stand covers (Pohorje), unique per test via an offset
+    // a small square somewhere no seeded zone or stand covers (Pohorje), unique per test via an offset
     private static double[][] Square(double lat, double lon, double size = 0.01) =>
         [[lat, lon], [lat + size, lon], [lat + size, lon + size], [lat, lon + size]];
 
     [Fact]
-    public async Task Old_system_zones_and_stands_are_imported()
+    public async Task Seeded_zones_and_stands_are_loaded()
     {
         var staff = api.Client((await api.NewUserAsync()).Token);
         var zones = await staff.GetJsonAsync<List<JsonElement>>("/api/zones");
@@ -22,7 +22,7 @@ public class ZoneTests(ApiFactory api)
         Assert.Contains(stands, s => s.GetProperty("title").GetString() == "S - BTC"
             && s.GetProperty("locationPolygon").GetArrayLength() >= 3 && s.GetProperty("addressPolygon").GetArrayLength() >= 3);
 
-        // Brnik airport: the airport zone and the airport stand's address area
+        // the test data set's airport zone and the airport stand's address area
         var hit = await staff.GetJsonAsync<JsonElement>("/api/zones/locate?lat=46.235&lon=14.44");
         Assert.Equal(38, hit.GetProperty("zoneId").GetInt32());
         Assert.Equal(8, hit.GetProperty("standId").GetInt32());
