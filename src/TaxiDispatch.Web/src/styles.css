@@ -100,6 +100,10 @@ header.top h1 { font-size: 16px; margin: 0; }
 .map-tools select.map-category.on { border-color: var(--accent, #2563eb); background: #e6efff; font-weight: 600; }
 .map-tools .map-route-btn { box-shadow: 0 1px 4px rgba(0,0,0,.2); }
 .map-tools .map-route-btn.on { background: #e6efff; border-color: var(--accent, #2563eb); font-weight: 600; }
+.map-tools .map-heat-btn.on { background: #fff4e6; border-color: #fb923c; }
+.map-heat-legend { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-weight: 400; color: var(--muted, #6b7280); }
+.map-heat-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.map-heat-legend i:last-of-type { margin-right: 4px; }
 .map-wrap.routing .unit { opacity: .35; }
 .route-panel { position: absolute; z-index: 1001; left: 10px; bottom: 24px; width: min(620px, calc(100% - 20px)); background: var(--panel, #fff);
   border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0,0,0,.2); padding: 8px 10px; }
@@ -135,10 +139,26 @@ header.top h1 { font-size: 16px; margin: 0; }
 .ride-pin span { transform: rotate(45deg); color: #fff; font: 700 10px/1 system-ui, sans-serif; }
 .ride-pin.Assigned { background: var(--Assigned); }
 .ride-pin.selected { outline: 3px solid var(--primary); outline-offset: 1px; }
+.ride-pin.wait span { font-size: 11px; }
+.ride-pin.wait-short { background: #1b9e5a; }
+.ride-pin.wait-medium { background: #d98a00; }
+.ride-pin.wait-long { background: #d93b3b; }
+.closest-send { align-self: center; }
 .flag { width: 26px; height: 26px; border-radius: 50%; background: var(--primary); color: #fff; border: 2px solid #fff; display: flex; align-items: center; justify-content: center; font: 700 12px system-ui, sans-serif; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .flag.B { background: #111827; }
 .popup h3 { margin: 0 0 4px; font-size: 15px; }
 .popup p { margin: 2px 0; }
+.closest-cars h4 { margin: 8px 0 4px; font-size: 13px; }
+.closest-cars ol { margin: 0; padding-left: 18px; }
+.closest-cars li { margin-bottom: 6px; }
+.closest-cars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+.closest-main { min-width: 0; }
+.closest-cars button.link { margin-left: 0; font-size: 13px; }
+.closest-km { float: right; font-weight: 600; }
+.closest-drop { display: block; font-size: 12px; }
+.closest-missing { color: var(--danger); font-size: 12px; }
+.chip.free { background: #dcfce7; color: #166534; }
+.chip.busy { background: #fef3c7; color: #92400e; }
 .badge { display: inline-block; padding: 0 6px; border-radius: 3px; color: #fff; font-size: 12px; background: var(--unknown); }
 .badge.offline { background: var(--offline); } .badge.free { background: var(--free); } .badge.assigning { background: var(--assigning); }
 .badge.to_customer { background: var(--to_customer); } .badge.with_customer { background: var(--with_customer); }

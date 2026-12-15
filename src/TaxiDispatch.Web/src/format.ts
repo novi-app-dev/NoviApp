@@ -114,3 +114,25 @@ export function duration(seconds: number) {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = String(s % 60).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
+
+/** When a waiting customer started waiting: the order time, or the pickup time of a pre-booking when that is later. */
+export function waitingSince(r: Pick<Ride, "createdAt" | "pickupAt">): number {
+  const created = Date.parse(r.createdAt);
+  const pickup = r.pickupAt ? Date.parse(r.pickupAt) : NaN;
+  return Number.isFinite(pickup) && pickup > created ? pickup : created;
+}
+
+/** Waiting time on a map pin: "45s" under a minute, "4'" up to 99 min, "2h" up to a day, then "6d"; null = not waiting yet. */
+export function waitLabel(seconds: number): string | null {
+  if (seconds < 0) return null;
+  if (seconds < 60) return `${Math.floor(seconds)}s`;
+  const min = Math.floor(seconds / 60);
+  if (min < 100) return `${min}'`;
+  return min < 24 * 60 ? `${Math.floor(min / 60)}h` : `${Math.floor(min / 1440)}d`;
+}
+
+/** Pin colour by waiting time (user's choice): short < 3 min (green), medium < 8 min (amber), long (red). */
+export function waitLevel(seconds: number): "short" | "medium" | "long" {
+  return seconds < 180 ? "short" : seconds < 480 ? "medium" : "long";
+}
+

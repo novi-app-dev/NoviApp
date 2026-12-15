@@ -2,12 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { StandLayer } from "./StandLayer";
+import { HeatLayer, useHeatMap } from "./HeatLayer";
+import { ClosestCarsPopup, useClosestCars } from "./ClosestCars";
+import { HEAT_COLOURS } from "../heat";
 import { RouteLayer, RoutePanel, useCarRoute, type RouteQuery } from "./RouteView";
 import { api } from "../api/client";
 import { useCategories, useRideStatuses, useRoute } from "../api/hooks";
 import type { NearestUnit, Ride, RideStatusRow, Unit, UnitStatusName } from "../api/types";
 import { rideStatusId, statusColors, statusName } from "./StatusBadge";
-import { isUpcomingPrebooking, rideWho, time, UNIT_STATUSES } from "../format";
+import { isUpcomingPrebooking, rideWho, time, UNIT_STATUSES, waitingSince, waitLabel, waitLevel } from "../format";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "./Toast";
 
@@ -27,6 +30,7 @@ export interface Draft {
 const CENTER: LatLng = [46.0569, 14.5058];
 const HIDDEN_KEY = "taxi.dispatch.hiddenStatuses";
 const CATEGORY_KEY = "taxi.dispatch.mapCategory";
+const HEAT_KEY = "taxi.dispatch.heatMap";
 
 interface Props {
   units: Unit[];
@@ -61,6 +65,26 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
     setCategoryId(id);
     try { id ? localStorage.setItem(CATEGORY_KEY, String(id)) : localStorage.removeItem(CATEGORY_KEY); } catch { /* ignore */ }
   };
+  // busy areas (the drivers' heat map), shown or hidden per browser
+  const [heatOn, setHeatOn] = useState(() => { try { return localStorage.getItem(HEAT_KEY) === "1"; } catch { return false; } });
+  const toggleHeat = () => {
+    const next = !heatOn;
+    setHeatOn(next);
+    try { next ? localStorage.setItem(HEAT_KEY, "1") : localStorage.removeItem(HEAT_KEY); } catch { /* ignore */ }
+  };
+  const heat = useHeatMap(heatOn);
+  // waiting customer whose pin popup is open: its closest cars (free + with a customer on board) and their lines
+  const [popupRideId, setPopupRideId] = useState<number | null>(null);
+  const closest = useClosestCars(popupRideId);
+  const popupRide = rides.find(r => r.id === popupRideId);
+  // waiting customers' pins count up: every second while one waits under a minute, else every 15 s
+  const [now, setNow] = useState(() => Date.now());
+  const fresh = rides.some(r => r.status === "Ordered" && now - waitingSince(r) < 60_000 && now >= waitingSince(r) - 15_000);
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), fresh ? 1000 : 15_000);
+    return () => window.clearInterval(id);
+  }, [fresh]);
+  const waitOf = (r: Ride) => (r.status === "Ordered" ? (now - waitingSince(r)) / 1000 : -1);
   // a saved category that no longer exists shows everything
   const activeCategory = categoryId != null && categories.data?.some(c => c.id === categoryId) ? categoryId : null;
 
@@ -113,6 +137,16 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
         <button type="button" className={`map-route-btn${routeOpen ? " on" : ""}`} onClick={() => (routeOpen ? closeRoute() : setRouteOpen(true))}>
           {t("Route")}
         </button>
+        <button type="button" className={`map-route-btn map-heat-btn${heatOn ? " on" : ""}`} onClick={toggleHeat}
+          title={t("Where orders are expected now (same weekday and hour over the last 8 weeks, plus waiting orders), compared with free cars")}>
+          🔥 {t("Busy areas")}
+          {heatOn && heat.data && (
+            <span className="map-heat-legend">
+              {HEAT_COLOURS.map(c => <i key={c} style={{ background: c }} />)}
+              {t("updated {time}", { time: new Date(heat.data.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) })}
+            </span>
+          )}
+        </button>
       </div>
       {routeOpen && (
         <RoutePanel request={routeRequest} query={routeQuery} points={routePoints} loading={carRoute.isFetching}
@@ -123,6 +157,7 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
       <MapContainer center={CENTER} zoom={13} className="map">
         {tiles && <TileLayer url={tiles.tileUrl} attribution={tiles.attribution} maxZoom={19} />}
         <ClickPicker active={picking} onPick={onPick} />
+        {heatOn && heat.data && <HeatLayer data={heat.data} />}
         <StandLayer picking={picking} />
         <FitOnce units={units} />
         <FocusRide selected={selected} draft={draft} />
@@ -138,9 +173,23 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
         {/* pre-bookings stay off the map until their "send ahead" time (or while selected) */}
         {rides.filter(r => r.pickupLat != null && r.status !== "PickedUp"
           && (r.id === selected?.id || !isUpcomingPrebooking(r, Date.now()))).map(r => (
-          <Marker key={`ride-${r.id}`} position={[r.pickupLat!, r.pickupLng!]} icon={rideIcon(r, r.id === selected?.id, statuses.data)}
-            zIndexOffset={r.id === selected?.id ? 1000 : 200} eventHandlers={{ click: () => onSelectRide(r.id) }}>
-            <Tooltip direction="top" offset={[0, -26]}>#{r.id} {rideWho(r)} · {statusName(statuses.data, r.status, r.assignedAt != null || r.driverId != null)}<br />{r.pickupAddress}</Tooltip>
+          <Marker key={`ride-${r.id}`} position={[r.pickupLat!, r.pickupLng!]} icon={rideIcon(r, r.id === selected?.id, statuses.data, waitOf(r))}
+            zIndexOffset={r.id === selected?.id ? 1000 : 200}
+            eventHandlers={{
+              click: () => onSelectRide(r.id),
+              popupopen: () => setPopupRideId(r.id),
+              popupclose: () => setPopupRideId(id => (id === r.id ? null : id)),
+            }}>
+            <Tooltip direction="top" offset={[0, -26]}>#{r.id} {rideWho(r)} · {statusName(statuses.data, r.status, r.assignedAt != null || r.driverId != null)}
+              {waitLabel(waitOf(r)) && <> · {t("waiting {time}", { time: waitLabel(waitOf(r))! })}</>}<br />{r.pickupAddress}</Tooltip>
+            {/* customers without a car: click = the closest free / busy cars */}
+            {r.status === "Ordered" && !picking && (
+              <Popup minWidth={280} maxWidth={360}>
+                <ClosestCarsPopup ride={r} cars={r.id === popupRideId ? closest.data : undefined} loading={closest.isFetching}
+                  error={closest.error ? (closest.error as Error).message : null} onFindCar={title => setSearch(title)}
+                  onSent={() => setPopupRideId(null)} />
+              </Popup>
+            )}
           </Marker>
         ))}
 
@@ -153,6 +202,17 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
         {selected && pickup && nearest?.map((n, i) => (
           <Polyline key={n.feedId} positions={[[n.lat, n.lng], pickup]}
             pathOptions={{ color: i === 0 ? "#1f9d55" : "#667085", weight: i === 0 ? 3 : 2, opacity: .8, dashArray: "4 6" }} />
+        ))}
+
+        {popupRide?.pickupLat != null && closest.data?.map(c => (
+          <Polyline key={`closest-${c.feedId}`}
+            positions={c.busy && c.dropOffLat != null
+              ? [[c.lat, c.lng], [c.dropOffLat, c.dropOffLng!], [popupRide.pickupLat!, popupRide.pickupLng!]]
+              : [[c.lat, c.lng], [popupRide.pickupLat!, popupRide.pickupLng!]]}
+            pathOptions={{ color: c.busy ? "#d97706" : "#1f9d55", weight: 3, opacity: .85, dashArray: "4 6" }} />
+        ))}
+        {popupRide && closest.data?.filter(c => c.busy && c.dropOffLat != null).map(c => (
+          <Marker key={`drop-${c.feedId}`} position={[c.dropOffLat!, c.dropOffLng!]} icon={flagIcon("B")} opacity={.7} />
         ))}
 
         {draft?.pickup && <Marker position={draft.pickup} icon={flagIcon("A")} />}
@@ -285,7 +345,17 @@ export function unitIcon(u: Unit, hit: boolean) {
 }
 
 /** Ride pin in its ride_statuses colour (dark number on light colours). */
-function rideIcon(r: Ride, selected: boolean, rows: RideStatusRow[] | undefined) {
+function rideIcon(r: Ride, selected: boolean, rows: RideStatusRow[] | undefined, waitSeconds: number) {
+  // waiting customer (user's choice): the waiting time inside the pin, coloured green / amber / red by it
+  const wait = waitLabel(waitSeconds);
+  if (wait) {
+    const level = waitLevel(waitSeconds);
+    return cached(`w|${r.id}|${wait}|${level}|${selected}`, () => L.divIcon({
+      className: "",
+      iconSize: [28, 36], iconAnchor: [14, 34],
+      html: `<div class="ride-pin wait wait-${level}${selected ? " selected" : ""}"><span>${wait}</span></div>`,
+    }));
+  }
   const hex = rows?.find(s => s.id === rideStatusId(r.status, r.assignedAt != null || r.driverId != null))?.color;
   const c = statusColors(hex);
   return cached(`r|${r.id}|${r.status}|${selected}|${hex ?? ""}`, () => L.divIcon({

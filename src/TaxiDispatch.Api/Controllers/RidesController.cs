@@ -291,6 +291,23 @@ public class RidesController(TaxiDbContext db, RideEditor editor, PhoneNormalize
         return await nearest.FindAsync(new GeoPoint((double)plat, (double)plng), categoryIds, onlyMatching: false, limit, ct);
     }
 
+    /// <summary>
+    /// The closest free cars and cars with a customer on board (via that passenger's destination) for a waiting ride,
+    /// by road km: the dispatcher map's customer pin popup. Missing special requests are a warning, as in nearest-units.
+    /// </summary>
+    [HttpGet("{id:long}/closest-cars")]
+    public async Task<ActionResult<List<ClosestCarDto>>> ClosestCars(long id, int limit = 3, CancellationToken ct = default)
+    {
+        limit = Math.Clamp(limit, 1, 10);
+        var r = await Db.Rides.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (r is null) return NotFound();
+        if (r.Status is not RideStatus.Ordered) return WrongState(r, "assigned");
+        if (r is not { PickupLat: { } plat, PickupLng: { } plng })
+            return Problem(statusCode: 400, title: "The ride has no pickup coordinates");
+        var categoryIds = await Db.RideCategories.Where(rc => rc.RideId == id).Select(rc => rc.CategoryId).ToListAsync(ct);
+        return await nearest.ClosestAsync(new GeoPoint((double)plat, (double)plng), categoryIds, limit, ct);
+    }
+
     /// <summary>The car to send for a waiting ride, by its stand, zone and special requests (see <see cref="CarSuggester"/>).</summary>
     [HttpGet("{id:long}/suggestion")]
     public async Task<ActionResult<CarSuggestion>> Suggestion(long id, CancellationToken ct = default)
@@ -629,6 +646,11 @@ public record AssignResult(List<CategoryDto> MissingSpecialRequests, List<Expiri
 
 /// <param name="DistanceKm">Driving km to the pickup (straight line when ByRoad = false).</param>
 /// <param name="EtaMin">Driving minutes to the pickup; null when routing is down or found no route.</param>
+/// <summary>A car for the map's closest-cars popup; Busy = customer on board, DropOff* = the leg to that passenger's destination.</summary>
+public record ClosestCarDto(int FeedId, string Title, double Lat, double Lng, UnitVehicle Vehicle, UnitDriver? Driver, bool Busy,
+    decimal DistanceKm, int? EtaMin, bool ByRoad, string? DropOffAddress, double? DropOffLat, double? DropOffLng,
+    decimal? DropOffKm, int? DropOffMin, List<CategoryDto> MissingSpecialRequests);
+
 public record NearestUnitDto(int FeedId, string Title, double Lat, double Lng, short Heading,
     UnitVehicle Vehicle, UnitDriver? Driver, decimal DistanceKm, int? EtaMin, bool ByRoad,
     List<CategoryDto> MissingSpecialRequests);

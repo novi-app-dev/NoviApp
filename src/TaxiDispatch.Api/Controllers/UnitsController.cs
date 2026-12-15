@@ -119,6 +119,13 @@ public class UnitsController(TaxiDbContext db, UnitTracker tracker, IConfigurati
             .ToListAsync(ct);
     }
 
+    /// <summary>
+    /// Busy areas for the dispatcher's map (user's request: the drivers' heat map on the dispatcher map too): the same
+    /// hexagons and levels as GET /api/driver/heatmap (DemandMap), any staff, not tied to the driver app switch.
+    /// </summary>
+    [HttpGet("heatmap")]
+    public Task<HeatMapDto> HeatMap([FromServices] DemandMap demand, CancellationToken ct) => demand.GetAsync(ct);
+
     /// <summary>Map tiles for the map page (Map:TileUrl, Map:Attribution).</summary>
     [HttpGet("map-config")]
     [AllowAnonymous]

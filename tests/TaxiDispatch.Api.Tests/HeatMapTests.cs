@@ -47,6 +47,9 @@ public class HeatMapTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.Forbidden, (await Staff.GetAsync("/api/driver/heatmap")).StatusCode);   // drivers only
         Assert.False((await app.GetJsonAsync<JsonElement>("/api/driver/settings")).GetProperty("heatMap").GetBoolean());
         Assert.Equal(HttpStatusCode.Forbidden, (await app.GetAsync("/api/driver/heatmap")).StatusCode);    // off by default
+        // the dispatcher map has its own endpoint: any staff, whatever the driver app switch says; not for drivers
+        Assert.Equal(500, (await dispatcher.GetJsonAsync<JsonElement>("/api/units/heatmap")).GetProperty("cellMeters").GetDouble());
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.GetAsync("/api/units/heatmap")).StatusCode);
 
         // two spots far from everything else (Pohorje), unique per run
         var off = Data.Next() % 500 * 0.02;

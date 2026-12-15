@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Ride } from "./api/types";
-import { docLabel, inPrebookList, isPrebookDue, isUpcomingPrebooking } from "./format";
+import { docLabel, inPrebookList, isPrebookDue, isUpcomingPrebooking, waitingSince, waitLabel, waitLevel } from "./format";
 import { setDictionaryForTests } from "./i18n";
 import sl from "./i18n/sl";
 import { matches } from "./components/RideBoard";
@@ -88,3 +88,27 @@ describe("docLabel", () => {
     expect(docLabel("Unknown")).toBe("Unknown");
   });
 });
+
+describe("waiting customer pins", () => {
+  it("labels seconds, minutes, hours", () => {
+    expect(waitLabel(-5)).toBeNull();
+    expect(waitLabel(0)).toBe("0s");
+    expect(waitLabel(45.7)).toBe("45s");
+    expect(waitLabel(60)).toBe("1'");
+    expect(waitLabel(99 * 60 + 59)).toBe("99'");
+    expect(waitLabel(125 * 60)).toBe("2h");
+    expect(waitLabel(155 * 3600)).toBe("6d");
+  });
+  it("colours by 3 and 8 minutes", () => {
+    expect(waitLevel(179)).toBe("short");
+    expect(waitLevel(180)).toBe("medium");
+    expect(waitLevel(479)).toBe("medium");
+    expect(waitLevel(480)).toBe("long");
+  });
+  it("waits from the order, or from a later pickup time", () => {
+    expect(waitingSince({ createdAt: "2026-12-15T10:00:00Z", pickupAt: null })).toBe(Date.parse("2026-12-15T10:00:00Z"));
+    expect(waitingSince({ createdAt: "2026-12-15T10:00:00Z", pickupAt: "2026-12-15T09:00:00Z" })).toBe(Date.parse("2026-12-15T10:00:00Z"));
+    expect(waitingSince({ createdAt: "2026-12-15T10:00:00Z", pickupAt: "2026-12-15T12:00:00Z" })).toBe(Date.parse("2026-12-15T12:00:00Z"));
+  });
+});
+

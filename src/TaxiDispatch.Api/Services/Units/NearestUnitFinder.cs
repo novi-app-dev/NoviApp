@@ -60,6 +60,71 @@ public class NearestUnitFinder(TaxiDbContext db, UnitTracker tracker, OsrmClient
             .ToList();
     }
 
+    /// <summary>
+    /// Closest cars to a waiting customer for the dispatcher map (user's request): free cars AND cars with a customer on
+    /// board (feed status 3), whose way is car → that passenger's destination → this pickup. Ordered by total road km
+    /// (user's choice: distance), then minutes; straight line where OSRM can't route. Cars on the way to a customer
+    /// (status 1 / 2) and busy cars whose ride has no destination are left out.
+    /// </summary>
+    public async Task<List<ClosestCarDto>> ClosestAsync(GeoPoint pickup, IReadOnlyCollection<int> categoryIds, int limit,
+        CancellationToken ct = default)
+    {
+        // free cars: car → pickup
+        var free = (await FreeCarsAsync(categoryIds, ct)).OrderBy(c => c.Point.DistanceKm(pickup)).Take(BusyCandidates).ToList();
+        var freeLegs = free.Count > 0 ? await osrm.TableAsync(free.Select(c => c.Point).ToList(), pickup, ct) : null;
+        var result = free.Select((c, i) =>
+        {
+            var leg = freeLegs?[i];
+            return new ClosestCarDto(c.Match.Unit.FeedId, c.Match.Unit.Title, c.Match.Unit.Lat, c.Match.Unit.Lng, c.Match.Vehicle!,
+                c.Driver, false, leg?.DistanceKm ?? Km(c.Point, pickup), leg?.DurationMin, leg is not null,
+                null, null, null, null, null, c.Missing);
+        }).ToList();
+
+        // busy cars: car → its passenger's destination → pickup
+        var busyUnits = tracker.Current.Units.Where(u => UnitStatuses.FromFeed(u.Status) == UnitStatus.WithCustomer).ToList();
+        var matched = (await UnitMatcher.MatchAsync(db, busyUnits, ct)).Where(m => m is { Vehicle: not null, VehicleBlocked: false }).ToList();
+        var vehicleIds = matched.Select(m => m.Vehicle!.Id).ToList();
+        var onBoard = (await db.Rides.AsNoTracking()
+                .Where(r => r.VehicleId != null && vehicleIds.Contains(r.VehicleId.Value) && r.Status == RideStatus.PickedUp
+                            && r.DestinationLat != null && r.DestinationLng != null)
+                .OrderByDescending(r => r.PickedUpAt)
+                .Select(r => new { VehicleId = r.VehicleId!.Value, r.DestinationAddress, r.DestinationLat, r.DestinationLng })
+                .ToListAsync(ct))
+            .GroupBy(r => r.VehicleId).ToDictionary(g => g.Key, g => g.First());
+        var busy = matched.Where(m => onBoard.ContainsKey(m.Vehicle!.Id)).Select(m =>
+            {
+                var r = onBoard[m.Vehicle!.Id];
+                var point = new GeoPoint(m.Unit.Lat, m.Unit.Lng);
+                var drop = new GeoPoint((double)r.DestinationLat!, (double)r.DestinationLng!);
+                return (Match: m, Driver: m.Drivers.FirstOrDefault(d => !d.Blocked)?.Driver, Point: point, Drop: drop, r.DestinationAddress);
+            })
+            .OrderBy(b => b.Point.DistanceKm(b.Drop) + b.Drop.DistanceKm(pickup)).Take(BusyCandidates).ToList();
+        if (busy.Count > 0)
+        {
+            var missing = await MissingAsync(categoryIds, busy.Select(b => (b.Driver?.Id, (int?)b.Match.Vehicle!.Id)).ToList(), ct);
+            var secondLegs = await osrm.TableAsync(busy.Select(b => b.Drop).ToList(), pickup, ct);
+            var firstLegs = await Task.WhenAll(busy.Select(b => osrm.RouteAsync([b.Point, b.Drop], ct: ct)));
+            result.AddRange(busy.Select((b, i) =>
+            {
+                var first = firstLegs[i];
+                var second = secondLegs?[i];
+                var dropKm = first?.DistanceKm ?? Km(b.Point, b.Drop);
+                var onKm = second?.DistanceKm ?? Km(b.Drop, pickup);
+                var byRoad = first is not null && second is not null;
+                return new ClosestCarDto(b.Match.Unit.FeedId, b.Match.Unit.Title, b.Match.Unit.Lat, b.Match.Unit.Lng, b.Match.Vehicle!,
+                    b.Driver, true, dropKm + onKm, byRoad ? first!.DurationMin + second!.DurationMin : null, byRoad,
+                    b.DestinationAddress, b.Drop.Lat, b.Drop.Lng, dropKm, first?.DurationMin,
+                    missing[(b.Driver?.Id, b.Match.Vehicle!.Id)]);
+            }));
+        }
+        return result.OrderBy(c => c.DistanceKm).ThenBy(c => c.EtaMin ?? int.MaxValue).Take(limit).ToList();
+    }
+
+    /// <summary>Busy and free cars each: only this many (best by straight line) are asked from OSRM.</summary>
+    private const int BusyCandidates = 10;
+
+    private static decimal Km(GeoPoint a, GeoPoint b) => Math.Round((decimal)a.DistanceKm(b), 2);
+
     public static NearestUnitDto ToDto(FreeCar c, decimal km, int? etaMin, bool byRoad) => new(
         c.Match.Unit.FeedId, c.Match.Unit.Title, c.Match.Unit.Lat, c.Match.Unit.Lng, c.Match.Unit.Heading,
         c.Match.Vehicle!, c.Driver, km, etaMin, byRoad, c.Missing);
