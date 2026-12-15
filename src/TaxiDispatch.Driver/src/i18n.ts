@@ -6,6 +6,8 @@ export const LANGUAGES = [["sl", "SL"], ["en", "EN"], ["de", "DE"], ["sr", "SR"]
 type Dict = Record<string, string>;
 
 const sl: Dict = {
+  "Busy areas": "Prometna območja",
+  "updated {time}": "posodobljeno {time}",
   "Your position is not known yet": "Vaša lokacija še ni znana",
   "Nearest first": "Najbližje najprej",
   "Customer in the car": "Stranka v vozilu",
@@ -57,6 +59,8 @@ const sl: Dict = {
 };
 
 const de: Dict = {
+  "Busy areas": "Gefragte Gebiete",
+  "updated {time}": "aktualisiert {time}",
   "Your position is not known yet": "Ihr Standort ist noch nicht bekannt",
   "Nearest first": "Nächste zuerst",
   "Customer in the car": "Kunde im Auto",
@@ -108,6 +112,8 @@ const de: Dict = {
 };
 
 const sr: Dict = {
+  "Busy areas": "Prometna područja",
+  "updated {time}": "ažurirano {time}",
   "Your position is not known yet": "Vaša lokacija još nije poznata",
   "Nearest first": "Najbliže prvo",
   "Customer in the car": "Mušterija u vozilu",

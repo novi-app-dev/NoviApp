@@ -86,6 +86,7 @@ public class SettingsController(TaxiDbContext db) : ApiControllerBase(db)
         await SetAsync(AppSetting.DriverAppShowZones, req.ShowZones ? "true" : "false", userId);
         await SetAsync(AppSetting.DriverAppZoneFreeCars, req.ZoneFreeCars ? "true" : "false", userId);
         await SetAsync(AppSetting.DriverAppZoneBusyCars, req.ZoneBusyCars ? "true" : "false", userId);
+        await SetAsync(AppSetting.DriverAppHeatMap, req.HeatMap ? "true" : "false", userId);
         await Db.SaveChangesAsync();
         return NoContent();
     }
@@ -330,7 +331,7 @@ public record MailTestResult(bool Ok, string? Error);
 
 /// <param name="ZoneFreeCars">Zones list shows free cars in line (default on).</param>
 /// <param name="ZoneBusyCars">Zones list also shows cars to / with a customer (default off).</param>
-public record DriverAppSetting(bool ShowStands, bool ShowZones, bool ZoneFreeCars = true, bool ZoneBusyCars = false);
+public record DriverAppSetting(bool ShowStands, bool ShowZones, bool ZoneFreeCars = true, bool ZoneBusyCars = false, bool HeatMap = false);
 
 /// <summary>Reads the driver app switches (shared by the admin settings and the driver API).</summary>
 public static class DriverAppSettings
@@ -339,10 +340,10 @@ public static class DriverAppSettings
     {
         var rows = await db.AppSettings
             .Where(s => s.Key == AppSetting.DriverAppShowStands || s.Key == AppSetting.DriverAppShowZones
-                || s.Key == AppSetting.DriverAppZoneFreeCars || s.Key == AppSetting.DriverAppZoneBusyCars)
+                || s.Key == AppSetting.DriverAppZoneFreeCars || s.Key == AppSetting.DriverAppZoneBusyCars || s.Key == AppSetting.DriverAppHeatMap)
             .ToDictionaryAsync(s => s.Key, s => s.Value);
         bool On(string key) => !rows.TryGetValue(key, out var v) || v != "false";
         return new(On(AppSetting.DriverAppShowStands), On(AppSetting.DriverAppShowZones), On(AppSetting.DriverAppZoneFreeCars),
-            rows.GetValueOrDefault(AppSetting.DriverAppZoneBusyCars) == "true");
+            rows.GetValueOrDefault(AppSetting.DriverAppZoneBusyCars) == "true", rows.GetValueOrDefault(AppSetting.DriverAppHeatMap) == "true");
     }
 }

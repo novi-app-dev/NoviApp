@@ -185,6 +185,14 @@ public class DriverRidesController(TaxiDbContext db, HistoryDbContext history, R
     /// Every stand with the cars waiting in its queue (in order), for the app's "Stands" screen. Drivers see each
     /// other's car number, name and waiting time, never phone numbers; <c>Mine</c> marks his own car.
     /// </summary>
+    /// <summary>Heat map of busy areas (hexagon centres + level 1–3, see DemandMap); 403 while the admin switch is off.</summary>
+    [HttpGet("heatmap")]
+    public async Task<ActionResult<HeatMapDto>> HeatMap([FromServices] DemandMap demand, CancellationToken ct)
+    {
+        if (!(await DriverAppSettings.LoadAsync(Db)).HeatMap) return Problem(statusCode: 403, title: "The heat map is turned off");
+        return await demand.GetAsync(ct);
+    }
+
     [HttpGet("stands")]
     public async Task<ActionResult<List<DriverStandQueueDto>>> Stands([FromServices] MapAreas areas, [FromServices] StandQueue queue,
         [FromServices] UnitTracker tracker, CancellationToken ct)

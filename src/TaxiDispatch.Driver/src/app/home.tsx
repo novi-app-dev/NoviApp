@@ -5,16 +5,16 @@ import { useEffect, useMemo, useState } from "react";
 import { Alert, AppState, Modal, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
-  api, post, session, type Earnings, type Message, type Offer, type Ride, type Route, type Shift, type StandPlace,
+  api, post, session, type Earnings, type HeatMap, type Message, type Offer, type Ride, type Route, type Shift, type StandPlace,
 } from "../api";
 import DestinationPicker from "../components/DestinationPicker";
 import FinishSheet from "../components/FinishSheet";
-import Map, { type Pin } from "../components/Map";
+import Map, { type HeatShape, type Pin } from "../components/Map";
 import OfferCard from "../components/OfferCard";
 import RidePanel from "../components/RidePanel";
 import { Button, Row, Sheet, colours, styles } from "../components/ui";
 import { useAppSettings } from "../settings";
-import { isoDay, money, routePoints } from "../format";
+import { hexCorners, isoDay, money, routePoints } from "../format";
 import { t } from "../i18n";
 import { connectLive, onLiveState, onOffer } from "../live";
 import { lastPosition, onPosition, startTracking, stopTracking } from "../location";
@@ -23,6 +23,9 @@ import { lastPosition, onPosition, startTracking, stopTracking } from "../locati
 // an offer → the current ride → Go online / Go offline + Street ride.
 
 const ONLINE_POLL = 5000;
+
+/** 🔥 heat map shown: remembered while the app runs (like "Nearest first"). */
+let heatShown = false;
 
 export default function Home() {
   useKeepAwake();
@@ -53,6 +56,16 @@ export default function Home() {
   const today = isoDay(new Date());
   const earnings = useQuery({ queryKey: ["rides", "earnings", today], queryFn: () => api<Earnings>(`/api/driver/earnings?from=${today}&to=${today}`), refetchInterval: 120000 });
   const settings = useAppSettings();
+  const [heatOn, setHeatOn] = useState(heatShown);
+  const toggleHeat = () => { heatShown = !heatOn; setHeatOn(heatShown); };
+  const heatWanted = settings.heatMap && heatOn;
+  const heatMap = useQuery({
+    queryKey: ["heatmap"], queryFn: () => api<HeatMap>("/api/driver/heatmap"),
+    enabled: heatWanted, refetchInterval: 120000, staleTime: 60000,
+  });
+  const heat = useMemo<HeatShape[] | null>(() => heatWanted && heatMap.data
+    ? heatMap.data.cells.map(c => ({ corners: hexCorners(c.lat, c.lng, heatMap.data.cellMeters, heatMap.data.refLat), level: c.level }))
+    : null, [heatWanted, heatMap.data]);
   const stand = useQuery({ queryKey: ["stand"], queryFn: () => api<StandPlace | undefined>("/api/driver/stand").then(s => s ?? null), refetchInterval: 15000 });
   const messages = useQuery({ queryKey: ["messages"], queryFn: () => api<Message[]>("/api/driver/messages?limit=50"), refetchInterval: live ? 60000 : 15000 });
 
@@ -148,7 +161,7 @@ export default function Home() {
     <View style={{ flex: 1, backgroundColor: colours.bg }}>
       {/* fit only once the panel is measured, so the pins land above it */}
       <Map me={me} pins={pins} line={route.data?.shape ?? null} fitKey={sheetHeight ? fitKey : undefined} recenter={recenter}
-        bottom={sheetHeight} />
+        bottom={sheetHeight} heat={heat} />
 
       <SafeAreaView edges={["top"]} style={{ position: "absolute", top: 0, left: 0, right: 0 }} pointerEvents="box-none">
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 12 }} pointerEvents="box-none">
@@ -173,16 +186,32 @@ export default function Home() {
             </Pressable>
           </View>
         )}
+        {heatWanted && heatMap.data && (
+          <View style={{ alignItems: "center", marginTop: 6 }} pointerEvents="none">
+            <View style={[pill, { backgroundColor: colours.white, height: 34 }]}>
+              <Text style={{ fontWeight: "700" }}>🔥 {t("Busy areas")} · {t("updated {time}", {
+                time: new Date(heatMap.data.at).toLocaleTimeString(session.lang, { hour: "2-digit", minute: "2-digit" }) })}</Text>
+              {["#fde68a", "#fb923c", "#dc2626"].map(c => <View key={c} style={{ width: 14, height: 14, borderRadius: 3, backgroundColor: c }} />)}
+            </View>
+          </View>
+        )}
       </SafeAreaView>
 
       <View style={{ position: "absolute", left: 0, right: 0, bottom: 0 }} pointerEvents="box-none"
         onLayout={e => setSheetHeight(Math.round(e.nativeEvent.layout.height))}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", marginHorizontal: 14, marginBottom: 12 }} pointerEvents="box-none">
-        {settings.showStands || settings.showZones ? (
-          <Pressable onPress={() => router.push(settings.showStands ? "/stands" : { pathname: "/stands", params: { kind: "zones" } })} style={round}>
-            <Text style={{ fontSize: 20 }}>🅿</Text>
-          </Pressable>
-        ) : <View />}
+        <View style={{ flexDirection: "row", gap: 10 }} pointerEvents="box-none">
+          {(settings.showStands || settings.showZones) && (
+            <Pressable onPress={() => router.push(settings.showStands ? "/stands" : { pathname: "/stands", params: { kind: "zones" } })} style={round}>
+              <Text style={{ fontSize: 20 }}>🅿</Text>
+            </Pressable>
+          )}
+          {settings.heatMap && (
+            <Pressable onPress={toggleHeat} style={[round, heatOn && { backgroundColor: "#fb923c" }]}>
+              <Text style={{ fontSize: 20 }}>🔥</Text>
+            </Pressable>
+          )}
+        </View>
         <Pressable onPress={() => setRecenter(n => n + 1)} style={round}>
           <Text style={{ fontSize: 20 }}>◎</Text>
         </Pressable>

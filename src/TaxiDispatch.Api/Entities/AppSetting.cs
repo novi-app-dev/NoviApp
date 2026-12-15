@@ -42,6 +42,9 @@ public class AppSetting
     /// <summary>"true" / "false": the zones list also shows busy cars, to / with a customer (missing row = off).</summary>
     public const string DriverAppZoneBusyCars = "DriverAppZoneBusyCars";
 
+    /// <summary>"true" / "false": drivers get the heat map of busy areas (🔥 on the map; missing row = off).</summary>
+    public const string DriverAppHeatMap = "DriverAppHeatMap";
+
     public string Key { get; set; } = null!;
     public string Value { get; set; } = null!;
     public int? UpdatedById { get; set; }

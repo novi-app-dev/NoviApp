@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  airKm, byDistance, kmText, shortPlace, clock, countdownFraction, money, navigationUrl, noShowAllowed, parsePrice, periodRange, priceRange, routePoints, secondsLeft,
+  airKm, byDistance, hexCorners, kmText, shortPlace, clock, countdownFraction, money, navigationUrl, noShowAllowed, parsePrice, periodRange, priceRange, routePoints, secondsLeft,
 } from "./format.ts";
 
 test("money per language", () => {
@@ -76,5 +76,14 @@ test("air distance, distance text and nearest first", () => {
   assert.equal(kmText(12.6, "de"), "13 km");
   const items = [{ id: "far", center: maribor }, { id: "none", center: null }, { id: "near", center: { lat: 46.06, lng: 14.51 } }];
   assert.deepEqual(byDistance(items, ljubljana).map(x => x.id), ["near", "far", "none"]);
+});
+
+test("heat map hexagon corners lie one corner-distance from the centre", () => {
+  const c = { lat: 46.05, lng: 14.5 };
+  const corners = hexCorners(c.lat, c.lng, 500, 46);
+  assert.equal(corners.length, 6);
+  for (const [lat, lng] of corners) assert.ok(Math.abs(airKm(c, { lat, lng }) * 1000 - 500 / Math.sqrt(3)) < 2);
+  // across the flat sides: corner 0 (-30°) and corner 4 (210°) are level with each other, 500 m apart
+  assert.ok(Math.abs(airKm({ lat: corners[0][0], lng: corners[0][1] }, { lat: corners[4][0], lng: corners[4][1] }) * 1000 - 500) < 2);
 });
 

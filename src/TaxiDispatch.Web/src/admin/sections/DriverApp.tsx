@@ -20,14 +20,14 @@ export function DriverApp(_: SectionProps) {
   );
 }
 
-interface DriverAppSetting { showStands: boolean; showZones: boolean; zoneFreeCars: boolean; zoneBusyCars: boolean }
+interface DriverAppSetting { showStands: boolean; showZones: boolean; zoneFreeCars: boolean; zoneBusyCars: boolean; heatMap: boolean }
 
 /** Stands / zones lists in the driver app (user's choice: two switches, both on by default). */
 function ListsForm() {
   const current = useOne<DriverAppSetting>("/api/settings/driver-app");
   const write = useWrite();
   const canWrite = can("admin");
-  const [value, setValue] = useState<DriverAppSetting>({ showStands: true, showZones: true, zoneFreeCars: true, zoneBusyCars: false });
+  const [value, setValue] = useState<DriverAppSetting>({ showStands: true, showZones: true, zoneFreeCars: true, zoneBusyCars: false, heatMap: false });
   useEffect(() => { if (current.data) setValue(current.data); }, [current.data]);
 
   function submit(e: FormEvent) {
@@ -51,6 +51,10 @@ function ListsForm() {
             onChange={v => setValue({ ...value, zoneBusyCars: v })} disabled={!canWrite || !value.showZones} />
         </div>
       </div>
+      <h3>{t("Heat map of busy areas")}</h3>
+      <p className="muted">{t("Drivers see where orders are expected now (the same weekday and hour over the last 8 weeks, plus orders waiting for a car), compared with the free cars there. Turned on, drivers show or hide it with the 🔥 button on the map.")}</p>
+      <CheckField label={t("Show the heat map in the driver app")} checked={value.heatMap}
+        onChange={v => setValue({ ...value, heatMap: v })} disabled={!canWrite} />
       <FormActions canWrite={canWrite} busy={write.busy} isNew={false} />
     </form>
   );

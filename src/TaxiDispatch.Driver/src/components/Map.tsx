@@ -12,6 +12,9 @@ const Web = WebView<object>;
 
 export interface Pin { lat: number; lng: number; label: string; colour: string }
 
+/** Heat map hexagons (corners) with their level 1–3. */
+export interface HeatShape { corners: [number, number][]; level: number }
+
 interface Props {
   me: { lat: number; lng: number; heading: number | null } | null;
   pins: Pin[];
@@ -20,6 +23,8 @@ interface Props {
   fitKey?: string;
   /** Height (px) of the panel over the bottom of the map: fit and centre in the part above it. */
   bottom: number;
+  /** Busy areas under everything else; null = none. */
+  heat?: HeatShape[] | null;
 }
 
 const html = (tiles: string, attribution: string) => `<!DOCTYPE html><html><head>
@@ -35,6 +40,9 @@ const html = (tiles: string, attribution: string) => `<!DOCTYPE html><html><head
  box-shadow:0 1px 4px rgba(0,0,0,.4)}</style></head><body><div id="map"></div><script>
 var map=L.map('map',{zoomControl:false,attributionControl:true}).setView([46.0569,14.5058],13);
 L.tileLayer(${JSON.stringify(tiles)},{maxZoom:19,attribution:${JSON.stringify(attribution)}}).addTo(map);
+map.createPane('heat');map.getPane('heat').style.zIndex=350;map.getPane('heat').style.pointerEvents='none';
+var heatLayer=L.layerGroup().addTo(map),HEAT=['#fde68a','#fb923c','#dc2626'];
+window.heat=function(h){heatLayer.clearLayers();(h||[]).forEach(function(c){L.polygon(c.corners,{pane:'heat',stroke:false,fillColor:HEAT[c.level-1]||HEAT[0],fillOpacity:.38,interactive:false}).addTo(heatLayer);});};
 var layer=L.layerGroup().addTo(map),car=null,follow=true,auto=false,fitKey=null;
 map.on('dragstart',function(){if(!auto)follow=false});
 function update(s){
@@ -64,7 +72,7 @@ document.addEventListener('message',function(e){update(JSON.parse(e.data))});
 window.addEventListener('message',function(e){update(JSON.parse(e.data))});
 </script></body></html>`;
 
-export default function Map({ me, pins, line, fitKey, recenter, bottom }: Props & { recenter?: number }) {
+export default function Map({ me, pins, line, fitKey, recenter, bottom, heat }: Props & { recenter?: number }) {
   const ref = useRef<InstanceType<typeof Web>>(null);
   const [tiles, setTiles] = useState<{ tileUrl: string; attribution: string } | null>(null);
   const [ready, setReady] = useState(false);
@@ -83,6 +91,12 @@ export default function Map({ me, pins, line, fitKey, recenter, bottom }: Props 
     const state = JSON.stringify({ me, pins, line, fitKey: fitKey ?? null, recenter: again, bottom });
     ref.current?.injectJavaScript(`window.update && window.update(${state}); true;`);
   }, [ready, me, pins, line, fitKey, recenter, bottom]);
+
+  // the heat layer has its own update: the car moving every few seconds doesn't redraw the hexagons
+  useEffect(() => {
+    if (!ready) return;
+    ref.current?.injectJavaScript(`window.heat && window.heat(${JSON.stringify(heat ?? [])}); true;`);
+  }, [ready, heat]);
 
   if (!tiles) return null;
   return (

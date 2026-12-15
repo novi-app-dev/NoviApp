@@ -53,6 +53,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:TaxiDb", main);
         builder.UseSetting("ConnectionStrings:TaxiHistoryDb", history);
         builder.UseSetting("Database:MigrateOnStartup", "true");
+        builder.UseSetting("HeatMap:CacheSeconds", "0"); // HeatMapTests change orders / cars between two reads
         builder.UseSetting("Seed:Dataset", "test"); // made-up zones / stands (SeedData/test in this project), no real company's data
         builder.UseSetting("Jwt:Key", JwtKey);
         // the shared admin token must outlive the whole run (real default: 15 min, renewed by the refresh cookie)

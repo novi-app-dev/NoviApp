@@ -118,3 +118,16 @@ export function byDistance<T extends { center?: { lat: number; lng: number } | n
   return items.map((x, i) => [x, d(x), i] as const).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(x => x[0]);
 }
 
+/**
+ * Corners of a heat map hexagon from its centre (pointy-top, same flat projection as the API's HexGrid:
+ * x = lng · cos(refLat) · 111 320 m, y = lat · 110 574 m); cellMeters = width across the flat sides.
+ */
+export function hexCorners(lat: number, lng: number, cellMeters: number, refLat: number): [number, number][] {
+  const perLat = 110574, perLng = 111320 * Math.cos(refLat * Math.PI / 180), size = cellMeters / Math.sqrt(3);
+  const cx = lng * perLng, cy = lat * perLat;
+  return [0, 1, 2, 3, 4, 5].map(i => {
+    const a = (60 * i - 30) * Math.PI / 180;
+    return [(cy + size * Math.sin(a)) / perLat, (cx + size * Math.cos(a)) / perLng];
+  });
+}
+

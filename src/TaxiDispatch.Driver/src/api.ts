@@ -137,3 +137,7 @@ export interface PaymentType { id: number; code: string; name: string }
 export interface Place { displayName: string; lat: number; lng: number; category: string | null; type: string | null }
 
 export interface Route { distanceKm: number; durationMin: number; shape: [number, number][] | null }
+
+/** Heat map of busy areas: hexagon centres with level 1 warm, 2 hot, 3 very hot (GET /api/driver/heatmap). */
+export interface HeatMap { cellMeters: number; refLat: number; cells: { lat: number; lng: number; level: number }[]; at: string }
+

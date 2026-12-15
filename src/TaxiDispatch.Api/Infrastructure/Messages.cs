@@ -401,6 +401,7 @@ public static partial class Messages
         ["No active administrator"] = new("Ni aktivnega administratorja", "Kein aktiver Administrator", "Nema aktivnog administratora"),
         ["The stands list is turned off"] = new("Seznam postajališč je izklopljen", "Die Liste der Taxistände ist ausgeschaltet", "Lista stajališta je isključena"),
         ["The zones list is turned off"] = new("Seznam con je izklopljen", "Die Liste der Zonen ist ausgeschaltet", "Lista zona je isključena"),
+        ["The heat map is turned off"] = new("Toplotni zemljevid je izklopljen", "Die Heatmap ist ausgeschaltet", "Toplotna mapa je isključena"),
         ["Points must be lat,lng;lat,lng"] = new("Točke morajo biti v obliki lat,lng;lat,lng", "Punkte müssen lat,lng;lat,lng sein",
             "Tačke moraju biti u obliku lat,lng;lat,lng"),
         ["App user not found"] = new("Uporabnik aplikacije ne obstaja", "App-Benutzer nicht gefunden", "Korisnik aplikacije nije pronađen"),

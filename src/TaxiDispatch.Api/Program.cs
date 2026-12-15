@@ -77,6 +77,7 @@ builder.Services.AddSingleton<UnitTracker>();
 builder.Services.AddSingleton<MapAreas>();
 builder.Services.AddSingleton<StandQueue>();
 builder.Services.AddSingleton<ZoneQueue>();
+builder.Services.AddSingleton<DemandMap>();
 builder.Services.AddScoped<NearestUnitFinder>();
 builder.Services.AddScoped<CarSuggester>();
 builder.Services.AddScoped<RideEditor>();
