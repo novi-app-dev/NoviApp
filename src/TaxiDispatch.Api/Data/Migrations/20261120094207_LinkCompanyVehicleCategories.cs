@@ -14,15 +14,7 @@ namespace TaxiDispatch.Api.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.Sql("""
-                INSERT INTO company_categories (company_id, category_id, created_by_id)
-                SELECT v.company_id, c.id, u.id
-                FROM (VALUES (1236, 'Boljši avto')) AS v(company_id, category)
-                JOIN categories c ON c.type_id = 2 AND c.name = v.category
-                JOIN companies co ON co.id = v.company_id
-                CROSS JOIN (SELECT id FROM users ORDER BY (role_id = 1 AND disabled_at IS NULL) DESC, id LIMIT 1) u
-                ON CONFLICT DO NOTHING;
-                """);
+            // the data moved to SeedData/metro/08-company-vehicle-categories.sql (installation data set, see Services/SeedData.cs)
         }
 
         /// <inheritdoc />

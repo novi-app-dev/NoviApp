@@ -29,6 +29,7 @@ services:
       ConnectionStrings__TaxiDb: "Host=db;Port=5432;Database=taxi_dispatch;Username=postgres;Password=${POSTGRES_PASSWORD:-taxi_dev}"
       ConnectionStrings__TaxiHistoryDb: "Host=db;Port=5432;Database=taxi_history;Username=postgres;Password=${POSTGRES_PASSWORD:-taxi_dev}"
       Database__MigrateOnStartup: "true"
+      Seed__Dataset: "${SEED_DATASET:-metro}"   # installation data in src/TaxiDispatch.Api/SeedData/<name>; none = empty
       Jwt__Key: "${JWT_KEY:-dev-only-jwt-signing-key-change-me-0123456789}"
       Pbx__ApiKey: "${PBX_API_KEY:-dev-pbx-key}"
       Osrm__BaseUrl: "http://osrm:5000"

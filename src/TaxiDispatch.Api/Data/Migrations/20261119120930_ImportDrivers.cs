@@ -16,7 +16,7 @@ namespace TaxiDispatch.Api.Data.Migrations
                 type: "bytea",
                 nullable: true);
 
-            migrationBuilder.Sql(SeedSql);
+            // the data moved to SeedData/metro/04-drivers.sql (installation data set, see Services/SeedData.cs)
         }
 
         /// <inheritdoc />

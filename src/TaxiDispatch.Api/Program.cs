@@ -241,6 +241,12 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     scope.ServiceProvider.GetRequiredService<TaxiDbContext>().Database.Migrate();
     scope.ServiceProvider.GetRequiredService<HistoryDbContext>().Database.Migrate(); // creates taxi_history if missing
 }
+{
+    // installation data (zones, places, drivers... of one taxi company): Seed:Dataset = folder in SeedData/, empty = none
+    using var scope = app.Services.CreateScope();
+    SeedData.Apply(scope.ServiceProvider.GetRequiredService<TaxiDbContext>(), app.Configuration,
+        app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("SeedData"));
+}
 
 app.UseHttpsOnly();
 app.UseExceptionHandler();

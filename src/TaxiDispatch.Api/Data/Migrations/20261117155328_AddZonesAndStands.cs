@@ -186,7 +186,7 @@ namespace TaxiDispatch.Api.Data.Migrations
                 table: "zones",
                 column: "updated_by_id");
 
-            migrationBuilder.Sql(SeedSql);
+            // the data moved to SeedData/metro/01-zones-stands.sql (installation data set, see Services/SeedData.cs)
         }
 
         /// <inheritdoc />

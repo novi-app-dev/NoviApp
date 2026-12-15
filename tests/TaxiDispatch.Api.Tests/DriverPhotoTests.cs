@@ -49,7 +49,7 @@ public class DriverPhotoTests(ApiFactory api)
     [Fact]
     public async Task Old_system_drivers_are_not_imported_into_an_empty_database()
     {
-        // ImportDrivers needs a user as created_by; the test database has none when the migrations run
+        // Metro's drivers (SeedData/metro/04-drivers.sql) need a user; tests load only the files that don't (Seed:UserFiles false)
         var admin = api.Client(api.AdminToken);
         var found = await admin.GetJsonAsync<JsonElement>("/api/drivers?search=NOSUCHNAME&includeInactive=true");
         Assert.Empty(found.GetProperty("items").EnumerateArray());

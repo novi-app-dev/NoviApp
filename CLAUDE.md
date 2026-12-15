@@ -549,6 +549,15 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   `GET /api/rides/{id}/suggestion` (Ordered only; ride's stand/zone/requests) for ride details (★ Suggested row first,
   `useRideSuggestion`). Reason text `suggestionReason` (format.ts). Cars whose feed title matches no vehicle never qualify.
 
+- Installation data (user's choice: one shared code base for both repos, the data per installation): Metro's data is no
+  longer in the migrations (AddZonesAndStands, SeedCategories, Import*, Link*, VehicleCompanyFromDrivers are empty now)
+  but in `src/TaxiDispatch.Api/SeedData/metro/*.sql` (README there), loaded by `Services/SeedData.cs` at startup
+  (after the migrations) for `Seed:Dataset` (docker compose `SEED_DATASET`, default metro there; appsettings empty =
+  none), once per file, recorded in `seed_files` (migration `SeedFiles`, raw SQL, no entity; it marks all metro files as
+  loaded in databases that already had zones / places). `-- needs-user` files wait until a user exists (new install:
+  first admin, then restart). Tests: dataset metro + `Seed:UserFiles` false (no Metro drivers / companies).
+  New company = new folder + `SEED_DATASET`; `Units__FeedUrl` etc. stay configuration. schema.sql no longer has data.
+
 ## Decisions already made by the user (don't re-ask)
 - Phone numbers may have no owner; owner is client OR company (never both). Counters live on `phone_numbers`.
 - `updated_by/updated_at` = manual edits only; counter updates must not touch them.
@@ -581,7 +590,7 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   technical inspection documents where the old date is real (number = plate). Make typos unified (PEUGOT, DACCIA, Skoda…),
   models kept as typed. Imported drivers get their old car as default vehicle.
 - Places / POIs (user's request, poi.xlsx = old system's custom locations): `pois` (id, title, lat, lng, nullable audit),
-  migration `ImportPois` seeds all 48 526 (old ids kept, exact spot from the SQL Server geography WKB, places abroad kept)
+  migration `ImportPois` (data now in SeedData/metro/06-pois.sql) seeds all 48 526 (old ids kept, exact spot from the SQL Server geography WKB, places abroad kept)
   on EVERY database (no created_by needed). `GET /api/geo/search` = up to 4 POIs first (exact title, then starts with,
   then shorter; every word ILIKE, `PoisController.Search`), category "poi", then Nominatim (at least 2) — user's choice
   "POI first, then map". Order form `AddressInput` marks them ★ and keeps their full title (`placeLabel`). CRUD

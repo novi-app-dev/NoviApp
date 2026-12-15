@@ -14,18 +14,7 @@ namespace TaxiDispatch.Api.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.Sql("""
-                UPDATE vehicles v
-                SET company_id = f.company_id
-                FROM (
-                    SELECT default_vehicle_id AS vehicle_id, min(company_id) AS company_id
-                    FROM drivers
-                    WHERE default_vehicle_id IS NOT NULL AND company_id IS NOT NULL
-                    GROUP BY default_vehicle_id
-                    HAVING count(DISTINCT company_id) = 1
-                ) f
-                WHERE v.id = f.vehicle_id AND v.company_id IS NULL;
-                """);
+            // the data moved to SeedData/metro/10-vehicle-company.sql (installation data set, see Services/SeedData.cs)
         }
 
         /// <inheritdoc />

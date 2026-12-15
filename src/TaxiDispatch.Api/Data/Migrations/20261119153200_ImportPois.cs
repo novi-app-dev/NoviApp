@@ -59,7 +59,7 @@ namespace TaxiDispatch.Api.Data.Migrations
                 table: "pois",
                 column: "updated_by_id");
 
-            migrationBuilder.Sql(SeedSql);
+            // the data moved to SeedData/metro/06-pois.sql (installation data set, see Services/SeedData.cs)
         }
 
         /// <inheritdoc />

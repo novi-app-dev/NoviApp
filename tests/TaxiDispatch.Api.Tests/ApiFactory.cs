@@ -53,6 +53,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:TaxiDb", main);
         builder.UseSetting("ConnectionStrings:TaxiHistoryDb", history);
         builder.UseSetting("Database:MigrateOnStartup", "true");
+        builder.UseSetting("Seed:Dataset", "metro"); // Metro's zones / stands / places / categories (ZoneTests)
+        builder.UseSetting("Seed:UserFiles", "false"); // never Metro's companies / drivers / vehicles
         builder.UseSetting("Jwt:Key", JwtKey);
         // the shared admin token must outlive the whole run (real default: 15 min, renewed by the refresh cookie)
         builder.UseSetting("Jwt:AccessMinutes", "600");

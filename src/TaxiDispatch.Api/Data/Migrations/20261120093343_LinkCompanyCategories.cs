@@ -10,7 +10,7 @@ namespace TaxiDispatch.Api.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.Sql(SeedSql);
+            // the data moved to SeedData/metro/07-company-categories.sql (installation data set, see Services/SeedData.cs)
         }
 
         /// <inheritdoc />

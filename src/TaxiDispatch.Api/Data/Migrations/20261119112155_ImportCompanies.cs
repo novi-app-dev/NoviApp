@@ -29,7 +29,7 @@ namespace TaxiDispatch.Api.Data.Migrations
                 table: "companies",
                 column: "tax_id");
 
-            migrationBuilder.Sql(SeedSql);
+            // the data moved to SeedData/metro/03-companies.sql (installation data set, see Services/SeedData.cs)
         }
 
         /// <inheritdoc />

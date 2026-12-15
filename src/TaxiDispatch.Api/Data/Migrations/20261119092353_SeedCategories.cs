@@ -19,12 +19,7 @@ namespace TaxiDispatch.Api.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // type ids: 1 = Driver, 2 = Vehicle (CategoryType seed)
-            var rows = Driver.Select(n => (1, n)).Concat(Vehicle.Select(n => (2, n)))
-                .Select(r => $"({r.Item1}, '{r.Item2.Replace("'", "''")}')");
-            migrationBuilder.Sql(
-                "INSERT INTO categories (type_id, name) VALUES " + string.Join(", ", rows) +
-                " ON CONFLICT (type_id, name) DO NOTHING;");
+            // the data moved to SeedData/metro/02-categories.sql (installation data set, see Services/SeedData.cs)
         }
 
         /// <inheritdoc />
