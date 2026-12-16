@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { auth } from "../api/client";
 import { LanguagePicker } from "../components/LanguagePicker";
+import { ThemePicker } from "../components/ThemePicker";
+import { Brand } from "../components/Brand";
 import { t } from "../i18n";
 import { usePartnerMe } from "./api";
 import { PartnerRides } from "./PartnerRides";
@@ -26,7 +28,7 @@ export function Partner() {
   return (
     <div className="dashboard partner">
       <header className="top">
-        <h1>TaxiDispatch</h1>
+        <Brand />
         {me.data && <span className="partner-company">{me.data.company}</span>}
         {tabs.length > 1 && (
           <nav className="presets" aria-label={t("Menu")}>
@@ -34,6 +36,7 @@ export function Partner() {
           </nav>
         )}
         <LanguagePicker style={{ marginLeft: "auto" }} />
+        <ThemePicker />
         <span className="user">{user?.name}</span>
         <button onClick={() => void auth.logout()}>{t("Log out")}</button>
       </header>

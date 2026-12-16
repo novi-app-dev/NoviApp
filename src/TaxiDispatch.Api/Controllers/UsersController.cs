@@ -171,13 +171,13 @@ public class UsersController(TaxiDbContext db, IPasswordHasher<User> hasher, Ref
 
 public record UserDto(int Id, string Username, string FullName, int RoleId, string Role,
     int? CreatedById, DateTime CreatedAt, int? DisabledById, DateTime? DisabledAt, bool IsActive, string? Extension,
-    string Language, int? CompanyId, string? Company, bool PartnerCanSeeRides, DateTime? LockedUntil)
+    string Language, int? CompanyId, string? Company, bool PartnerCanSeeRides, DateTime? LockedUntil, string? Theme = null)
 {
     public static readonly System.Linq.Expressions.Expression<Func<User, UserDto>> Projection =
         u => new UserDto(u.Id, u.Username, u.FullName, u.RoleId, u.Role.Name,
             u.CreatedById, u.CreatedAt, u.DisabledById, u.DisabledAt, u.DisabledAt == null, u.Extension, u.Language,
             u.CompanyId, u.Company != null ? u.Company.Name : null, u.PartnerCanSeeRides,
-            u.LockedUntil > DateTime.UtcNow ? u.LockedUntil : null);
+            u.LockedUntil > DateTime.UtcNow ? u.LockedUntil : null, u.Theme);
 }
 
 public record CreateUserRequest(

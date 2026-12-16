@@ -5,7 +5,12 @@
 #
 #   bash tools/push-novi.sh            # filter + push
 #   bash tools/push-novi.sh --dry-run  # filter only, print where the filtered copy is (kept for checking)
-#   bash tools/push-novi.sh --force    # filter + force push (only for the first run / after changing the filter)
+#   bash tools/push-novi.sh --force    # filter + force push (only for the first run / after changing the filter
+#                                      # or Novi's data set)
+#
+# Novi's own data set (src/TaxiDispatch.Api/SeedData/novi, gitignored here, built by tools/novi-seed.py) is added to
+# NoviApp only: from the commit that put it in .gitignore on. Changing or adding a Novi file rewrites those commits,
+# so that run needs --force.
 set -euo pipefail
 
 ROOT=$(git rev-parse --show-toplevel)
@@ -17,6 +22,11 @@ WORK=$(mktemp -d)
 git clone -q --no-local --single-branch --branch main "$ROOT" "$WORK/repo"
 cd "$WORK/repo"
 export NOVI_FILTER_CACHE="$WORK/filter-cache.json"
+export NOVI_DATA_DIR="$ROOT/src/TaxiDispatch.Api/SeedData/novi"
+if ! ls "$NOVI_DATA_DIR"/*.sql >/dev/null 2>&1; then
+  echo "No Novi data in $NOVI_DATA_DIR: run python tools/novi-seed.py <kassa-at-map-tables.sql> first" >&2
+  exit 1
+fi
 FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f --index-filter "python \"$ROOT/tools/novi-filter.py\"" -- main >/dev/null
 git for-each-ref --format='%(refname)' refs/original | xargs -r -n1 git update-ref -d
 

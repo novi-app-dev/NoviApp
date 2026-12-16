@@ -11,6 +11,8 @@ import type { RatingStats } from "../api/types";
 
 import { t, locale } from "../i18n";
 import { LanguagePicker } from "./LanguagePicker";
+import { ThemePicker } from "./ThemePicker";
+import { Brand } from "./Brand";
 // ---- API shape (/api/stats/dashboard) ----
 interface Day {
   date: string; successful: number; cancelled: number; unhandled: number; noCustomer: number;
@@ -88,9 +90,10 @@ export function Dashboard() {
   return (
     <div className="dashboard">
       <header className="top">
-        <h1>TaxiDispatch</h1>
+        <Brand />
         <TopNav />
         <LanguagePicker style={{ marginLeft: "auto" }} />
+        <ThemePicker />
         <span className="user">{user?.name}</span>
         <button onClick={() => void auth.logout()}>{t("Log out")}</button>
       </header>

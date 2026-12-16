@@ -7,7 +7,8 @@ import { ClosestCarsPopup, useClosestCars } from "./ClosestCars";
 import { HEAT_COLOURS } from "../heat";
 import { RouteLayer, RoutePanel, useCarRoute, type RouteQuery } from "./RouteView";
 import { api } from "../api/client";
-import { useCategories, useRideStatuses, useRoute } from "../api/hooks";
+import { useCategories, useMapConfig, useRideStatuses, useRoute } from "../api/hooks";
+import { MapStart, useStartCenter } from "./MapStart";
 import type { NearestUnit, Ride, RideStatusRow, Unit, UnitStatusName } from "../api/types";
 import { rideStatusId, statusColors, statusName } from "./StatusBadge";
 import { isUpcomingPrebooking, rideWho, time, UNIT_STATUSES, waitingSince, waitLabel, waitLevel } from "../format";
@@ -27,7 +28,6 @@ export interface Draft {
   shape: LatLng[] | null;
 }
 
-const CENTER: LatLng = [46.0569, 14.5058];
 const HIDDEN_KEY = "taxi.dispatch.hiddenStatuses";
 const CATEGORY_KEY = "taxi.dispatch.mapCategory";
 const HEAT_KEY = "taxi.dispatch.heatMap";
@@ -44,7 +44,8 @@ interface Props {
 }
 
 export function DispatchMap({ units, rides, selected, nearest, draft, picking, onPick, onSelectRide }: Props) {
-  const [tiles, setTiles] = useState<{ tileUrl: string; attribution: string } | null>(null);
+  const tiles = useMapConfig().data;
+  const startCenter = useStartCenter();
   const [hidden, setHidden] = useState<Set<UnitStatusName>>(() => new Set(loadHidden()));
   const [search, setSearch] = useState("");
   // route view (one car, a period): panel open, popup request, what is shown, slider position
@@ -87,12 +88,6 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
   const waitOf = (r: Ride) => (r.status === "Ordered" ? (now - waitingSince(r)) / 1000 : -1);
   // a saved category that no longer exists shows everything
   const activeCategory = categoryId != null && categories.data?.some(c => c.id === categoryId) ? categoryId : null;
-
-  useEffect(() => {
-    api<{ tileUrl: string; attribution: string }>("/api/units/map-config", { anonymous: true })
-      .then(setTiles)
-      .catch(() => setTiles({ tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: t("© OpenStreetMap contributors") }));
-  }, []);
 
   const toggle = (s: UnitStatusName) => {
     const next = new Set(hidden);
@@ -154,7 +149,8 @@ export function DispatchMap({ units, rides, selected, nearest, draft, picking, o
           onShow={qr => { setRouteQuery(qr); setPlayhead(null); }} onClose={closeRoute} />
       )}
       {picking && <div className="pick-hint">{t("Click the map to set the address · Esc to cancel")}</div>}
-      <MapContainer center={CENTER} zoom={13} className="map">
+      <MapContainer center={startCenter} zoom={13} className="map">
+        <MapStart />
         {tiles && <TileLayer url={tiles.tileUrl} attribution={tiles.attribution} maxZoom={19} />}
         <ClickPicker active={picking} onPick={onPick} />
         {heatOn && heat.data && <HeatLayer data={heat.data} />}

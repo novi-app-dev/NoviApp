@@ -126,12 +126,16 @@ public class UnitsController(TaxiDbContext db, UnitTracker tracker, IConfigurati
     [HttpGet("heatmap")]
     public Task<HeatMapDto> HeatMap([FromServices] DemandMap demand, CancellationToken ct) => demand.GetAsync(ct);
 
-    /// <summary>Map tiles for the map page (Map:TileUrl, Map:Attribution).</summary>
+    /// <summary>
+    /// Map tiles and the starting point of every map (Map:TileUrl, Map:Attribution, Map:Center = "lat,lng" of the
+    /// installation's city; an empty map opens there).
+    /// </summary>
     [HttpGet("map-config")]
     [AllowAnonymous]
     public MapConfig GetMapConfig() => new(
         config["Map:TileUrl"] is { Length: > 0 } url ? url : "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-        config["Map:Attribution"] ?? "© OpenStreetMap contributors");
+        config["Map:Attribution"] ?? "© OpenStreetMap contributors",
+        MapCenter.Parse(config["Map:Center"]));
 }
 
 public record UnitsResponse(bool FeedOk, DateTime? FetchedAt, DateTime? FailingSince, List<UnitDto> Units);
@@ -149,4 +153,20 @@ public record UnitRide(long Id, RideStatus Status, string PickupAddress, string?
 /// <param name="Status">Feed status: &lt; 0 offline, 0 free, 1 assigning, 2 to the customer, 3 with the customer.</param>
 public record RoutePoint(DateTime At, decimal Lat, decimal Lng, short Status, short Heading);
 public record TrackPoint(DateTime At, decimal Lat, decimal Lng, short Heading, short Status);
-public record MapConfig(string TileUrl, string Attribution);
+public record MapConfig(string TileUrl, string Attribution, double[] Center);
+
+/// <summary>Map:Center "lat,lng" (invariant culture); missing or invalid = Ljubljana.</summary>
+public static class MapCenter
+{
+    public static readonly double[] Default = [46.0569, 14.5058];
+
+    public static double[] Parse(string? text)
+    {
+        var parts = (text ?? "").Split(',', StringSplitOptions.TrimEntries);
+        return parts.Length == 2
+            && double.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lat)
+            && double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lng)
+            && lat is >= -90 and <= 90 && lng is >= -180 and <= 180
+            ? [lat, lng] : Default;
+    }
+}

@@ -2,17 +2,17 @@ import { useEffect, useRef } from "react";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
 import { useMapConfig } from "../api/hooks";
+import { MapStart, useStartCenter } from "../components/MapStart";
 import type { Unit } from "../api/types";
 import { unitIcon } from "../components/DispatchMap";
 import { UNIT_STATUSES } from "../format";
 import { t } from "../i18n";
 import { usePartnerDrivers, usePartnerUnits, usePartnerVehicles } from "./api";
 
-const CENTER: [number, number] = [46.0569, 14.5058];
-
 /** The company's cars from the live feed (refreshed every 5 s). */
 export function PartnerMap({ canSeeRides }: { canSeeRides: boolean }) {
   const tiles = useMapConfig().data;
+  const startCenter = useStartCenter();
   const units = usePartnerUnits(true);
   const list = units.data?.units ?? [];
   const label = (u: Unit) => UNIT_STATUSES.find(([k]) => k === u.statusName)?.[1] ?? u.statusName;
@@ -23,7 +23,8 @@ export function PartnerMap({ canSeeRides }: { canSeeRides: boolean }) {
         {units.data && !units.data.feedOk && <span className="error small">{t("Car positions are not up to date")}</span>}
         {units.error && <span className="error small">{(units.error as Error).message}</span>}
       </div>
-      <MapContainer center={CENTER} zoom={12} className="map">
+      <MapContainer center={startCenter} zoom={12} className="map">
+        <MapStart />
         {tiles && <TileLayer url={tiles.tileUrl} attribution={tiles.attribution} maxZoom={19} />}
         <FitOnce units={list} />
         {list.map(u => (

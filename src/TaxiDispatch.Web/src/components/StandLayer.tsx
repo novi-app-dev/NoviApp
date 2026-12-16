@@ -1,7 +1,9 @@
 import L from "leaflet";
-import { Marker, Polygon, Popup, Tooltip } from "react-leaflet";
+import { useState } from "react";
+import { Marker, Polygon, Popup, Tooltip, useMapEvents } from "react-leaflet";
 import { useStandAreas, useStandQueues } from "../api/hooks";
 import { QueueList, shortStand } from "./StandStrip";
+import { labelledStands } from "../standLabels";
 
 /** "NAME · n" label in the middle of a stand; not interactive, so hovering it still counts as hovering the stand. */
 function labelIcon(text: string, busy: boolean) {
@@ -15,6 +17,13 @@ function labelIcon(text: string, busy: boolean) {
 const center = (poly: [number, number][]): [number, number] =>
   [poly.reduce((s, p) => s + p[0], 0) / poly.length, poly.reduce((s, p) => s + p[1], 0) / poly.length];
 
+/** Current map bounds, updated after every pan / zoom. */
+function useBounds() {
+  const map = useMapEvents({ moveend: () => setBounds(map.getBounds()), zoomend: () => setBounds(map.getBounds()) });
+  const [bounds, setBounds] = useState(() => map.getBounds());
+  return bounds;
+}
+
 /**
  * Map window: taxi stand outlines (location polygons) labelled with the number of cars waiting. Hovering a stand shows
  * its queue (the same list as the click popup, user's request); a click pins it as a popup.
@@ -23,6 +32,11 @@ const center = (poly: [number, number][]): [number, number] =>
 export function StandLayer({ picking }: { picking: boolean }) {
   const areas = useStandAreas();
   const queues = useStandQueues();
+  const bounds = useBounds();
+  const cars = (id: number) => queues.data?.find(s => s.standId === id)?.cars.length ?? 0;
+  const inView = (areas.data ?? []).filter(a => a.locationPolygon.length >= 3)
+    .map(a => ({ a, at: center(a.locationPolygon) }))
+    .filter(x => bounds.contains(x.at));
   return <>
     {(areas.data ?? []).filter(a => a.locationPolygon.length >= 3).map(a => {
       const q = queues.data?.find(s => s.standId === a.id);
@@ -35,9 +49,9 @@ export function StandLayer({ picking }: { picking: boolean }) {
         </Polygon>
       );
     })}
-    {(areas.data ?? []).filter(a => a.locationPolygon.length >= 3).map(a => {
-      const n = queues.data?.find(s => s.standId === a.id)?.cars.length ?? 0;
-      return <Marker key={`stand-label-${a.id}-${n}`} position={center(a.locationPolygon)} interactive={false}
+    {labelledStands(inView, x => cars(x.a.id) > 0).map(({ a, at }) => {
+      const n = cars(a.id);
+      return <Marker key={`stand-label-${a.id}-${n}`} position={at} interactive={false}
         icon={labelIcon(`${shortStand(a.title)} · ${n}`, n > 0)} />;
     })}
   </>;

@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { FlatList, Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api, session, type StandQueue } from "../api";
 import { byDistance, airKm, kmText } from "../format";
 import { lastPosition, onPosition } from "../location";
 import { t } from "../i18n";
-import { colours, styles } from "../components/ui";
+import { colours, styles, Text } from "../components/ui";
 import { useAppSettings } from "../settings";
 
 type Kind = "stands" | "zones";
@@ -37,23 +37,23 @@ export default function Stands() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colours.bg }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, backgroundColor: colours.white }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, backgroundColor: colours.surface }}>
         <Pressable onPress={() => router.back()} hitSlop={12}><Text style={{ fontSize: 26 }}>‹</Text></Pressable>
         <Text style={[styles.h1, { fontSize: 20, flex: 1 }]}>{t(zones ? "Zones" : "Stands")}</Text>
         {stands.data && <Text style={styles.muted}>{t("{n} cars", { n: total })}</Text>}
       </View>
-      {kinds.length > 1 && <View style={{ flexDirection: "row", backgroundColor: "#e5e7eb", borderRadius: 12, padding: 4, margin: 12, marginBottom: 0 }}>
+      {kinds.length > 1 && <View style={{ flexDirection: "row", backgroundColor: colours.line, borderRadius: 12, padding: 4, margin: 12, marginBottom: 0 }}>
         {kinds.map(([k, label]) => (
           <Pressable key={k} onPress={() => { setKind(k); setOpen(null); }}
-            style={{ flex: 1, paddingVertical: 10, borderRadius: 9, backgroundColor: kind === k ? colours.white : "transparent" }}>
+            style={{ flex: 1, paddingVertical: 10, borderRadius: 9, backgroundColor: kind === k ? colours.surface : "transparent" }}>
             <Text style={{ textAlign: "center", fontWeight: kind === k ? "800" : "500" }}>{t(label)}</Text>
           </Pressable>
         ))}
       </View>}
       <Pressable onPress={toggleNearest} style={{ flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 16, marginTop: 12 }}>
         <View style={{ width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: colours.primary,
-          backgroundColor: nearest ? colours.primary : colours.white, alignItems: "center", justifyContent: "center" }}>
-          {nearest && <Text style={{ color: colours.white, fontWeight: "900" }}>✓</Text>}
+          backgroundColor: nearest ? colours.primary : colours.surface, alignItems: "center", justifyContent: "center" }}>
+          {nearest && <Text style={{ color: colours.onPrimary, fontWeight: "900" }}>✓</Text>}
         </View>
         <Text style={{ fontSize: 16 }}>{t("Nearest first")}</Text>
         {nearest && !here && <Text style={styles.muted}>{t("Your position is not known yet")}</Text>}
@@ -72,7 +72,7 @@ export default function Stands() {
           const showBusy = zones && settings.zoneBusyCars;
           const mine = s.cars.some(c => c.mine) || busy.some(b => b.mine);
           return (
-            <View style={{ backgroundColor: colours.white, borderRadius: 14, overflow: "hidden", borderWidth: mine ? 2 : 0, borderColor: "#7c3aed" }}>
+            <View style={{ backgroundColor: colours.surface, borderRadius: 14, overflow: "hidden", borderWidth: mine ? 2 : 0, borderColor: "#7c3aed" }}>
               <Pressable onPress={() => setOpen(expanded ? null : s.standId)}
                 style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 16 }}>
                 <Text style={{ fontSize: 22 }}>{zones ? "🗺" : "🅿"}</Text>
@@ -85,11 +85,11 @@ export default function Stands() {
                 <Text style={{ color: colours.muted, fontSize: 18 }}>{expanded ? "▴" : "▾"}</Text>
               </Pressable>
               {expanded && (
-                <View style={{ borderTopWidth: 1, borderColor: "#e5e7eb" }}>
+                <View style={{ borderTopWidth: 1, borderColor: colours.line }}>
                   {s.cars.length === 0 && busy.length === 0 && <Text style={[styles.muted, { padding: 16 }]}>{t(zones ? "No cars in this zone" : "No cars at this stand")}</Text>}
                   {s.cars.map(c => (
                     <View key={c.position} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 16,
-                      backgroundColor: c.mine ? "#f3e8ff" : undefined, borderTopWidth: c.position > 1 ? 1 : 0, borderColor: "#f1f5f9" }}>
+                      backgroundColor: c.mine ? "#f3e8ff" : undefined, borderTopWidth: c.position > 1 ? 1 : 0, borderColor: colours.line }}>
                       <Text style={{ width: 28, fontSize: 18, fontWeight: "900", color: "#7c3aed" }}>{c.position}.</Text>
                       <View style={{ flex: 1 }}>
                         <Text style={{ fontSize: 16, fontWeight: "700" }}>
@@ -102,7 +102,7 @@ export default function Stands() {
                   ))}
                   {busy.map((b, i) => (
                     <View key={`busy-${b.car}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 16,
-                      backgroundColor: b.mine ? "#fef3c7" : undefined, borderTopWidth: s.cars.length + i > 0 ? 1 : 0, borderColor: "#f1f5f9" }}>
+                      backgroundColor: b.mine ? "#fef3c7" : undefined, borderTopWidth: s.cars.length + i > 0 ? 1 : 0, borderColor: colours.line }}>
                       <Text style={{ width: 28, fontSize: 18, color: "#d97706" }}>●</Text>
                       <View style={{ flex: 1 }}>
                         <Text style={{ fontSize: 16, fontWeight: "700" }}>

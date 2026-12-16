@@ -3,6 +3,9 @@
 #   docker compose up -d --build      → API on http://localhost:8080
 #   docker compose down -v            → stop and delete the database volume (map volumes are external and stay)
 # First start downloads the Slovenia map (~315 MB) and imports it: OSRM a few minutes, Nominatim roughly 20-60 min.
+# Another country (per installation, in .env): MAP_NAME = Geofabrik europe/<name> extract (e.g. austria, ~750 MB) with
+# its own volumes OSRM_VOLUME / NOMINATIM_VOLUME (create them first); PHONE_COUNTRY_CODE, TIME_ZONE,
+# NOMINATIM_COUNTRIES, MAP_ATTRIBUTION and MAP_CENTER go with it (see src/TaxiDispatch.Api/SeedData/README.md).
 # The password and keys are dev-only defaults; override with POSTGRES_PASSWORD, JWT_KEY and
 # PBX_API_KEY in your shell or a .env file.
 services:
@@ -35,6 +38,11 @@ services:
       Pbx__ApiKey: "${PBX_API_KEY:-dev-pbx-key}"
       Osrm__BaseUrl: "http://osrm:5000"
       Nominatim__BaseUrl: "http://nominatim:8080"
+      Nominatim__CountryCodes: "${NOMINATIM_COUNTRIES:-si}"
+      Phone__DefaultCountryCode: "${PHONE_COUNTRY_CODE:-386}"
+      Stats__TimeZone: "${TIME_ZONE:-Europe/Ljubljana}"
+      Map__Attribution: "${MAP_ATTRIBUTION:-© OpenStreetMap contributors}"   # the data set's licence credit goes here too
+      Map__Center: "${MAP_CENTER:-46.0569,14.5058}"   # "lat,lng" where an empty map opens (the installation's city)
       Units__DemoUnits: "7"   # dev only: 7 simulated cars (D1-D7) driving circles with status 1, 2, 3 and offline
       # ride-end email to the company: every mail lands in Mailpit (http://localhost:8025), nothing leaves the machine
       Smtp__Host: "${SMTP_HOST:-mailpit}"
@@ -77,7 +85,7 @@ services:
       - api
     restart: unless-stopped
 
-  # --- maps: Slovenia extract from Geofabrik, downloaded once into the taxi-osrm volume ---
+  # --- maps: Geofabrik europe/${MAP_NAME} extract (default Slovenia), downloaded once into the OSRM volume ---
   map-download:
     image: curlimages/curl:8.11.1
     user: root
@@ -86,9 +94,9 @@ services:
     entrypoint: ["sh", "-c"]
     command:
       - |
-        if [ ! -s /data/slovenia-latest.osm.pbf ]; then
-          curl -fL --retry 3 -o /data/slovenia-latest.osm.pbf.part https://download.geofabrik.de/europe/slovenia-latest.osm.pbf &&
-          mv /data/slovenia-latest.osm.pbf.part /data/slovenia-latest.osm.pbf
+        if [ ! -s /data/${MAP_NAME:-slovenia}-latest.osm.pbf ]; then
+          curl -fL --retry 3 -o /data/${MAP_NAME:-slovenia}-latest.osm.pbf.part https://download.geofabrik.de/europe/${MAP_NAME:-slovenia}-latest.osm.pbf &&
+          mv /data/${MAP_NAME:-slovenia}-latest.osm.pbf.part /data/${MAP_NAME:-slovenia}-latest.osm.pbf
         fi
 
   osrm-prep:
@@ -98,10 +106,10 @@ services:
     entrypoint: ["sh", "-c"]
     command:
       - |
-        if [ ! -f /data/slovenia-latest.osrm.mldgr ]; then
-          osrm-extract -p /opt/car.lua /data/slovenia-latest.osm.pbf &&
-          osrm-partition /data/slovenia-latest.osrm &&
-          osrm-customize /data/slovenia-latest.osrm
+        if [ ! -f /data/${MAP_NAME:-slovenia}-latest.osrm.mldgr ]; then
+          osrm-extract -p /opt/car.lua /data/${MAP_NAME:-slovenia}-latest.osm.pbf &&
+          osrm-partition /data/${MAP_NAME:-slovenia}-latest.osrm &&
+          osrm-customize /data/${MAP_NAME:-slovenia}-latest.osrm
         fi
     depends_on:
       map-download:
@@ -109,7 +117,7 @@ services:
 
   osrm:
     image: ghcr.io/project-osrm/osrm-backend:v5.27.1
-    command: ["osrm-routed", "--algorithm", "mld", "/data/slovenia-latest.osrm"]
+    command: ["osrm-routed", "--algorithm", "mld", "/data/${MAP_NAME:-slovenia}-latest.osrm"]
     volumes:
       - taxi-osrm:/data
     ports:
@@ -121,7 +129,7 @@ services:
   nominatim:
     image: mediagis/nominatim:4.5
     environment:
-      PBF_PATH: /maps/slovenia-latest.osm.pbf
+      PBF_PATH: /maps/${MAP_NAME:-slovenia}-latest.osm.pbf
       REPLICATION_URL: ""
       IMPORT_STYLE: full
     volumes:
@@ -138,5 +146,7 @@ volumes:
   pgdata:
   taxi-osrm:
     external: true
+    name: ${OSRM_VOLUME:-taxi-osrm}
   taxi-nominatim:
     external: true
+    name: ${NOMINATIM_VOLUME:-taxi-nominatim}

@@ -91,6 +91,22 @@ public class SettingsController(TaxiDbContext db) : ApiControllerBase(db)
         return NoContent();
     }
 
+    /// <summary>Call center switches (admin System settings, user's choice): show the stands / zones strips. Both default to on.</summary>
+    [Authorize(Policy = Policies.Staff)]
+    [HttpGet("call-center")]
+    public Task<CallCenterSetting> GetCallCenter() => CallCenterSettings.LoadAsync(Db);
+
+    [Authorize(Policy = Policies.Admin)]
+    [HttpPut("call-center")]
+    public async Task<IActionResult> SetCallCenter(CallCenterSetting req)
+    {
+        if (await ActingUserIdAsync() is not int userId) return NoActingUser();
+        await SetAsync(AppSetting.CallCenterShowStands, req.ShowStands ? "true" : "false", userId);
+        await SetAsync(AppSetting.CallCenterShowZones, req.ShowZones ? "true" : "false", userId);
+        await Db.SaveChangesAsync();
+        return NoContent();
+    }
+
     /// <summary>Seconds a driver logged in to a car has to answer an offered ride before it goes back to Ordered (default 30, 0 = off).</summary>
     [Authorize(Policy = Policies.Staff)]
     [HttpGet("offers")]
@@ -331,7 +347,25 @@ public record MailTestResult(bool Ok, string? Error);
 
 /// <param name="ZoneFreeCars">Zones list shows free cars in line (default on).</param>
 /// <param name="ZoneBusyCars">Zones list also shows cars to / with a customer (default off).</param>
-public record DriverAppSetting(bool ShowStands, bool ShowZones, bool ZoneFreeCars = true, bool ZoneBusyCars = false, bool HeatMap = false);
+/// <param name="Theme">The installation's default colour theme (read only here: the driver app starts in it).</param>
+public record DriverAppSetting(bool ShowStands, bool ShowZones, bool ZoneFreeCars = true, bool ZoneBusyCars = false, bool HeatMap = false,
+    string Theme = Themes.Default);
+
+/// <param name="ShowStands">Stands strip in the call center (default on).</param>
+/// <param name="ShowZones">Zones strip in the call center (default on).</param>
+public record CallCenterSetting(bool ShowStands = true, bool ShowZones = true);
+
+public static class CallCenterSettings
+{
+    public static async Task<CallCenterSetting> LoadAsync(TaxiDbContext db)
+    {
+        var rows = await db.AppSettings
+            .Where(s => s.Key == AppSetting.CallCenterShowStands || s.Key == AppSetting.CallCenterShowZones)
+            .ToDictionaryAsync(s => s.Key, s => s.Value);
+        return new(rows.GetValueOrDefault(AppSetting.CallCenterShowStands) != "false",
+            rows.GetValueOrDefault(AppSetting.CallCenterShowZones) != "false");
+    }
+}
 
 /// <summary>Reads the driver app switches (shared by the admin settings and the driver API).</summary>
 public static class DriverAppSettings
@@ -340,10 +374,12 @@ public static class DriverAppSettings
     {
         var rows = await db.AppSettings
             .Where(s => s.Key == AppSetting.DriverAppShowStands || s.Key == AppSetting.DriverAppShowZones
-                || s.Key == AppSetting.DriverAppZoneFreeCars || s.Key == AppSetting.DriverAppZoneBusyCars || s.Key == AppSetting.DriverAppHeatMap)
+                || s.Key == AppSetting.DriverAppZoneFreeCars || s.Key == AppSetting.DriverAppZoneBusyCars || s.Key == AppSetting.DriverAppHeatMap
+                || s.Key == AppSetting.DefaultTheme)
             .ToDictionaryAsync(s => s.Key, s => s.Value);
         bool On(string key) => !rows.TryGetValue(key, out var v) || v != "false";
         return new(On(AppSetting.DriverAppShowStands), On(AppSetting.DriverAppShowZones), On(AppSetting.DriverAppZoneFreeCars),
-            rows.GetValueOrDefault(AppSetting.DriverAppZoneBusyCars) == "true", rows.GetValueOrDefault(AppSetting.DriverAppHeatMap) == "true");
+            rows.GetValueOrDefault(AppSetting.DriverAppZoneBusyCars) == "true", rows.GetValueOrDefault(AppSetting.DriverAppHeatMap) == "true",
+            Themes.IsSupported(rows.GetValueOrDefault(AppSetting.DefaultTheme)) ? rows[AppSetting.DefaultTheme] : Themes.Default);
     }
 }

@@ -97,6 +97,54 @@ namespace TaxiDispatch.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.Branding", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("Logo")
+                        .HasColumnType("bytea")
+                        .HasColumnName("logo");
+
+                    b.Property<byte[]>("LogoDark")
+                        .HasColumnType("bytea")
+                        .HasColumnName("logo_dark");
+
+                    b.Property<string>("LogoDarkType")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("logo_dark_type");
+
+                    b.Property<string>("LogoType")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("logo_type");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_branding");
+
+                    b.HasIndex("UpdatedById")
+                        .HasDatabaseName("ix_branding_updated_by_id");
+
+                    b.ToTable("branding", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_branding_logo", "(logo IS NULL) = (logo_type IS NULL)");
+
+                            t.HasCheckConstraint("chk_branding_logo_dark", "(logo_dark IS NULL) = (logo_dark_type IS NULL)");
+
+                            t.HasCheckConstraint("chk_branding_single", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Call", b =>
                 {
                     b.Property<long>("Id")
@@ -3211,6 +3259,11 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("role_id");
 
+                    b.Property<string>("Theme")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("theme");
+
                     b.Property<string>("Username")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -3245,6 +3298,8 @@ namespace TaxiDispatch.Api.Data.Migrations
                             t.HasCheckConstraint("chk_users_disabled", "(disabled_by_id IS NULL) = (disabled_at IS NULL)");
 
                             t.HasCheckConstraint("chk_users_language", "language IN ('en', 'sl', 'de', 'sr')");
+
+                            t.HasCheckConstraint("chk_users_theme", "theme IN ('light', 'dark', 'taxi', 'contrast')");
                         });
                 });
 
@@ -3613,6 +3668,15 @@ namespace TaxiDispatch.Api.Data.Migrations
                         .HasForeignKey("UpdatedById")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_app_settings_users_updated_by_id");
+                });
+
+            modelBuilder.Entity("TaxiDispatch.Api.Entities.Branding", b =>
+                {
+                    b.HasOne("TaxiDispatch.Api.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_branding_users_updated_by_id");
                 });
 
             modelBuilder.Entity("TaxiDispatch.Api.Entities.Call", b =>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polygon, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { useMapConfig } from "../api/hooks";
+import { MapStart, useStartCenter } from "../components/MapStart";
 
 import { t } from "../i18n";
 export type Pt = [number, number];
@@ -21,7 +22,6 @@ interface Props {
   tools?: ReactNode;          // extra buttons in the toolbar (e.g. "copy from stand location")
 }
 
-const CENTER: Pt = [46.0569, 14.5058];
 const vertexIcon = (color: string) =>
   L.divIcon({ className: "poly-vertex", html: `<span style="border-color:${color}"></span>`, iconSize: [14, 14] });
 const midIcon = (color: string) =>
@@ -35,6 +35,7 @@ const midIcon = (color: string) =>
  */
 export function PolygonEditor({ layers, active, onActive, onChange, context = [], readOnly, tools }: Props) {
   const tiles = useMapConfig();
+  const startCenter = useStartCenter();
   const layer = layers.find(l => l.key === active) ?? layers[0];
   // drawing = adding corners by clicking; starts on when the active polygon is empty
   const [drawing, setDrawing] = useState(() => !readOnly && layer.points.length < 3);
@@ -85,7 +86,8 @@ export function PolygonEditor({ layers, active, onActive, onChange, context = []
         </>}
       </div>
       <div className={`poly-map-wrap${drawing ? " drawing" : ""}`}>
-        <MapContainer center={CENTER} zoom={12} className="poly-map" doubleClickZoom={false}>
+        <MapContainer center={startCenter} zoom={12} className="poly-map" doubleClickZoom={false}>
+          <MapStart />
           {tiles.data && <TileLayer url={tiles.data.tileUrl} attribution={tiles.data.attribution} maxZoom={19} />}
           <FitOnce layers={layers} context={context} />
           <Clicks active={drawing && !readOnly} onClick={p => change([...pts, round(p)])} />
@@ -174,10 +176,12 @@ function FitOnce({ layers, context }: { layers: EditLayer[]; context: ContextAre
 /** Read-only map of all areas (shown when nothing is selected); clicking an area selects it. */
 export function AreasOverview({ areas, color, onSelect }: { areas: ContextArea[]; color: string; onSelect: (id: number) => void }) {
   const tiles = useMapConfig();
+  const startCenter = useStartCenter();
   const all = useMemo(() => areas.flatMap(a => a.points), [areas]);
   return (
     <div className="poly-map-wrap">
-      <MapContainer center={CENTER} zoom={11} className="poly-map tall">
+      <MapContainer center={startCenter} zoom={11} className="poly-map tall">
+        <MapStart />
         {tiles.data && <TileLayer url={tiles.data.tileUrl} attribution={tiles.data.attribution} maxZoom={19} />}
         <FitAll points={all} />
         {areas.map(a => (

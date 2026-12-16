@@ -1,6 +1,7 @@
 // Fetch wrapper: JWT from sessionStorage (same key as /map), renewed silently via the refresh cookie, ProblemDetails → ApiError.
 import { send } from "../sync";
 import { currentLang, t } from "../i18n";
+import { rememberUserTheme } from "../theme";
 
 const TOKEN_KEY = "taxi.token";
 
@@ -30,8 +31,9 @@ function refreshToken(): Promise<string | null> {
     try {
       const res = await fetch("/api/auth/refresh", { method: "POST", headers: { "Accept-Language": currentLang() } });
       if (!res.ok) return null;
-      const body = await res.json() as { token: string };
+      const body = await res.json() as { token: string; user?: { theme?: string | null } };
       auth.set(body.token);
+      if (body.user) rememberUserTheme(body.user.theme); // the account's theme (changed on another computer)
       return body.token;
     } catch {
       return null; // API not reachable: keep the token, the next call tries again

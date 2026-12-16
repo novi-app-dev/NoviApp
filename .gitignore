@@ -489,3 +489,5 @@ src/TaxiDispatch.Api/wwwroot/dispatch/
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# Novi (Vienna) installation data: only in the NoviApp repository (tools/novi-seed.py builds it, tools/push-novi.sh adds it)

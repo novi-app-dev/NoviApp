@@ -32,16 +32,19 @@ public record GeoLeg(decimal DistanceKm, int DurationMin);
 /// Self-hosted Nominatim (config "Nominatim:BaseUrl"). Empty base URL = geocoding off.
 /// Errors are logged and return empty / null, so an order is never blocked because the map service is down.
 /// </summary>
-public class NominatimClient(HttpClient http, ILogger<NominatimClient> log)
+public class NominatimClient(HttpClient http, IConfiguration config, ILogger<NominatimClient> log)
 {
     public bool Enabled => http.BaseAddress is not null;
+
+    /// <summary>Countries searched (Nominatim countrycodes, e.g. "si" or "at"; per installation).</summary>
+    private string Countries => config["Nominatim:CountryCodes"] is { Length: > 0 } c ? c : "si";
 
     public async Task<List<GeoPlace>> SearchAsync(string text, int limit = 5, CancellationToken ct = default)
     {
         if (!Enabled || string.IsNullOrWhiteSpace(text)) return [];
         try
         {
-            var url = $"search?format=jsonv2&countrycodes=si&addressdetails=0&limit={Math.Clamp(limit, 1, 20)}&q={Uri.EscapeDataString(text)}";
+            var url = $"search?format=jsonv2&countrycodes={Uri.EscapeDataString(Countries)}&addressdetails=0&limit={Math.Clamp(limit, 1, 20)}&q={Uri.EscapeDataString(text)}";
             var items = await http.GetFromJsonAsync<List<NominatimItem>>(url, ct) ?? [];
             return items.Select(i => i.ToPlace()).ToList();
         }

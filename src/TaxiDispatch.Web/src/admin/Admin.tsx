@@ -22,6 +22,9 @@ import { Pois } from "./sections/Pois";
 
 import { t } from "../i18n";
 import { LanguagePicker } from "../components/LanguagePicker";
+import { ThemePicker } from "../components/ThemePicker";
+import { Appearance } from "./sections/Appearance";
+import { Brand } from "../components/Brand";
 /** Selected record: an id, "new", or nothing. */
 export type Sel = number | "new" | null;
 export interface SectionProps { sel: Sel; go: (sel: Sel) => void }
@@ -46,6 +49,7 @@ const SECTIONS: SectionDef[] = [
   { key: "settings", label: t("System settings"), component: Settings, group: t("Settings"), read: "supervisor" },
   { key: "driver-app", label: t("Driver app"), component: DriverApp, group: t("Settings"), read: "supervisor" },
   { key: "invoices", label: t("Invoices"), component: InvoiceSettings, group: t("Settings"), read: "supervisor" },
+  { key: "appearance", label: t("Appearance"), component: Appearance, group: t("Settings"), read: "supervisor" },
 ];
 
 /** "#drivers/12" → { section: "drivers", sel: 12 }; "#drivers/new" → sel "new". */
@@ -75,10 +79,11 @@ export function Admin() {
   return (
     <div className="admin">
       <header className="top">
-        <h1>{t("TaxiDispatch · Admin")}</h1>
+        <Brand section={t("Admin")} />
         <TopNav />
         <span className="muted small">{t("Changes apply to the call center at once.")}</span>
         <LanguagePicker style={{ marginLeft: "auto" }} />
+        <ThemePicker />
         <span className="user">{user?.name} <span className="muted small">({user?.roles.join(", ")})</span></span>
         <button onClick={() => void auth.logout()}>{t("Log out")}</button>
       </header>

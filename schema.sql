@@ -1964,3 +1964,39 @@ VALUES ('20261215150000_SeedFiles', '10.0.16');
 
 COMMIT;
 
+START TRANSACTION;
+ALTER TABLE users ADD theme character varying(10);
+
+CREATE TABLE branding (
+    id integer NOT NULL,
+    logo bytea,
+    logo_type character varying(20),
+    updated_by_id integer,
+    updated_at timestamp with time zone,
+    CONSTRAINT pk_branding PRIMARY KEY (id),
+    CONSTRAINT chk_branding_logo CHECK ((logo IS NULL) = (logo_type IS NULL)),
+    CONSTRAINT chk_branding_single CHECK (id = 1),
+    CONSTRAINT fk_branding_users_updated_by_id FOREIGN KEY (updated_by_id) REFERENCES users (id) ON DELETE RESTRICT
+);
+
+ALTER TABLE users ADD CONSTRAINT chk_users_theme CHECK (theme IN ('light', 'dark', 'taxi', 'contrast'));
+
+CREATE INDEX ix_branding_updated_by_id ON branding (updated_by_id);
+
+INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
+VALUES ('20261216101931_ThemesAndLogo', '10.0.16');
+
+COMMIT;
+
+START TRANSACTION;
+ALTER TABLE branding ADD logo_dark bytea;
+
+ALTER TABLE branding ADD logo_dark_type character varying(20);
+
+ALTER TABLE branding ADD CONSTRAINT chk_branding_logo_dark CHECK ((logo_dark IS NULL) = (logo_dark_type IS NULL));
+
+INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
+VALUES ('20261216160112_BrandingDarkLogo', '10.0.16');
+
+COMMIT;
+

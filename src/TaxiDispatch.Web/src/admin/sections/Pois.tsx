@@ -6,6 +6,7 @@ import { ListPane } from "../ListPane";
 import { confirmDelete, FormActions, NumberField, TextField } from "../fields";
 import { can, useForm, useOne, useWrite } from "../useCrud";
 import { useMapConfig } from "../../api/hooks";
+import { MapStart, useStartCenter } from "../../components/MapStart";
 import { q } from "../../api/client";
 
 import { t, locale } from "../../i18n";
@@ -13,7 +14,6 @@ import { t, locale } from "../../i18n";
 export interface AdminPoi { id: number; title: string; lat: number; lng: number }
 type PoiRequest = Omit<AdminPoi, "id">;
 
-const CENTER: [number, number] = [46.0569, 14.5058];
 const PIN = L.divIcon({ className: "", html: '<div class="poi-pin">★</div>', iconSize: [26, 26], iconAnchor: [13, 13] });
 
 /** Saved places (POIs) offered first in the order form's address suggestions. */
@@ -40,6 +40,7 @@ function PoiForm({ item: p, canWrite, onSaved, onDeleted }: {
   const write = useWrite();
   const { values: v, set, setValues } = useForm({ title: p?.title ?? "", lat: p?.lat ?? null as number | null, lng: p?.lng ?? null as number | null });
   const tiles = useMapConfig();
+  const startCenter = useStartCenter();
   const ro = !canWrite;
   const point: [number, number] | null = v.lat != null && v.lng != null ? [v.lat, v.lng] : null;
   const place = (lat: number, lng: number) => setValues(s => ({ ...s, lat: +lat.toFixed(7), lng: +lng.toFixed(7) }));
@@ -64,7 +65,8 @@ function PoiForm({ item: p, canWrite, onSaved, onDeleted }: {
         <NumberField label={t("Longitude")} value={v.lng} onChange={set("lng")} step={0.000001} min={-180} max={180} required disabled={ro} />
       </div>
       <p className="muted small">{ro ? null : t("Click the map or drag the star to set the exact spot.")}</p>
-      <MapContainer center={point ?? CENTER} zoom={point ? 17 : 13} className="poi-map">
+      <MapContainer center={point ?? startCenter} zoom={point ? 17 : 13} className="poi-map">
+        {!point && <MapStart />}
         {tiles.data && <TileLayer url={tiles.data.tileUrl} attribution={tiles.data.attribution} maxZoom={19} />}
         {!ro && <ClickToPlace onPlace={place} />}
         <FollowPoint point={point} />

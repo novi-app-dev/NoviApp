@@ -41,6 +41,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
     public DbSet<RideStop> RideStops => Set<RideStop>();
     public DbSet<UnitPosition> UnitPositions => Set<UnitPosition>();
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
+    public DbSet<Branding> Branding => Set<Branding>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<RideEmail> RideEmails => Set<RideEmail>();
     public DbSet<RideRating> RideRatings => Set<RideRating>();
@@ -125,6 +126,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.HasIndex(x => x.Username).IsUnique();
             e.Property(x => x.Extension).HasMaxLength(20);
             e.Property(x => x.Language).HasMaxLength(5).HasDefaultValue(Languages.Default);
+            e.Property(x => x.Theme).HasMaxLength(10);
             e.HasIndex(x => x.Extension).IsUnique();
             e.HasOne(x => x.Role).WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
@@ -135,6 +137,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
                 t.HasCheckConstraint("chk_users_disabled",
                 "(disabled_by_id IS NULL) = (disabled_at IS NULL)");
                 t.HasCheckConstraint("chk_users_language", "language IN ('en', 'sl', 'de', 'sr')");
+                t.HasCheckConstraint("chk_users_theme", "theme IN ('light', 'dark', 'taxi', 'contrast')");
             });
         });
 
@@ -698,6 +701,20 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
             e.Property(x => x.Password).HasMaxLength(2000);
             e.Property(x => x.FromAddress).HasMaxLength(200);
             e.HasData(new MailSettings { Id = MailSettings.SingletonId });
+        });
+
+        b.Entity<Branding>(e =>
+        {
+            e.ToTable("branding", t =>
+            {
+                t.HasCheckConstraint("chk_branding_single", "id = 1");
+                t.HasCheckConstraint("chk_branding_logo", "(logo IS NULL) = (logo_type IS NULL)");
+                t.HasCheckConstraint("chk_branding_logo_dark", "(logo_dark IS NULL) = (logo_dark_type IS NULL)");
+            });
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.LogoType).HasMaxLength(20);
+            e.Property(x => x.LogoDarkType).HasMaxLength(20);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<AppSetting>(e =>

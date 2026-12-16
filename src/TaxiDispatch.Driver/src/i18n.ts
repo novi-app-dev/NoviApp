@@ -6,6 +6,7 @@ export const LANGUAGES = [["sl", "SL"], ["en", "EN"], ["de", "DE"], ["sr", "SR"]
 type Dict = Record<string, string>;
 
 const sl: Dict = {
+  "Theme": "Tema", "Default ({name})": "Privzeta ({name})", "Light": "Svetla", "Dark": "Temna", "Taxi yellow": "Taksi rumena", "High contrast": "Visok kontrast",
   "Busy areas": "Prometna območja",
   "updated {time}": "posodobljeno {time}",
   "Your position is not known yet": "Vaša lokacija še ni znana",
@@ -59,6 +60,7 @@ const sl: Dict = {
 };
 
 const de: Dict = {
+  "Theme": "Design", "Default ({name})": "Standard ({name})", "Light": "Hell", "Dark": "Dunkel", "Taxi yellow": "Taxi-Gelb", "High contrast": "Hoher Kontrast",
   "Busy areas": "Gefragte Gebiete",
   "updated {time}": "aktualisiert {time}",
   "Your position is not known yet": "Ihr Standort ist noch nicht bekannt",
@@ -112,6 +114,7 @@ const de: Dict = {
 };
 
 const sr: Dict = {
+  "Theme": "Tema", "Default ({name})": "Podrazumevana ({name})", "Light": "Svetla", "Dark": "Tamna", "Taxi yellow": "Taksi žuta", "High contrast": "Visok kontrast",
   "Busy areas": "Prometna područja",
   "updated {time}": "ažurirano {time}",
   "Your position is not known yet": "Vaša lokacija još nije poznata",

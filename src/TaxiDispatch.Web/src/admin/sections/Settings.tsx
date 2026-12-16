@@ -42,6 +42,7 @@ export function Settings(_: SectionProps) {
         </p>
         <FormActions canWrite={canWrite} busy={write.busy} isNew={false} />
       </form>
+      <CallCenterForm />
       <DocumentWarnForm />
       <PrebookForm />
       <RideEmailForm />
@@ -397,6 +398,36 @@ export function ShiftForm() {
       <div className="form-grid">
         <NumberField label={t("End a silent shift after (minutes)")} value={minutes} onChange={setMinutes} min={5} max={1440} step={5}
           required disabled={!canWrite} />
+      </div>
+      <FormActions canWrite={canWrite} busy={write.busy} isNew={false} />
+    </form>
+  );
+}
+
+interface CallCenterSetting { showStands: boolean; showZones: boolean }
+
+/** Call center strips under the header (user's choice: admin switches for everyone, both on by default). */
+function CallCenterForm() {
+  const current = useOne<CallCenterSetting>("/api/settings/call-center");
+  const write = useWrite();
+  const canWrite = can("admin");
+  const [value, setValue] = useState<CallCenterSetting>({ showStands: true, showZones: true });
+  useEffect(() => { if (current.data) setValue(current.data); }, [current.data]);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    write.run("/api/settings/call-center", "PUT", value, t("Call center settings saved")).catch(() => {});
+  }
+
+  return (
+    <form className="record" onSubmit={submit}>
+      <div className="record-head"><h2>{t("Call center")}</h2></div>
+      <p className="muted">{t("Strips under the call center's header with the free cars waiting on each stand and in each zone (at most 2 lines each, with a search box). Click a stand or zone for its queue.")}</p>
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        <CheckField label={t("Show the stands strip")} checked={value.showStands}
+          onChange={v => setValue({ ...value, showStands: v })} disabled={!canWrite} />
+        <CheckField label={t("Show the zones strip")} checked={value.showZones}
+          onChange={v => setValue({ ...value, showZones: v })} disabled={!canWrite} />
       </div>
       <FormActions canWrite={canWrite} busy={write.busy} isNew={false} />
     </form>

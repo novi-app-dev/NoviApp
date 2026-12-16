@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { auth } from "../api/client";
 import { LanguagePicker } from "./LanguagePicker";
+import { ThemePicker } from "./ThemePicker";
+import { Brand } from "./Brand";
 import { MessagesButton } from "./Messages";
 import { useLiveConnected } from "../api/live";
 import type { UnitsResponse } from "../api/types";
@@ -25,7 +27,7 @@ export function Header({ units, onNewOrder, children }: Props) {
 
   return (
     <header className="top">
-      <h1>TaxiDispatch</h1>
+      <Brand />
       {onNewOrder && <button className="primary" onClick={onNewOrder} title="F2">{t("+ New order")}{" "}<kbd>F2</kbd></button>}
       {children}
       <MessagesButton />
@@ -39,6 +41,7 @@ export function Header({ units, onNewOrder, children }: Props) {
         <i className="dot" />{live ? t("Live") : t("Polling")}
       </span>
       <LanguagePicker />
+      <ThemePicker />
       <span className="user">{user?.name}</span>
       <button onClick={() => void auth.logout()}>{t("Log out")}</button>
     </header>

@@ -19,6 +19,8 @@ const queryClient = new QueryClient({
 // the user's language first: modules build some labels when they load
 await loadLanguage();
 document.documentElement.lang = currentLang();
+// the colour theme before the first render (no flash); the installation's default + logo follow from the API
+(await import("./theme")).initTheme();
 followOtherWindow();
 // a login that is still alive (refresh cookie) logs this tab in without the form
 await auth.restore();

@@ -5,25 +5,35 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>★</title>
+<script src="/branding.js"></script>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; background: #f3f4f6; font-family: Arial, Helvetica, sans-serif; color: #1f2937; }
-  .card { max-width: 480px; margin: 24px auto; background: #fff; border-radius: 10px; overflow: hidden; }
-  .head { background: #1f2937; color: #fff; padding: 16px 20px; font-size: 18px; font-weight: bold; min-height: 56px; }
+  :root { --page-bg: #f3f4f6; --page-card: #fff; --page-text: #1f2937; --page-muted: #6b7280; --page-soft: #374151;
+    --page-border: #e5e7eb; --page-head: #1f2937; --page-head-text: #fff; --page-accent: transparent; --page-primary: #2563eb; --page-primary-text: #fff; }
+  :root[data-theme="dark"] { --page-bg: #0f1520; --page-card: #1a2230; --page-text: #e6e9ef; --page-muted: #9aa4b2; --page-soft: #c7ced8;
+    --page-border: #2e3a4c; --page-head: #0b0f17; --page-primary: #4f8cff; color-scheme: dark; }
+  :root[data-theme="taxi"] { --page-bg: #f4f1e8; --page-head: #17181c; --page-accent: #ffc72c; --page-primary: #ffc72c; --page-primary-text: #17181c; }
+  :root[data-theme="contrast"] { --page-bg: #fff; --page-text: #000; --page-muted: #222; --page-soft: #000; --page-border: #000; --page-head: #000;
+    --page-primary: #0033cc; }
+  .head { box-shadow: inset 0 -4px 0 var(--page-accent); }
+  .head .brand { display: flex; align-items: center; gap: 10px; }
+  body { margin: 0; background: var(--page-bg); font-family: Arial, Helvetica, sans-serif; color: var(--page-text); }
+  .card { max-width: 480px; margin: 24px auto; background: var(--page-card); border-radius: 10px; overflow: hidden; }
+  .head { background: var(--page-head); color: var(--page-head-text); padding: 16px 20px; font-size: 18px; font-weight: bold; min-height: 56px; }
   .head img { display: block; height: 40px; max-width: 220px; }
   .body { padding: 20px; }
   h1 { font-size: 20px; margin: 0 0 6px; }
-  .muted { color: #6b7280; font-size: 14px; }
+  .muted { color: var(--page-muted); font-size: 14px; }
   .route { margin: 14px 0; font-size: 14px; line-height: 1.6; }
   .route b { display: inline-block; width: 20px; height: 20px; border-radius: 10px; color: #fff; text-align: center;
     font-size: 12px; line-height: 20px; margin-right: 8px; }
   .stars { display: flex; justify-content: center; gap: 6px; margin: 18px 0 6px; }
   .stars button { background: none; border: none; font-size: 42px; line-height: 1; cursor: pointer; color: #d1d5db; padding: 0 2px; }
   .stars button.on { color: #f59e0b; }
-  .label { text-align: center; min-height: 20px; font-size: 14px; color: #374151; }
-  textarea { width: 100%; min-height: 90px; margin-top: 14px; padding: 10px; border: 1px solid #d1d5db; border-radius: 6px;
+  .label { text-align: center; min-height: 20px; font-size: 14px; color: var(--page-soft); }
+  textarea { width: 100%; min-height: 90px; margin-top: 14px; padding: 10px; border: 1px solid var(--page-border); border-radius: 6px; background: var(--page-card); color: var(--page-text);
     font: inherit; font-size: 14px; resize: vertical; }
-  .send { width: 100%; margin-top: 12px; padding: 12px; border: none; border-radius: 6px; background: #2563eb; color: #fff;
+  .send { width: 100%; margin-top: 12px; padding: 12px; border: none; border-radius: 6px; background: var(--page-primary); color: var(--page-primary-text);
     font-size: 16px; cursor: pointer; }
   .send:disabled { opacity: .5; cursor: default; }
   .error { color: #b91c1c; font-size: 14px; margin-top: 10px; }
@@ -86,7 +96,9 @@ async function load() {
   const f = await r.json();
   if (texts[f.language]) { lang = f.language; L = texts[lang]; }
   document.documentElement.lang = lang;
-  $("head").innerHTML = f.hasLogo ? `<img src="/api/ratings/logo" alt="${esc(f.issuerName)}">` : esc(f.issuerName || "Taxi");
+  // the invoice issuer's logo, else the installation's logo (admin Appearance) with the name
+  $("head").innerHTML = f.hasLogo ? `<img src="/api/ratings/logo" alt="${esc(f.issuerName)}">`
+    : `<span class="brand"><img src="/api/branding/logo?dark=true" alt="">${esc(f.issuerName || "Taxi")}</span>`;
   if (!q.get("stars") && f.stars) stars = f.stars;
   $("title").textContent = L.title;
   const when = f.rideAt ? new Date(f.rideAt) : null;

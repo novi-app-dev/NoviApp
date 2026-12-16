@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Taxi">
+  <!-- built-in default logo (an admin can upload the company's own): taxi roof sign over a checker band, map pin -->
+  <rect width="64" height="64" rx="14" fill="#1d2330"/>
+  <path d="M20 14h24l4 9H16z" fill="#ffc72c"/>
+  <rect x="10" y="23" width="44" height="22" rx="5" fill="#ffc72c"/>
+  <g fill="#1d2330">
+    <rect x="10" y="38" width="5.5" height="4"/><rect x="21" y="38" width="5.5" height="4"/>
+    <rect x="32" y="38" width="5.5" height="4"/><rect x="43" y="38" width="5.5" height="4"/>
+    <rect x="15.5" y="42" width="5.5" height="3"/><rect x="26.5" y="42" width="5.5" height="3"/>
+    <rect x="37.5" y="42" width="5.5" height="3"/><rect x="48.5" y="42" width="5.5" height="3"/>
+    <path d="M32 26.5a6 6 0 0 0-6 6c0 4.2 6 9.5 6 9.5s6-5.3 6-9.5a6 6 0 0 0-6-6zm0 8.3a2.3 2.3 0 1 1 0-4.6 2.3 2.3 0 0 1 0 4.6z" transform="translate(0 -3)"/>
+  </g>
+  <rect x="17" y="49" width="30" height="5" rx="2.5" fill="#ffc72c" opacity=".55"/>
+</svg>

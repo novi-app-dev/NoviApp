@@ -549,8 +549,16 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   `GET /api/stands/queues` (any staff) = every stand + cars (skips cars on a ride / blocked vehicle; cars whose title
   matches no vehicle are listed as unknown). Front end `useStandQueues` (key `["units","stand-queues"]` → refreshed by
   the `unitsChanged` push), `components/StandStrip.tsx` (call center row under the header, click = queue list),
+  Call center strips (user's choices): `components/StandStrip.tsx` `AreaStrips` = Stands strip + Zones strip (`GET
+  /api/zones/queues` = `ZoneQueue` via `StandsController.ListAsync`, free cars per zone, `useZoneQueues`), each at most 2
+  lines of chips (`.area-chips` max-height, scrolls) with a search box (`areaMatches` in standLabels.ts, case / accent
+  free, tested); admin switches app_settings `CallCenterShowStands` / `CallCenterShowZones` (missing = on;
+  `GET/PUT /api/settings/call-center`, read staff / write Admin; System settings "Call center").
+  Plus each dispatcher's own "Stands" / "Zones" checkboxes in the call center header (`AreaStripToggles`, only for
+  strips the admin allows; localStorage `taxi.dispatch.hideStands` / `hideZones`).
   `components/StandLayer.tsx` (map window: purple stand outlines with "NAME · n" labels, click = queue popup; not
-  clickable while picking).
+  clickable while picking). Labels by view (`src/standLabels.ts`, tested): ≤ 30 stands in view = all labelled, else only
+  those with cars (if ≤ 30), else none (Vienna has 372 stands).
   Car suggestion (`Services/Units/CarSuggester.cs`, scoped): free car with an unblocked vehicle, a driver, no ride and ALL
   requests, in this order: 1. first such car in the pickup stand's queue (`QueuePosition` = its place), 2. backup stand
   chain, 3. fastest in the pickup zone, 4. backup zones 1–5 in order — zone steps only within the PICKUP zone's limits
@@ -574,6 +582,42 @@ EF Core 10 Code First + Npgsql, PostgreSQL 18. Repo: https://github.com/JustPoki
   tools/push-novi.sh` pushes a filtered copy of main to novi-app-dev/NoviApp (history rewritten the same way every run,
   so it stays a fast-forward): without SeedData/metro, Metro's data in the old *.Seed.cs / schema.sql versions,
   driver names and the feed URL. After a commit: `git push origin main` then `bash tools/push-novi.sh`.
+  Novi = Vienna (user's choice: its data only in NoviApp): `SeedData/novi/` is gitignored here, built by
+  `python tools/novi-seed.py <kassa-at-map-tables.sql>` (Downloads; districts → zones, taxi stands → stands with a 12 m
+  strip + 150 m circle, Vienna addresses → 150 681 POIs; CC BY 4.0 credit via `Map:Attribution`); `tools/novi-filter.py`
+  adds the local folder to every commit whose `.gitignore` has the marker line (and drops that line in NoviApp), so a
+  change of the Novi files needs `push-novi.sh --force`. Per-installation settings (compose / .env): `MAP_NAME`
+  (Geofabrik europe/<name>, default slovenia) + `OSRM_VOLUME` / `NOMINATIM_VOLUME`, `NOMINATIM_COUNTRIES`
+  (`Nominatim:CountryCodes`, default si), `PHONE_COUNTRY_CODE`, `TIME_ZONE`, `MAP_ATTRIBUTION`, `MAP_CENTER` (`Map:Center` "lat,lng" in
+  `/api/units/map-config` → every empty map opens there: web `components/MapStart.tsx`, map.html, driver app; default
+  Ljubljana); Novi's values in SeedData/README.
+- Colour themes + logo (user's choices: each user picks a theme, admin sets the installation default; themes Light /
+  Dark / Taxi yellow / High contrast; built-in logo that the admin can replace; dispatcher screens, partner portal,
+  driver app and the customer pages): `users.theme` (NULL = default, `chk_users_theme`) + app_settings `DefaultTheme`
+  + one-row `branding` (logo bytea, logo_type, updated_by/at; migration `ThemesAndLogo`), names in
+  `Infrastructure/Themes.cs`. API: anonymous `GET /api/branding` {defaultTheme, themes, hasLogo, logoVersion} and
+  `GET /api/branding/logo` (own logo, else `wwwroot/logo.svg`); Admin `PUT /api/branding/theme`, `PUT|DELETE
+  /api/branding/logo` (PNG / JPEG / WebP ≤ 500 KB); own `PUT /api/auth/theme {theme|null}`; `UserDto.Theme` (login /
+  refresh apply it); `GET /api/driver/settings` has `theme` (default). Web: CSS variables in styles.css with
+  `:root[data-theme=dark|taxi|contrast]` blocks (new colours = a variable, never a hard-coded tint), `src/theme.ts`
+  (`initTheme` in main.tsx, localStorage taxi.theme / taxi.theme.default, `effectiveTheme`, tested),
+  `components/Brand.tsx` (logo + title in every header), `ThemePicker` next to the language picker, admin Settings →
+  "Appearance" (`admin/sections/Appearance.tsx`: theme cards, logo upload / built-in). Customer pages `rate.html` /
+  `track.html`: `wwwroot/branding.js` sets the default theme (`--page-*` variables); the invoice logo wins, else the
+  branding logo + issuer name. Driver app: `PALETTES` + mutable `colours` + `setPalette` in `components/ui.tsx`
+  (`surface` for sheets / cards, `onPrimary` for text on the primary colour, `textOn()`; `styles` rebuilt), themed
+  `Text` from ui.tsx (RN default text is black), `src/theme.ts` (own pick in secure-store, menu "Theme"; installation
+  default remembered from the settings), `_layout` re-mounts the screens on a change; login shows the uploaded logo
+  (the built-in SVG can't be shown in RN → app icon); dark map tiles dimmed. Tests `BrandingTests`, `theme.test.ts`.
+  Installation name (user's request, e.g. "Novi"): app_settings `AppName` (missing = "TaxiDispatch"), `GET /api/branding`
+  `name`, Admin `PUT /api/branding/name {name}` (≤ 40, empty = default), Appearance "Name" field; web `appName()` in
+  theme.ts → headers (`Brand`), login, admin title, document.title. User's rule: an uploaded logo stands alone
+  (no name next to it; `hasOwnLogo()`, admin shows "Admin" after it); the built-in logo gets the name.
+  Logo for dark backgrounds (user's request): `branding.logo_dark` / `logo_dark_type` (`BrandingDarkLogo`),
+  `PUT|DELETE /api/branding/logo/dark` (Admin), `GET /api/branding/logo?dark=true` (dark one, else the normal logo),
+  `BrandingDto.HasDarkLogo`. Web `logoUrl("header" | "page")` / `isDarkBackground` (theme.ts, tested): headers are dark in
+  dark + taxi, pages only in dark; customer pages' heads are always dark (`?dark=true`); driver app login in dark.
+  Novi has both logos cut to transparent PNGs from the user's picture (only in its database). Set per installation in its database, not in code.
 
 ## Decisions already made by the user (don't re-ask)
 - Phone numbers may have no owner; owner is client OR company (never both). Counters live on `phone_numbers`.

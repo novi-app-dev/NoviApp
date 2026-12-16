@@ -1,11 +1,11 @@
 import { setAudioModeAsync, useAudioPlayer } from "expo-audio";
 import { useEffect, useState } from "react";
-import { Text, Vibration, View } from "react-native";
+import { Vibration, View } from "react-native";
 import type { Offer, Route } from "../api";
 import { countdownFraction, priceRange, secondsLeft } from "../format";
 import { session } from "../api";
 import { dateTime, t } from "../i18n";
-import { Button, Sheet, colours, styles } from "./ui";
+import { Button, Sheet, colours, styles, Text } from "./ui";
 
 // The offer: full-width card over the map with a countdown bar, sound + vibration until answered (Uber / Bolt / DiDi).
 
@@ -74,7 +74,7 @@ export default function OfferCard({ offer, toPickup, onAccept, onDecline, busy }
 
 function Chip({ text, strong, warn }: { text: string; strong?: boolean; warn?: boolean }) {
   return (
-    <View style={{ backgroundColor: warn ? "#fef3c7" : "#f3f4f6", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 }}>
+    <View style={{ backgroundColor: warn ? "#fef3c7" : colours.bg, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 }}>
       <Text style={{ fontSize: 14, fontWeight: strong ? "700" : "500", color: warn ? "#92400e" : colours.text }}>{text}</Text>
     </View>
   );

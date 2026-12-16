@@ -17,6 +17,9 @@ public class User
     /// <summary>Screen language: en (default), sl, de, sr (Serbian, Latin). Also the language of the API's error messages.</summary>
     public string Language { get; set; } = Languages.Default;
 
+    /// <summary>Colour theme the user picked (<see cref="Themes"/>); NULL = the installation's default (admin).</summary>
+    public string? Theme { get; set; }
+
     public int RoleId { get; set; }
     public Role Role { get; set; } = null!;
 

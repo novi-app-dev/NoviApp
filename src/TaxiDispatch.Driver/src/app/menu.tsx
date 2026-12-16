@@ -1,17 +1,21 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api, post, saveSession, session, type Me, type Message, type Shift } from "../api";
 import { money } from "../format";
 import { LANGUAGES, t } from "../i18n";
 import { disconnectLive } from "../live";
 import { stopTracking } from "../location";
-import { Button, colours, styles } from "../components/ui";
+import { Button, colours, styles, Text, type ThemeName } from "../components/ui";
+import { installationTheme, ownTheme, setOwnTheme } from "../theme";
 import { useAppSettings } from "../settings";
 
 // Menu: messages, earnings, stands, zones, language, End shift, Log out.
+const THEMES: ThemeName[] = ["light", "dark", "taxi", "contrast"];
+const themeLabel = (k: ThemeName) => t({ light: "Light", dark: "Dark", taxi: "Taxi yellow", contrast: "High contrast" }[k]);
+
 export default function Menu() {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -64,7 +68,7 @@ export default function Menu() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colours.bg }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, backgroundColor: colours.white }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, backgroundColor: colours.surface }}>
         <Pressable onPress={() => router.back()} hitSlop={12}><Text style={{ fontSize: 26 }}>‹</Text></Pressable>
         <Text style={[styles.h1, { fontSize: 20 }]}>{t("Menu")}</Text>
       </View>
@@ -83,10 +87,23 @@ export default function Menu() {
         <View style={{ flexDirection: "row", gap: 8 }}>
           {LANGUAGES.map(([code, label]) => (
             <Pressable key={code} onPress={() => language(code)}
-              style={{ flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: session.lang === code ? colours.primary : colours.white }}>
-              <Text style={{ textAlign: "center", fontWeight: "800", color: session.lang === code ? colours.white : colours.text }}>{label}</Text>
+              style={{ flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: session.lang === code ? colours.primary : colours.surface }}>
+              <Text style={{ textAlign: "center", fontWeight: "800", color: session.lang === code ? colours.onPrimary : colours.text }}>{label}</Text>
             </Pressable>
           ))}
+        </View>
+        <Text style={[styles.muted, { marginTop: 8 }]}>{t("Theme")}</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {([[null, t("Default ({name})", { name: themeLabel(installationTheme()) })], ...THEMES.map(k => [k, themeLabel(k)])] as [ThemeName | null, string][])
+            .map(([key, label]) => {
+              const on = ownTheme() === key;
+              return (
+                <Pressable key={key ?? "default"} onPress={() => void setOwnTheme(key)}
+                  style={{ flexBasis: "47%", flexGrow: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: on ? colours.primary : colours.surface }}>
+                  <Text style={{ textAlign: "center", fontWeight: "800", color: on ? colours.onPrimary : colours.text }}>{label}</Text>
+                </Pressable>
+              );
+            })}
         </View>
         <View style={{ height: 16 }} />
         {shift.data && <Button title={t("End shift")} onPress={confirmEnd} colour={colours.dark} busy={busy} />}

@@ -135,6 +135,17 @@ public class AuthController(TaxiDbContext db, IPasswordHasher<User> hasher, Toke
         return NoContent();
     }
 
+    /// <summary>The logged-in user's own colour theme (light, dark, taxi, contrast); null = the installation's default.</summary>
+    [HttpPut("theme")]
+    [Authorize(Policy = Policies.AnyUser)]
+    public async Task<IActionResult> SetTheme(ThemeRequest req)
+    {
+        if (req.Theme is not null && !Themes.IsSupported(req.Theme)) return ValidationProblem("Theme must be light, dark, taxi or contrast");
+        if (await Db.Users.Where(u => u.Id == ActingUserId).ExecuteUpdateAsync(s => s.SetProperty(u => u.Theme, req.Theme)) == 0)
+            return NoActingUser();
+        return NoContent();
+    }
+
     private ObjectResult InvalidLogin() =>
         Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Wrong username or password");
 
@@ -154,5 +165,8 @@ public record LoginRequest([Required] string Username, [Required] string Passwor
 public record LoginResponse(string Token, DateTime ExpiresAt, UserDto User);
 
 public record LanguageRequest([Required] string Language);
+
+/// <summary>Theme null = follow the installation's default.</summary>
+public record ThemeRequest(string? Theme);
 
 public record ChangePasswordRequest([Required] string CurrentPassword, [Required, MinLength(8)] string NewPassword);

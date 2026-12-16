@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api, post, type Message } from "../api";
 import { dateTime, t } from "../i18n";
-import { Button, colours, styles } from "../components/ui";
+import { Button, colours, styles, Text } from "../components/ui";
 
 // Chat with dispatch: the thread, predefined replies (admin "Predefined messages – driver") and a text box.
 export default function Messages() {
@@ -44,7 +44,7 @@ export default function Messages() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colours.bg }}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, backgroundColor: colours.white }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, backgroundColor: colours.surface }}>
           <Pressable onPress={() => router.back()} hitSlop={12}><Text style={{ fontSize: 26 }}>‹</Text></Pressable>
           <Text style={[styles.h1, { fontSize: 20 }]}>{t("Messages")}</Text>
         </View>
@@ -58,10 +58,10 @@ export default function Messages() {
           renderItem={({ item: m }) => {
             const mine = m.direction === "FromDriver";
             return (
-              <View style={{ alignSelf: mine ? "flex-end" : "flex-start", maxWidth: "85%", backgroundColor: mine ? colours.primary : colours.white,
+              <View style={{ alignSelf: mine ? "flex-end" : "flex-start", maxWidth: "85%", backgroundColor: mine ? colours.primary : colours.surface,
                 borderRadius: 14, padding: 10, gap: 2 }}>
                 {!mine && <Text style={{ fontSize: 12, fontWeight: "700", color: colours.muted }}>{m.broadcastId ? `📢 ${t("To all drivers")}` : (m.sentBy ?? t("Dispatch"))}</Text>}
-                <Text style={{ fontSize: 16, color: mine ? colours.white : colours.text }}>{m.text}</Text>
+                <Text style={{ fontSize: 16, color: mine ? colours.onPrimary : colours.text }}>{m.text}</Text>
                 <Text style={{ fontSize: 11, color: mine ? "#dbeafe" : colours.muted, textAlign: "right" }}>
                   {dateTime(m.sentAt)}{m.rideId ? ` · #${m.rideId}` : ""}
                 </Text>
@@ -74,14 +74,14 @@ export default function Messages() {
             style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
             {canned.data.map(c => (
               <Pressable key={c.id} onPress={() => send(c.text)} disabled={busy}
-                style={{ borderWidth: 1, borderColor: colours.primary, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colours.white }}>
+                style={{ borderWidth: 1, borderColor: colours.primary, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colours.surface }}>
                 <Text style={{ color: colours.primary, fontWeight: "600" }}>{c.text}</Text>
               </Pressable>
             ))}
           </ScrollView>
         )}
         {error && <Text style={[styles.error, { paddingHorizontal: 12 }]}>{error}</Text>}
-        <View style={{ flexDirection: "row", gap: 8, padding: 12, backgroundColor: colours.white }}>
+        <View style={{ flexDirection: "row", gap: 8, padding: 12, backgroundColor: colours.surface }}>
           <TextInput style={[styles.input, { flex: 1 }]} value={text} onChangeText={setText} placeholder={t("Write a message…")}
             placeholderTextColor={colours.muted} maxLength={500} multiline />
           <Button title={t("Send")} onPress={() => send(text)} busy={busy} disabled={!text.trim()} />

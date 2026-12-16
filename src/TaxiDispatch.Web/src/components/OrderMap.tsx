@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { useMapConfig } from "../api/hooks";
+import { MapStart, useStartCenter } from "./MapStart";
 import type { NearestUnit } from "../api/types";
 import { stopIcon, type LatLng } from "./DispatchMap";
 
@@ -17,18 +18,18 @@ interface Props {
   onPick: (p: LatLng) => void;
 }
 
-const CENTER: LatLng = [46.0569, 14.5058];
-
 /**
  * Small map in the order form: pickup (A), destination (B), the route, and the nearest suitable free cars.
  * While 📍 is pressed a click sets that address here (the map screen takes the click too).
  */
 export function OrderMap({ pickup, destination, stops, route, cars, likely, picking, onPick }: Props) {
   const tiles = useMapConfig();
+  const startCenter = useStartCenter();
   return (
     // MapContainer ignores className changes after mount, so the picking look sits on a wrapper
     <div className={`order-map-wrap${picking ? " picking" : ""}`}>
-    <MapContainer center={pickup ?? CENTER} zoom={13} className="order-map" zoomControl={false} attributionControl={false}>
+    <MapContainer center={pickup ?? startCenter} zoom={13} className="order-map" zoomControl={false} attributionControl={false}>
+      {!pickup && <MapStart />}
       {tiles.data && <TileLayer url={tiles.data.tileUrl} maxZoom={19} />}
       <ClickPicker active={picking} onPick={onPick} />
       <Fit points={[pickup, destination, ...stops, ...cars.map(c => [c.lat, c.lng] as LatLng)]} />

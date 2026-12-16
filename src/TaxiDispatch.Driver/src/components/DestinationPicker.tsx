@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, type Place } from "../api";
 import { shortPlace } from "../format";
 import { t } from "../i18n";
-import { Button, colours, styles } from "./ui";
+import { Button, colours, styles, Text } from "./ui";
 
 // The passenger says where to go: type → places (★ = saved place) and map addresses → tap one.
 export default function DestinationPicker({ onPick, onClose, busy, error }: {
@@ -33,7 +33,7 @@ export default function DestinationPicker({ onPick, onClose, busy, error }: {
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,.35)" }}>
-        <View style={{ backgroundColor: colours.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20,
+        <View style={{ backgroundColor: colours.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20,
           paddingBottom: 20 + insets.bottom, gap: 12, maxHeight: "85%" }}>
           <Text style={styles.h1}>{t("Destination")}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

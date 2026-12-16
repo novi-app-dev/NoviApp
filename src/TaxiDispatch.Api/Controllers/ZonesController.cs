@@ -6,6 +6,7 @@ using TaxiDispatch.Api.Data;
 using TaxiDispatch.Api.Entities;
 using TaxiDispatch.Api.Infrastructure;
 using TaxiDispatch.Api.Services;
+using TaxiDispatch.Api.Services.Units;
 
 namespace TaxiDispatch.Api.Controllers;
 
@@ -20,6 +21,15 @@ public class ZonesController(TaxiDbContext db, MapAreas areas) : ApiControllerBa
     [HttpGet("{id:int}")]
     public async Task<ActionResult<Zone>> Get(int id) =>
         await Db.Zones.AsNoTracking().FirstOrDefaultAsync(z => z.Id == id) is { } z ? z : NotFound();
+
+    /// <summary>
+    /// Every zone with the free cars inside it in arrival order (<see cref="ZoneQueue"/>; call center zones strip), same
+    /// rules as the stand queues.
+    /// </summary>
+    [HttpGet("queues")]
+    public async Task<List<StandQueueDto>> Queues([FromServices] ZoneQueue queue, [FromServices] UnitTracker tracker,
+        CancellationToken ct)
+        => await StandsController.ListAsync(Db, (await areas.GetAsync(ct)).Zones, queue.Current(), tracker, ct);
 
     /// <summary>Which zone and which stand (by its address polygon) a point lies in; null when none.</summary>
     [HttpGet("locate")]

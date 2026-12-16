@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useKeepAwake } from "expo-keep-awake";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, AppState, Modal, Pressable, Text, View } from "react-native";
+import { Alert, AppState, Modal, Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   api, post, session, type Earnings, type HeatMap, type Message, type Offer, type Ride, type Route, type Shift, type StandPlace,
@@ -12,7 +12,7 @@ import FinishSheet from "../components/FinishSheet";
 import Map, { type HeatShape, type Pin } from "../components/Map";
 import OfferCard from "../components/OfferCard";
 import RidePanel from "../components/RidePanel";
-import { Button, Row, Sheet, colours, styles } from "../components/ui";
+import { Button, Row, Sheet, colours, styles, Text } from "../components/ui";
 import { useAppSettings } from "../settings";
 import { hexCorners, isoDay, money, routePoints } from "../format";
 import { t } from "../i18n";
@@ -175,7 +175,7 @@ export default function Home() {
               {online ? t("You are online") : t("You are offline")}{shift.data?.vehicle ? ` · ${shift.data.vehicle}` : ""}
             </Text>
           </View>
-          <Pressable onPress={() => router.push("/earnings")} style={[pill, { backgroundColor: colours.white }]}>
+          <Pressable onPress={() => router.push("/earnings")} style={[pill, { backgroundColor: colours.surface }]}>
             <Text style={{ fontWeight: "800", fontSize: 15 }}>{money(earnings.data?.earned ?? 0, session.lang)}</Text>
           </Pressable>
         </View>
@@ -188,7 +188,7 @@ export default function Home() {
         )}
         {heatWanted && heatMap.data && (
           <View style={{ alignItems: "center", marginTop: 6 }} pointerEvents="none">
-            <View style={[pill, { backgroundColor: colours.white, height: 34 }]}>
+            <View style={[pill, { backgroundColor: colours.surface, height: 34 }]}>
               <Text style={{ fontWeight: "700" }}>🔥 {t("Busy areas")} · {t("updated {time}", {
                 time: new Date(heatMap.data.at).toLocaleTimeString(session.lang, { hour: "2-digit", minute: "2-digit" }) })}</Text>
               {["#fde68a", "#fb923c", "#dc2626"].map(c => <View key={c} style={{ width: 14, height: 14, borderRadius: 3, backgroundColor: c }} />)}
@@ -249,7 +249,7 @@ export default function Home() {
       {summary && (
         <Modal visible transparent animationType="fade" onRequestClose={() => setSummary(null)}>
           <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,.45)", justifyContent: "center", padding: 24 }}>
-            <View style={{ backgroundColor: colours.white, borderRadius: 20, padding: 20, gap: 6 }}>
+            <View style={{ backgroundColor: colours.surface, borderRadius: 20, padding: 20, gap: 6 }}>
               <Text style={[styles.h1, { textAlign: "center", marginBottom: 8 }]}>✅ {t("Ride finished")}</Text>
               <Row label={t("Price")} value={money(summary.finalPrice, session.lang)} strong />
               {summary.paymentType && <Row label={t("Payment")} value={summary.paymentType} />}
@@ -267,7 +267,7 @@ export default function Home() {
 }
 
 const round = {
-  width: 48, height: 48, borderRadius: 24, backgroundColor: colours.white, alignItems: "center", justifyContent: "center",
+  width: 48, height: 48, borderRadius: 24, backgroundColor: colours.surface, alignItems: "center", justifyContent: "center",
   elevation: 6, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 6,
 } as const;
 const pill = {

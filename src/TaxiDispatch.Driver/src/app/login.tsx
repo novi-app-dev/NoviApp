@@ -1,11 +1,12 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View, Image } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Constants from "expo-constants";
 import { ApiError, api, cleanServer, loadSession, saveSession, session, type Me } from "../api";
 import { LANGUAGES, t } from "../i18n";
-import { Button, colours, styles } from "../components/ui";
+import { Button, colours, styles, Text } from "../components/ui";
+import { effectiveTheme } from "../theme";
 
 /** Test builds prefill this (app.json expo.extra.defaultServer = this PC's LAN address); the driver can still change it. */
 const defaultServer: string = Constants.expoConfig?.extra?.defaultServer ?? "";
@@ -50,12 +51,13 @@ export default function Login() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colours.dark }}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24, gap: 14 }} keyboardShouldPersistTaps="handled">
-          <Text style={{ color: colours.white, fontSize: 34, fontWeight: "900", textAlign: "center" }}>🚕 Taxi Driver</Text>
+          <Logo server={server} />
+          <Text style={{ color: colours.white, fontSize: 34, fontWeight: "900", textAlign: "center" }}>Taxi Driver</Text>
           <View style={{ flexDirection: "row", justifyContent: "center", gap: 8, marginBottom: 12 }}>
             {LANGUAGES.map(([code, label]) => (
               <Pressable key={code} onPress={() => language(code)}
                 style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: session.lang === code ? colours.primary : "#374151" }}>
-                <Text style={{ color: colours.white, fontWeight: "700" }}>{label}</Text>
+                <Text style={{ color: session.lang === code ? colours.onPrimary : colours.white, fontWeight: "700" }}>{label}</Text>
               </Pressable>
             ))}
           </View>
@@ -78,4 +80,28 @@ export default function Login() {
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
+}
+
+/**
+ * The installation's logo from the server (admin Appearance) when it has its own; the built-in one is an SVG, which
+ * React Native can't show, so then the app icon.
+ */
+function Logo({ server }: { server: string }) {
+  const [own, setOwn] = useState<string | null>(null);
+  useEffect(() => {
+    if (!server) { setOwn(null); return; }
+    const base = (/^https?:\/\//.test(server) ? server : `http://${server}`).replace(/\/+$/, "");
+    let live = true;
+    fetch(`${base}/api/branding`).then(r => r.ok ? r.json() : null)
+      .then((b: { hasLogo: boolean; hasDarkLogo?: boolean; logoVersion: string } | null) => {
+        if (!live) return;
+        // dark theme: the logo for dark backgrounds when one is uploaded
+        const dark = effectiveTheme() === "dark" && !!b?.hasDarkLogo;
+        setOwn(b?.hasLogo || dark ? `${base}/api/branding/logo?v=${b!.logoVersion}${dark ? "&dark=true" : ""}` : null);
+      })
+      .catch(() => { if (live) setOwn(null); });
+    return () => { live = false; };
+  }, [server]);
+  return <Image source={own ? { uri: own } : require("../../assets/icon.png")} resizeMode="contain"
+    style={{ width: own ? 220 : 96, height: 96, alignSelf: "center", borderRadius: own ? 0 : 20 }} />;
 }

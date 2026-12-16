@@ -9,6 +9,11 @@ public class AppSetting
     public const string CommissionPercent = "CommissionPercent";
     public const string DocumentWarnDays = "DocumentWarnDays";
 
+    /// <summary>Colour theme of users who picked none (light / dark / taxi / contrast; missing row = light). Admin "Appearance".</summary>
+    public const string DefaultTheme = "DefaultTheme";
+    /// <summary>The installation's name in the headers, login and browser tab (admin Appearance); missing = "TaxiDispatch".</summary>
+    public const string AppName = "AppName";
+
     /// <summary>Seconds a driver logged in to a car has to accept / decline an offered ride, then it goes back to Ordered. Default 30, 0 = off.</summary>
     public const string RideOfferTimeoutSeconds = "RideOfferTimeoutSeconds";
 
@@ -44,6 +49,10 @@ public class AppSetting
 
     /// <summary>"true" / "false": drivers get the heat map of busy areas (🔥 on the map; missing row = off).</summary>
     public const string DriverAppHeatMap = "DriverAppHeatMap";
+
+    /// <summary>"true" / "false": the call center shows the stands strip / the zones strip under the header (missing row = on).</summary>
+    public const string CallCenterShowStands = "CallCenterShowStands";
+    public const string CallCenterShowZones = "CallCenterShowZones";
 
     public string Key { get; set; } = null!;
     public string Value { get; set; } = null!;

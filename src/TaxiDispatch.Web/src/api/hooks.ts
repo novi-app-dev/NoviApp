@@ -40,6 +40,20 @@ export const useStandQueues = () => {
   return useQuery({ queryKey: ["units", "stand-queues"], queryFn: () => api<StandQueue[]>("/api/stands/queues"), refetchInterval });
 };
 
+/** Free cars per zone in arrival order (call center zones strip); refreshed with the cars like the stand queues. */
+export const useZoneQueues = (enabled = true) => {
+  const refetchInterval = usePollMs();
+  return useQuery({ queryKey: ["units", "zone-queues"], queryFn: () => api<StandQueue[]>("/api/zones/queues"), refetchInterval, enabled });
+};
+
+/** Call center switches (admin System settings): stands / zones strips under the header. */
+export const useCallCenterSetting = () =>
+  useQuery({
+    queryKey: ["settings", "call-center"],
+    queryFn: () => api<{ showStands: boolean; showZones: boolean }>("/api/settings/call-center"),
+    staleTime: 60_000,
+  });
+
 /** "Send ahead" minutes for pre-booked rides (choices + preselected), from the System settings. */
 export const usePrebookSetting = () =>
   useQuery({
@@ -97,12 +111,12 @@ export const useNearest = (ride: Ride | undefined) =>
     refetchInterval: 10000,
   });
 
-/** Map tiles (Map:TileUrl); OpenStreetMap when the API can't be asked. */
+/** Map tiles (Map:TileUrl) + where an empty map opens (Map:Center); OpenStreetMap / no center when the API can't be asked. */
 export const useMapConfig = () =>
   useQuery({
     queryKey: ["map-config"],
-    queryFn: () => api<{ tileUrl: string; attribution: string }>("/api/units/map-config", { anonymous: true })
-      .catch(() => ({ tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: t("© OpenStreetMap contributors") })),
+    queryFn: () => api<{ tileUrl: string; attribution: string; center?: number[] }>("/api/units/map-config", { anonymous: true })
+      .catch(() => ({ tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: t("© OpenStreetMap contributors"), center: undefined })),
     staleTime: Infinity,
   });
 

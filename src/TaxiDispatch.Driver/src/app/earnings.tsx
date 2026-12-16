@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api, session, type Earnings as EarningsDto, type Rating, type RideLine } from "../api";
 import { money, periodRange, type Period } from "../format";
 import { dateTime, t } from "../i18n";
-import { Row, colours, styles } from "../components/ui";
+import { Row, colours, styles, Text } from "../components/ui";
 
 const PERIODS: [Period, string][] = [["today", "Today"], ["week", "This week"], ["month", "This month"]];
 
@@ -24,15 +24,15 @@ export default function Earnings() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colours.bg }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, backgroundColor: colours.white }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, backgroundColor: colours.surface }}>
         <Pressable onPress={() => router.back()} hitSlop={12}><Text style={{ fontSize: 26 }}>‹</Text></Pressable>
         <Text style={[styles.h1, { fontSize: 20 }]}>{t("Earnings")}</Text>
       </View>
       <ScrollView contentContainerStyle={{ padding: 12, gap: 12 }}>
-        <View style={{ flexDirection: "row", backgroundColor: "#e5e7eb", borderRadius: 12, padding: 4 }}>
+        <View style={{ flexDirection: "row", backgroundColor: colours.line, borderRadius: 12, padding: 4 }}>
           {PERIODS.map(([p, label]) => (
             <Pressable key={p} onPress={() => setPeriod(p)}
-              style={{ flex: 1, paddingVertical: 10, borderRadius: 9, backgroundColor: period === p ? colours.white : "transparent" }}>
+              style={{ flex: 1, paddingVertical: 10, borderRadius: 9, backgroundColor: period === p ? colours.surface : "transparent" }}>
               <Text style={{ textAlign: "center", fontWeight: period === p ? "800" : "500" }}>{t(label)}</Text>
             </Pressable>
           ))}
@@ -97,4 +97,4 @@ export default function Earnings() {
   );
 }
 
-const card = { backgroundColor: colours.white, borderRadius: 14, padding: 16, gap: 4 } as const;
+const card = { backgroundColor: colours.surface, borderRadius: 14, padding: 16, gap: 4 } as const;

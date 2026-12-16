@@ -1,12 +1,12 @@
 import * as SecureStore from "expo-secure-store";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, Text, TextInput, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api, post, saveSession, type Me, type Shift } from "../api";
 import { askLocation, setUpNotifications, startTracking } from "../location";
 import { t } from "../i18n";
-import { Button, colours, styles } from "../components/ui";
+import { Button, colours, styles, Text } from "../components/ui";
 
 /** One id per app install (the shift remembers which phone started it). */
 async function deviceId(): Promise<string> {

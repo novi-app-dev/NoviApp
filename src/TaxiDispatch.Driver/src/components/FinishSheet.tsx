@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, session, type PaymentType, type Ride } from "../api";
 import { parsePrice, priceRange } from "../format";
 import { t } from "../i18n";
-import { Button, colours, styles } from "./ui";
+import { Button, colours, styles, Text } from "./ui";
 
 // End ride: the driver types the taximeter amount (user's choice; the info price is the hint) and confirms how the
 // passenger paid (preselected from the order; company rides paid later by invoice stay locked).
@@ -33,7 +33,7 @@ export default function FinishSheet({ ride, onFinish, onClose, busy, error }: {
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,.35)", paddingBottom: keyboard }}>
-        <View style={{ backgroundColor: colours.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 20 + (keyboard ? 0 : insets.bottom), gap: 14 }}>
+        <View style={{ backgroundColor: colours.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 20 + (keyboard ? 0 : insets.bottom), gap: 14 }}>
           <Text style={styles.h1}>{t("End ride")}</Text>
           <Text style={styles.muted}>{t("Taximeter amount")}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -59,7 +59,7 @@ export default function FinishSheet({ ride, onFinish, onClose, busy, error }: {
                   return (
                     <Pressable key={p.id} onPress={() => setPayment(p.id)} disabled={busy}
                       style={{ flex: 1, minHeight: 52, borderRadius: 12, borderWidth: 2, alignItems: "center", justifyContent: "center",
-                        borderColor: on ? colours.primary : colours.line, backgroundColor: on ? "#dbeafe" : colours.white }}>
+                        borderColor: on ? colours.primary : colours.line, backgroundColor: on ? "#dbeafe" : colours.surface }}>
                       <Text style={{ fontSize: 17, fontWeight: on ? "800" : "600", color: on ? colours.primary : colours.text }}>
                         {p.code === "CASH" ? "💶 " : p.code === "CARD" ? "💳 " : ""}{paymentLabel(p)}
                       </Text>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
 import { WebView } from "react-native-webview";
+import { effectiveTheme } from "../theme";
 import { api, session } from "../api";
 
 // Full-screen map: Leaflet in a web view with the same OSM tiles as the dispatcher map (no map key needed).
@@ -27,18 +28,18 @@ interface Props {
   heat?: HeatShape[] | null;
 }
 
-const html = (tiles: string, attribution: string) => `<!DOCTYPE html><html><head>
+const html = (tiles: string, attribution: string, center: number[], dark: boolean) => `<!DOCTYPE html><html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<style>html,body,#map{height:100%;margin:0}.leaflet-control-attribution{font-size:9px}
+<style>html,body,#map{height:100%;margin:0}${dark ? ".leaflet-tile-pane{filter:brightness(.8) contrast(1.05)}#map{background:#1a2230}" : ""}.leaflet-control-attribution{font-size:9px}
 .car{width:34px;height:34px;display:flex;align-items:center;justify-content:center}
 .car div{width:0;height:0;border-left:11px solid transparent;border-right:11px solid transparent;border-bottom:26px solid #2563eb;
  filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
 .dot{width:18px;height:18px;border-radius:9px;background:#2563eb;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 .pin{width:30px;height:30px;border-radius:15px;color:#fff;font:bold 15px/30px Arial;text-align:center;border:2px solid #fff;
  box-shadow:0 1px 4px rgba(0,0,0,.4)}</style></head><body><div id="map"></div><script>
-var map=L.map('map',{zoomControl:false,attributionControl:true}).setView([46.0569,14.5058],13);
+var map=L.map('map',{zoomControl:false,attributionControl:true}).setView(${JSON.stringify(center)},13);
 L.tileLayer(${JSON.stringify(tiles)},{maxZoom:19,attribution:${JSON.stringify(attribution)}}).addTo(map);
 map.createPane('heat');map.getPane('heat').style.zIndex=350;map.getPane('heat').style.pointerEvents='none';
 var heatLayer=L.layerGroup().addTo(map),HEAT=['#fde68a','#fb923c','#dc2626'];
@@ -74,11 +75,11 @@ window.addEventListener('message',function(e){update(JSON.parse(e.data))});
 
 export default function Map({ me, pins, line, fitKey, recenter, bottom, heat }: Props & { recenter?: number }) {
   const ref = useRef<InstanceType<typeof Web>>(null);
-  const [tiles, setTiles] = useState<{ tileUrl: string; attribution: string } | null>(null);
+  const [tiles, setTiles] = useState<{ tileUrl: string; attribution: string; center?: number[] } | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    api<{ tileUrl: string; attribution: string }>("/api/units/map-config")
+    api<{ tileUrl: string; attribution: string; center?: number[] }>("/api/units/map-config")
       .then(setTiles)
       .catch(() => setTiles({ tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: "© OpenStreetMap contributors" }));
   }, []);
@@ -104,7 +105,7 @@ export default function Map({ me, pins, line, fitKey, recenter, bottom, heat }: 
       ref={ref}
       style={StyleSheet.absoluteFill}
       originWhitelist={["*"]}
-      source={{ html: html(tiles.tileUrl, tiles.attribution), baseUrl: session.server || "https://localhost" }}
+      source={{ html: html(tiles.tileUrl, tiles.attribution, tiles.center?.length === 2 ? tiles.center : [46.0569, 14.5058], effectiveTheme() === "dark"), baseUrl: session.server || "https://localhost" }}
       onLoadEnd={() => setReady(true)}
       javaScriptEnabled
       setSupportMultipleWindows={false}

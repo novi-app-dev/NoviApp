@@ -1,10 +1,10 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, Linking, Pressable, Text, View } from "react-native";
+import { Alert, Linking, Pressable, View } from "react-native";
 import { saveSession, session, type Ride, type Route } from "../api";
 import { clock, navigationUrl, noShowAllowed, priceRange } from "../format";
 import { dateTime, t } from "../i18n";
-import { Button, Sheet, SwipeButton, colours, styles } from "./ui";
+import { Button, Sheet, SwipeButton, colours, styles, Text } from "./ui";
 
 // The accepted ride: to the customer (Navigate / Call / Message, swipe Arrived) → waiting (timer, No-show after 5 min,
 // swipe Start) → on the way (Navigate to the destination, swipe End → price sheet).
@@ -96,7 +96,7 @@ export default function RidePanel({ ride, route, busy, onArrived, onStart, onEnd
 
 function Tag({ text, warn }: { text: string; warn?: boolean }) {
   return (
-    <View style={{ backgroundColor: warn ? "#fef3c7" : "#f3f4f6", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 }}>
+    <View style={{ backgroundColor: warn ? "#fef3c7" : colours.bg, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 }}>
       <Text style={{ fontSize: 14, color: warn ? "#92400e" : colours.text }}>{text}</Text>
     </View>
   );

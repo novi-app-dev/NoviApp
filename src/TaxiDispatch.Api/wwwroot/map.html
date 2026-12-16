@@ -89,13 +89,16 @@
 
   // --- map ---
   const map = L.map("map", { zoomControl: true }).setView([46.0569, 14.5058], 13);
-  fetch("/api/units/map-config").then(r => r.json()).then(c =>
-    L.tileLayer(c.tileUrl, { maxZoom: 19, attribution: c.attribution }).addTo(map)).catch(() =>
+  let fitted = false;
+  fetch("/api/units/map-config").then(r => r.json()).then(c => {
+    // the installation's city (Map:Center), unless the cars were already fitted
+    if (!fitted && Array.isArray(c.center) && c.center.length === 2) map.setView(c.center, map.getZoom(), { animate: false });
+    L.tileLayer(c.tileUrl, { maxZoom: 19, attribution: c.attribution }).addTo(map);
+  }).catch(() =>
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap contributors" }).addTo(map));
   const unitLayer = L.layerGroup().addTo(map);
   const trackLayer = L.layerGroup().addTo(map);
   const markers = new Map(); // feedId -> { marker, unit, key }
-  let fitted = false;
   let searchText = "";
 
   function icon(u) {

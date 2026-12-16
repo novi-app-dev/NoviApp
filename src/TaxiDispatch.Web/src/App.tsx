@@ -4,7 +4,7 @@ import { auth } from "./api/client";
 import { useNearest, useOpenRides, useUnits } from "./api/hooks";
 import { useLive, type LiveCall } from "./api/live";
 import { IncomingCalls } from "./components/IncomingCalls";
-import { StandStrip } from "./components/StandStrip";
+import { AreaStripToggles, AreaStrips } from "./components/StandStrip";
 import { OfferAlerts } from "./components/OfferAlerts";
 import { RatingAlerts } from "./components/RatingAlerts";
 import { DocumentWarnings } from "./components/DocumentWarnings";
@@ -146,11 +146,12 @@ function CallCenter() {
         <button onClick={openMapWindow} title={t("Open the map on the other monitor")}>
           {t("🗺 Map window")}{mapLinked ? <i className="linked" title={t("Map window connected")} /> : null}
         </button>
+        <AreaStripToggles />
         <DocumentWarnings />
         <TopNav showMap={false} />
       </Header>
       <IncomingCalls onOpen={openCall} />
-      <StandStrip />
+      <AreaStrips />
       <OfferAlerts />
       <RatingAlerts />
       <aside className="board">
