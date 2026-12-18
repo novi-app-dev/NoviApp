@@ -130,15 +130,25 @@ function CallCenter() {
     return () => window.removeEventListener("beforeunload", bye);
   }, []);
 
-  // F2 = new order, Esc = cancel picking on the map, else close the ride
+  // F2 = new order, Esc = cancel picking on the map, else close the ride; the order form closes on Esc twice within
+  // a second (user's choice; like Cancel: a new order is dropped, an edit goes back to the ride). An Esc that a field
+  // used itself (closing a suggestion list) doesn't count.
+  const lastEsc = useRef(0);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "F2") { e.preventDefault(); openNew(); }
-      if (e.key === "Escape") { if (pick) setPick(null); else if (drawer.kind === "ride") close(); }
+      if (e.key !== "Escape") return;
+      if (pick) { setPick(null); lastEsc.current = 0; return; }
+      if (drawer.kind === "ride") { close(); return; }
+      if (drawer.kind !== "new" && drawer.kind !== "edit") return;
+      const now = Date.now();
+      if (now - lastEsc.current > 1000) { lastEsc.current = now; return; }
+      lastEsc.current = 0;
+      if (drawer.kind === "edit") selectRide(drawer.rideId); else close();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openNew, close, pick, drawer.kind]);
+  }, [openNew, close, selectRide, pick, drawer]);
 
   return (
     <div className="layout call-center">

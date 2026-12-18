@@ -108,6 +108,12 @@ export function sourceLabel(source: RideSource | string): string {
   }
 }
 
+/** A short distance: "35 m", "1.2 km" (from 1000 m, one decimal). */
+export function metres(m: number) {
+  const v = Math.max(0, Math.round(m));
+  return v < 1000 ? `${v} m` : `${(v / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 })} km`;
+}
+
 /** Seconds as m:ss, or h:mm:ss from an hour (a pre-booking can wait days between steps). */
 export function duration(seconds: number) {
   const s = Math.max(0, Math.round(seconds));

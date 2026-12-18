@@ -230,6 +230,15 @@ export interface GeoPlace {
   type: string | null;
 }
 
+/** A saved place near a map click (GET /api/geo/nearby). */
+export interface NearbyPlace {
+  displayName: string;
+  lat: number;
+  lng: number;
+  category: string;
+  distanceM: number;
+}
+
 export interface GeoRoute {
   distanceKm: number;
   durationMin: number;

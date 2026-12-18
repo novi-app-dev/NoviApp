@@ -581,6 +581,7 @@ public class TaxiDbContext(DbContextOptions<TaxiDbContext> options) : DbContext(
         {
             e.Property(x => x.Title).HasMaxLength(200);
             e.HasIndex(x => x.Title);
+            e.HasIndex(x => new { x.Lat, x.Lng });              // closest places to a map click (GeoController.Nearby)
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
             e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.SetNull);

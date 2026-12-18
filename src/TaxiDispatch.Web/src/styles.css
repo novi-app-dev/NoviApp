@@ -431,18 +431,33 @@ fieldset.owner legend { font-size: 12px; font-weight: 600; color: var(--muted); 
   .dialog-box { width: 100%; max-height: 100vh; height: 100%; border-radius: 0; }
 }
 
-/* order form in the wide dialog: fields left, map column right */
-.dialog-box.wide { width: min(1180px, 100%); }
+/* order form in the wide dialog (user's choice: almost the whole monitor): fields left, map column right; the map
+   takes whatever height the right column has left, so the form never scrolls */
+.dialog-backdrop:has(> .dialog-box.wide) { padding: 12px 16px; }
+.dialog-box.wide { width: 100%; height: calc(100vh - 24px); max-height: none; display: flex; flex-direction: column; }
+.dialog-box.wide > .panel.order { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .order-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 22px; align-items: start; }
-.order-side { padding-top: 2px; order: 2; } /* map + less used fields on the right, main fields on the left */
-.order-side .order-map { height: clamp(150px, calc(100vh - 680px), 300px); } /* shrinks on short screens: the form never scrolls */
-.order-side .order-cars { margin-bottom: 0; }
+.dialog-box.wide .order-body { flex: 1; min-height: 0; align-items: stretch; }
+.order-side { padding-top: 2px; order: 2; display: flex; flex-direction: column; min-height: 0; } /* map + less used fields on the right */
+.order-side .order-cars { margin-bottom: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.order-side .order-map-wrap { flex: 1; min-height: 180px; }
+.order-side .order-map { height: 100%; }
 .order-fields { min-width: 0; }
 @media (max-width: 900px) {
+  .dialog-box.wide { height: auto; }
   .order-body { grid-template-columns: 1fr; }
   .order-side { position: static; }
+  .order-side .order-map-wrap { flex: none; }
   .order-side .order-map { height: 240px; }
 }
+/* saved places closest to a 📍 click, in a popup at the click (OrderMap NearbyPopup) */
+.nearby-popup .leaflet-popup-content { margin: 6px 4px; min-width: 240px; }
+.nearby-list { list-style: none; margin: 0; padding: 0; }
+.nearby-list button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 10px; border-radius: 4px;
+  font: inherit; font-size: 13px; color: inherit; cursor: pointer; white-space: nowrap; }
+.nearby-list button:hover, .nearby-list button:focus-visible { background: #e8f0fe; outline: none; } /* Leaflet popups stay white */
+.nearby-list .poi-mark { color: #b7791f; }
+.nearby-list .distance { color: #667085; }
 
 /* caller history at the top of the order form */
 @media (max-width: 700px) {

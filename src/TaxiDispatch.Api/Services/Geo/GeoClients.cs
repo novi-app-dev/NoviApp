@@ -22,6 +22,9 @@ public record GeoPoint(double Lat, double Lng)
 /// <summary>An address found by Nominatim.</summary>
 public record GeoPlace(string DisplayName, double Lat, double Lng, string? Category, string? Type);
 
+/// <summary>A saved place (POI) near a point on the map; DistanceM = straight line in whole metres.</summary>
+public record NearbyPlace(string DisplayName, double Lat, double Lng, string Category, int DistanceM);
+
 /// <summary>Driving route from OSRM. Shape = the route line as [lat, lng] points (only when asked for).</summary>
 public record GeoRoute(decimal DistanceKm, int DurationMin, List<double[]>? Shape = null);
 

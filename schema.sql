@@ -2000,3 +2000,11 @@ VALUES ('20261216160112_BrandingDarkLogo', '10.0.16');
 
 COMMIT;
 
+START TRANSACTION;
+CREATE INDEX ix_pois_lat_lng ON pois (lat, lng);
+
+INSERT INTO "__EFMigrationsHistory" (migration_id, product_version)
+VALUES ('20261218140731_PoiPointIndex', '10.0.16');
+
+COMMIT;
+

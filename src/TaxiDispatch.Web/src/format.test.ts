@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Ride } from "./api/types";
-import { docLabel, inPrebookList, isPrebookDue, isUpcomingPrebooking, waitingSince, waitLabel, waitLevel } from "./format";
+import { docLabel, inPrebookList, metres, isPrebookDue, isUpcomingPrebooking, waitingSince, waitLabel, waitLevel } from "./format";
 import { setDictionaryForTests } from "./i18n";
 import sl from "./i18n/sl";
 import { matches } from "./components/RideBoard";
@@ -112,3 +112,13 @@ describe("waiting customer pins", () => {
   });
 });
 
+
+describe("metres", () => {
+  it("shows metres up to a kilometre, then km with one decimal", () => {
+    expect(metres(0)).toBe("0 m");
+    expect(metres(118.6)).toBe("119 m");
+    expect(metres(-3)).toBe("0 m");
+    expect(metres(1000)).toMatch(/^1 km$/);
+    expect(metres(1260)).toMatch(/^1[.,]3 km$/);
+  });
+});

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useMediaQuery } from "../useMediaQuery";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, q } from "../api/client";
 import {
   refreshAll, rideApi, useCategories, useEstimate, useLocate, useNearestToPoint, useOrderFormSetting, usePrebookSetting, useSuggestionForPoint, usePartnerCompanies, usePaymentTypes, useTariffs,
   useRideEmailSetting,
 } from "../api/hooks";
-import { OrderMap } from "./OrderMap";
+import { OrderMap, type MapPlaces } from "./OrderMap";
 import { MAIL_LANGUAGES, MAX_STOPS, type MailLanguage, type CallerInfo, type Category, type GeoPlace, type Ride, type RideRequest } from "../api/types";
 import type { LiveCall } from "../api/live";
 import { fromLocalInput, priceRange, suggestionReason, toLocalInput } from "../format";
@@ -34,6 +35,9 @@ interface Props {
 }
 
 type Caller = CallerState;
+
+/** Below this window height the less used fields go back under the map (the left column would overflow). */
+const COMPACT_ORDER_FORM = "(max-height: 860px)";
 
 export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSaved, onClose, onOpenRide, call }: Props) {
   const toast = useToast();
@@ -205,10 +209,27 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
     }
   }
 
+  // 📍 then a click: the street address of the point, plus the closest saved places to choose from — in a popup at the
+  // click on the form's map (user's choice), or in the field's list after a click on the map window
+  const formMapClick = useRef(false);
+  const pickSeq = useRef(0);
+  const [mapPlaces, setMapPlaces] = useState<MapPlaces | null>(null);
   const pickFor = (set: (a: Addr) => void) => () => onPickOnMap(async ([lat, lng]) => {
-    set({ text: `${lat.toFixed(5)}, ${lng.toFixed(5)}`, lat, lng });
+    const onFormMap = formMapClick.current;
+    formMapClick.current = false;
+    const seq = ++pickSeq.current;
+    const fromMap = !onFormMap;
+    set({ text: `${lat.toFixed(5)}, ${lng.toFixed(5)}`, lat, lng, fromMap });
+    if (onFormMap) {
+      const entry: MapPlaces = {
+        point: [lat, lng],
+        onChoose: p => { pickSeq.current++; set({ text: p.displayName, lat: p.lat, lng: p.lng }); setMapPlaces(null); },
+        onClose: () => setMapPlaces(cur => (cur === entry ? null : cur)),
+      };
+      setMapPlaces(entry);
+    } else setMapPlaces(null);
     const place = await api<GeoPlace>(`/api/geo/reverse?${q({ lat, lng })}`).catch(() => null);
-    if (place) set({ text: shortPlace(place.displayName), lat, lng });
+    if (place && seq === pickSeq.current) set({ text: shortPlace(place.displayName), lat, lng, fromMap });
   });
 
   async function submit(e: FormEvent) {
@@ -265,6 +286,54 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
   const shownCars = likely ? [likely, ...(cars.data ?? []).filter(c => c.feedId !== likely.feedId)].slice(0, 3) : cars.data ?? [];
   const wantedNames = (categories.data ?? []).filter(c => categoryIds.includes(c.id)).map(c => c.name);
 
+  // tall screens (user's choice): pickup time under the phone row and tariff + payment under the company, in the left
+  // column; short screens: both back under the map so the form never scrolls
+  const compact = useMediaQuery(COMPACT_ORDER_FORM);
+  const pickupTimeField = (
+        <div className="field" data-field="pickupTime">
+          <label>{t("Pickup time")}</label>
+          <div className="row pickup-time-row">
+            <label className="check"><input type="checkbox" checked={asap} onChange={e => setAsap(e.target.checked)} />{" "}{t("As soon as possible")}</label>
+            {!asap && <input type="datetime-local" value={pickupAt} onChange={e => setPickupAt(e.target.value)} aria-label={t("Pickup time")} />}
+            {!asap && (
+              <select className="prebook-alert" value={shownAlert ?? ""} onChange={e => setAlertMinutes(Number(e.target.value))}
+                aria-label={t("Send ahead")} title={t("Turns red in the Pre-booked list this many minutes before pickup")}>
+                {[...new Set([...(prebook.data?.options ?? []), ...(shownAlert != null ? [shownAlert] : [])])].sort((a, b) => a - b)
+                  .map(m => <option key={m} value={m}>{t("{n} min before", { n: m })}</option>)}
+              </select>
+            )}
+          </div>
+        </div>
+  );
+  const tariffRow = (
+        <div className="row">
+          <div className="field grow" data-field="tariff">
+            <label htmlFor="tariff">{t("Tariff")}</label>
+            <select id="tariff" value={tariffId ?? ""} onChange={e => setTariffId(e.target.value ? Number(e.target.value) : null)}>
+              <option value="">{companyId ? t("Company default") : defaultTariff ? t("Default ({tariff})", { tariff: defaultTariff.name }) : t("Default")}</option>
+              {tariffs.data?.map(tItem => <option key={tItem.id} value={tItem.id}>{tItem.name}</option>)}
+            </select>
+          </div>
+          <div className="field grow" data-field="payment">
+            <label htmlFor="payment">{t("Payment")}</label>
+            <select id="payment" value={paymentTypeId ?? ""} onChange={e => setPaymentTypeId(e.target.value ? Number(e.target.value) : null)}>
+              <option value="">{companyId ? t("Company default") : t("Not set")}</option>
+              {paymentTypes.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </div>
+          {/* the company / app user gets an email when the ride is completed: in which language */}
+          {mailsCompany && (
+            <div className="field narrow mail-language" data-field="mailLanguage">
+              <label htmlFor="mailLanguage" title={t("Language of the ride email to the company")}>{t("Email")}</label>
+              <select id="mailLanguage" value={mailLanguage ?? defaultMailLanguage} title={t("Language of the ride email to the company")}
+                onChange={e => setMailLanguage(e.target.value as MailLanguage)}>
+                {MAIL_LANGUAGES.map(l => <option key={l} value={l}>{l.toUpperCase()}</option>)}
+              </select>
+            </div>
+          )}
+        </div>
+  );
+
   return (
     <form className="panel order" onSubmit={submit} ref={formRef} onKeyDown={e => handleFormKeys(e, tabOrder)}>
       <div className="panel-head">
@@ -306,7 +375,8 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
       {/* route + the 3 nearest free cars that meet the ticked special requests; ★ = the car that would be assigned */}
       <section className="order-cars">
         <OrderMap pickup={pickupPoint} destination={destination.lat != null ? [destination.lat, destination.lng!] : null} stops={stopPoints}
-          route={est?.shape ?? null} picking={picking} onPick={onMapPick} cars={showCars ? shownCars : []} likely={showCars ? shownCars.find(c => c.feedId === likely?.feedId) ?? null : null} />
+          route={est?.shape ?? null} picking={picking} places={mapPlaces}
+          onPick={p => { formMapClick.current = true; onMapPick(p); }} cars={showCars ? shownCars : []} likely={showCars ? shownCars.find(c => c.feedId === likely?.feedId) ?? null : null} />
         {showCars && !pickupPoint && <p className="muted small">{t("Enter the pickup to see the nearest free cars.")}</p>}
         {showCars && pickupPoint && suggestion.data && (
           <p className={`suggest-line small${likely ? "" : " warn"}`}>
@@ -331,47 +401,8 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
 
       {/* less used fields under the map, so the whole form fits on screen without scrolling */}
       <section className="order-extra">
-      <div className="field" data-field="pickupTime">
-        <label>{t("Pickup time")}</label>
-        <div className="row pickup-time-row">
-          <label className="check"><input type="checkbox" checked={asap} onChange={e => setAsap(e.target.checked)} />{" "}{t("As soon as possible")}</label>
-          {!asap && <input type="datetime-local" value={pickupAt} onChange={e => setPickupAt(e.target.value)} aria-label={t("Pickup time")} />}
-          {!asap && (
-            <select className="prebook-alert" value={shownAlert ?? ""} onChange={e => setAlertMinutes(Number(e.target.value))}
-              aria-label={t("Send ahead")} title={t("Turns red in the Pre-booked list this many minutes before pickup")}>
-              {[...new Set([...(prebook.data?.options ?? []), ...(shownAlert != null ? [shownAlert] : [])])].sort((a, b) => a - b)
-                .map(m => <option key={m} value={m}>{t("{n} min before", { n: m })}</option>)}
-            </select>
-          )}
-        </div>
-      </div>
-
-      <div className="row">
-        <div className="field grow" data-field="tariff">
-          <label htmlFor="tariff">{t("Tariff")}</label>
-          <select id="tariff" value={tariffId ?? ""} onChange={e => setTariffId(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">{companyId ? t("Company default") : defaultTariff ? t("Default ({tariff})", { tariff: defaultTariff.name }) : t("Default")}</option>
-            {tariffs.data?.map(tItem => <option key={tItem.id} value={tItem.id}>{tItem.name}</option>)}
-          </select>
-        </div>
-        <div className="field grow" data-field="payment">
-          <label htmlFor="payment">{t("Payment")}</label>
-          <select id="payment" value={paymentTypeId ?? ""} onChange={e => setPaymentTypeId(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">{companyId ? t("Company default") : t("Not set")}</option>
-            {paymentTypes.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        </div>
-        {/* the company / app user gets an email when the ride is completed: in which language */}
-        {mailsCompany && (
-          <div className="field narrow mail-language" data-field="mailLanguage">
-            <label htmlFor="mailLanguage" title={t("Language of the ride email to the company")}>{t("Email")}</label>
-            <select id="mailLanguage" value={mailLanguage ?? defaultMailLanguage} title={t("Language of the ride email to the company")}
-              onChange={e => setMailLanguage(e.target.value as MailLanguage)}>
-              {MAIL_LANGUAGES.map(l => <option key={l} value={l}>{l.toUpperCase()}</option>)}
-            </select>
-          </div>
-        )}
-      </div>
+      {compact && pickupTimeField}
+      {compact && tariffRow}
 
       {byType.length > 0 && (
         <fieldset className="requests" data-field="requests">
@@ -394,6 +425,7 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
       </aside>
 
       <div className="order-fields">
+      {!compact && pickupTimeField}
       <div className="tab-stop" data-field="pickup">
       <AddressInput label={t("Pickup")} value={pickup} onChange={setPickup} required
         onPickOnMap={pickFor(setPickup)} picking={picking} />
@@ -442,6 +474,8 @@ export function OrderForm({ ride, onDraft, onPickOnMap, picking, onMapPick, onSa
           {selectedCompany.notes && <p className="small">{selectedCompany.notes}</p>}
         </div>
       )}
+
+      {!compact && tariffRow}
 
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">

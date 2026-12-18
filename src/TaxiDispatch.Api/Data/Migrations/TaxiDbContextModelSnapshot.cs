@@ -2034,6 +2034,9 @@ namespace TaxiDispatch.Api.Data.Migrations
                     b.HasIndex("UpdatedById")
                         .HasDatabaseName("ix_pois_updated_by_id");
 
+                    b.HasIndex("Lat", "Lng")
+                        .HasDatabaseName("ix_pois_lat_lng");
+
                     b.ToTable("pois", null, t =>
                         {
                             t.HasCheckConstraint("chk_pois_point", "lat BETWEEN -90 AND 90 AND lng BETWEEN -180 AND 180");

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -51,5 +52,35 @@ public class PoiTests(ApiFactory api)
         var first = hits.EnumerateArray().First();
         Assert.Equal("SEEDED TEST PLACE", first.GetProperty("displayName").GetString());
         Assert.Equal(46.054367, first.GetProperty("lat").GetDouble(), 5);
+    }
+
+    [Fact]
+    public async Task Places_closest_to_a_map_click_come_nearest_first_within_the_radius()
+    {
+        var admin = api.Client(api.AdminToken);
+        var dispatcher = api.Client((await api.NewUserAsync()).Token);
+        // a made-up spot far from every other test place (in the Pacific): one degree of latitude ≈ 111 320 m
+        var n = Data.Next() % 1000;
+        double lat = -40 - n * 0.01, lng = -150;
+        var word = $"NEAR{Data.Next()}";
+        var at = string.Create(CultureInfo.InvariantCulture, $"lat={lat}&lng={lng}");
+        async Task Add(string name, double north) =>
+            await admin.PostJsonAsync<JsonElement>("/api/pois", new { title = $"{word} {name}", lat = lat + north / 111_320, lng });
+        await Add("C 250", 250);
+        await Add("A 20", 20);
+        await Add("FAR 400", -400);   // outside 300 m
+        await Add("B 100", -100);
+
+        var hits = await dispatcher.GetJsonAsync<JsonElement>($"/api/geo/nearby?{at}");
+        Assert.Equal([$"{word} A 20", $"{word} B 100", $"{word} C 250"],
+            hits.EnumerateArray().Select(h => h.GetProperty("displayName").GetString()!).ToArray());
+        Assert.Equal([20, 100, 250], hits.EnumerateArray().Select(h => h.GetProperty("distanceM").GetInt32()).ToArray());
+        Assert.All(hits.EnumerateArray(), h => Assert.Equal("poi", h.GetProperty("category").GetString()));
+
+        var two = await dispatcher.GetJsonAsync<JsonElement>($"/api/geo/nearby?{at}&limit=2");
+        Assert.Equal(2, two.GetArrayLength());
+        var wide = await dispatcher.GetJsonAsync<JsonElement>($"/api/geo/nearby?{at}&radius=500");
+        Assert.Equal(4, wide.GetArrayLength());
+        Assert.Equal(HttpStatusCode.BadRequest, (await dispatcher.GetAsync($"/api/geo/nearby?lat=95&lng={lng}")).StatusCode);
     }
 }
